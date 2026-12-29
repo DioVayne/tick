@@ -1117,14 +1117,15 @@
     <string name="nat_phone_missing_one">The phone does not allow 1 thing yet</string>
     <!-- {n} -->
     <string name="nat_phone_missing_many">The phone does not allow %1$s things yet</string>
-    <string name="nat_phone_open">Show</string>
     <string name="nat_phone_leave">Leave it</string>
+    <string name="nat_need_title">This still has to be turned on</string>
+    <string name="nat_need_more">1 more thing</string>
     <string name="nat_need_notifications">You get no notifications</string>
     <string name="nat_need_notifications_do">Allow notifications.</string>
     <string name="nat_need_exact">Reminders may come late</string>
     <string name="nat_need_exact_do">Allow alarms and reminders.</string>
     <string name="nat_need_battery">Android slows Tick down</string>
-    <string name="nat_need_battery_widget">The widget may fall behind.</string>
+    <string name="nat_need_battery_changes">Changes may come in late.</string>
     <string name="nat_need_battery_places">Location notifications may come late.</string>
     <string name="nat_need_location">Location notifications do not work</string>
     <string name="nat_need_location_do">Allow location.</string>

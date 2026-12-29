@@ -42,4 +42,23 @@ class RightsScreenshotTest {
         }
         shots.shell("rights-list", "nl", false, today, Screen.Destination(Dest.TASKS, TaskView.All.arg), sample = sample(late))
     }
+
+    // ---------- the group on top of Settings ----------
+
+    private val settings = Screen.Destination(Dest.SETTINGS)
+    private val three = none.copy(exactAlarms = false, battery = false)
+    private val four = three.copy(location = false, locationAlways = false)
+
+    @Test fun `what still has to be turned on, on top of Settings`() {
+        shots.everyLook { lang, night ->
+            shots.shell("rights-set-three", lang, night, today, settings, sample = sample(three))
+            shots.shell("rights-set-retro", lang, night, today, settings, sample = sample(three, retro = true))
+            shots.shell("rights-set-tablet", lang, night, today, settings, width = 1280, height = 800, sample = sample(three))
+        }
+        for (lang in listOf("en", "nl")) {
+            shots.shell("rights-set-one", lang, false, today, settings, sample = sample(late))
+            shots.shell("rights-set-four", lang, false, today, settings, sample = sample(four))
+            shots.shell("rights-set-360", lang, false, today, settings, width = 360, height = 1500, fontScale = 1.5f, sample = sample(four))
+        }
+    }
 }

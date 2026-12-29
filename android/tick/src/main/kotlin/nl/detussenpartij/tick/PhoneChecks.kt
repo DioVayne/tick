@@ -53,7 +53,7 @@ data class PhoneFacts(
 )
 
 /** One line of the list: [check] and whether the phone allows it. */
-data class PhoneCheckRow(val check: PhoneCheck, val ok: Boolean)
+data class PhoneCheckRow(val check: PhoneCheck, val ok: Boolean, val asks: Boolean = true)
 
 /** What the button of a line does. */
 sealed interface PhoneAction {
@@ -110,10 +110,11 @@ object PhoneChecks {
      * @param playStore the Google Play build: it has no "Physical activity" and no microphone, whatever [enabled] says.
      */
     fun rows(enabled: Set<String>, playStore: Boolean, facts: PhoneFacts): List<PhoneCheckRow> = buildList {
-        fun line(check: PhoneCheck) = add(PhoneCheckRow(check, ok(check, facts)))
         val places = "places" in enabled
+        fun line(check: PhoneCheck, ok: Boolean = ok(check, facts)) =
+            add(PhoneCheckRow(check, ok, NeededRights.asks(action(check, facts, reminders = "reminders" in enabled, places = places), playStore)))
         if ("reminders" in enabled || "push" in enabled || places || "updates" in enabled) {
-            add(PhoneCheckRow(PhoneCheck.NOTIFICATIONS, facts.notifications && offChannel(facts, "reminders" in enabled, places) == null))
+            line(PhoneCheck.NOTIFICATIONS, facts.notifications && offChannel(facts, "reminders" in enabled, places) == null)
         }
         if ("reminders" in enabled) line(PhoneCheck.EXACT_ALARMS)
         if (places) {

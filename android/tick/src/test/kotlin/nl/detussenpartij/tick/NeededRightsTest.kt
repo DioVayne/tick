@@ -73,8 +73,8 @@ class NeededRightsTest {
         assertEquals("only that one", listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION), checks(new14, left = true))
         fun text(enabled: Set<String>, inUse: Boolean) = rights(limited, enabled = enabled, inUse = inUse).single().text
         assertEquals(R.string.nat_need_battery_places, text(all, inUse = true))
-        assertEquals(R.string.nat_need_battery_widget, text(all, inUse = false))
-        assertEquals(R.string.nat_need_battery_places, text(all - "widget", inUse = false))
+        assertEquals(R.string.nat_need_battery_changes, text(all, inUse = false))
+        assertEquals(R.string.nat_need_battery_changes, text(all - "widget", inUse = false))
         assertTrue(rights(limited).single().canLeave)
         assertFalse(rights(new14).first().canLeave)
     }

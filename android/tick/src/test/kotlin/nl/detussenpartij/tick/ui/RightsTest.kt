@@ -209,7 +209,7 @@ class RightsTest {
         for (more in listOf(noNotices.copy(exactAlarms = false), noAlarms.copy(battery = false))) app(tick(more)) { stack ->
             click(turnOn)
             assertEquals("more than one thing", listOf(today, Screen.Destination(Dest.SETTINGS)), stack.screens)
-            assertTrue("named on top of the list: ${all()}", inView(s(R.string.nat_phone_open)))
+            assertTrue("named on top of the list: ${all()}", inView(s(R.string.nat_need_title)))
             assertFalse("no gear there, so no dot", inView(warned) || inView(gear))
             click(s(R.string.nat_back))
             assertEquals("and back to Today", listOf(today), stack.screens)

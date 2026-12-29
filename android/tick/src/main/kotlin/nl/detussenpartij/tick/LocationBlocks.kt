@@ -9,22 +9,13 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
-import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
-import nl.detussenpartij.tick.core.design.TickIcons
-import nl.detussenpartij.tick.core.design.WarningCard
 
 /*
- * What the settings of the features share besides the rows of `core/design/SettingRows.kt`: the warning on the start
- * screen, the dialog that explains before the phone asks, and the ways into the phone's own settings.
+ * What the settings of the features share besides the rows of `core/design/SettingRows.kt`: the dialog that
+ * explains before the phone asks, and the ways into the phone's own settings.
  */
-
-/** The warning on the start screen of Settings: a [title], what it is about, a button, and with [other] a quieter second one. New ones: `WarningCard` in `core/design`. */
-@Composable
-internal fun NoticeCard(title: String, text: String, button: String, other: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
-    WarningCard(TickIcons.Info, title, text, RowButton(button, onClick = onClick), other = other?.let { (says, act) -> RowButton(says, onClick = act) })
-}
 
 /** The explanation the app gives before the phone asks for a permission: [confirm] goes on, [dismiss] leaves it. */
 @Composable

@@ -29,7 +29,7 @@ import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 
 /*
- * What Tick still needs of the phone, in one place: the dot on the gear, the line on Today and the warning in Settings all
+ * What Tick still needs of the phone, in one place: the dot on the gear, the line on Today and the group on top of Settings all
  * ask here, so they never say different things.
  */
 
@@ -46,7 +46,7 @@ data class NeededRight(val check: PhoneCheck, val title: Int, val text: Int, val
     val canLeave: Boolean get() = check == PhoneCheck.BATTERY
 
     /** The words on the button. */
-    val button: Int get() = if (asks) R.string.nat_phone_perm_allow else R.string.nat_need_open
+    val button: Int get() = NeededRights.button(asks)
 }
 
 /** The rules and the words. Pure, so they can be tested without a phone; which ones are needed says [PhoneChecks.needed]. */
@@ -55,14 +55,20 @@ object NeededRights {
     fun list(enabled: Set<String>, playStore: Boolean, facts: PhoneFacts, placesInUse: Boolean, batteryLeft: Boolean): List<NeededRight> =
         PhoneChecks.needed(enabled, facts, placesInUse, batteryLeft).map { right(it, enabled, playStore, facts, placesInUse && "places" in enabled) }
 
+    /** Does Android ask [action] itself? If not it opens the phone's settings; the Google Play build may not ask for the battery. */
+    fun asks(action: PhoneAction, playStore: Boolean): Boolean = action is PhoneAction.Ask || action is PhoneAction.Explain || (action == PhoneAction.Battery && !playStore)
+
+    /** The words on the button of something that is missing: "Allow" only when Android [asks]. */
+    fun button(asks: Boolean): Int = if (asks) R.string.nat_phone_perm_allow else R.string.nat_need_open
+
     private fun right(check: PhoneCheck, enabled: Set<String>, playStore: Boolean, facts: PhoneFacts, places: Boolean): NeededRight {
         val action = PhoneChecks.action(check, facts, reminders = "reminders" in enabled, places = places)
-        val asks = action is PhoneAction.Ask || action is PhoneAction.Explain || (action == PhoneAction.Battery && !playStore)
+        val asks = asks(action, playStore)
         val (title, text) = when (check) {
             // Only the category of the places is off: the reminders do come.
             PhoneCheck.NOTIFICATIONS -> (if (action == PhoneAction.ChannelSettings(PhoneChecks.PLACE_CHANNEL)) R.string.nat_need_location else R.string.nat_need_notifications) to R.string.nat_need_notifications_do
             PhoneCheck.EXACT_ALARMS -> R.string.nat_need_exact to R.string.nat_need_exact_do
-            PhoneCheck.BATTERY -> R.string.nat_need_battery to (if (places || "widget" !in enabled) R.string.nat_need_battery_places else R.string.nat_need_battery_widget)
+            PhoneCheck.BATTERY -> R.string.nat_need_battery to (if (places) R.string.nat_need_battery_places else R.string.nat_need_battery_changes)
             PhoneCheck.LOCATION -> R.string.nat_need_location to R.string.nat_need_location_do
             PhoneCheck.LOCATION_ALWAYS -> R.string.nat_need_always to R.string.nat_need_always_do
             PhoneCheck.ACTIVITY, PhoneCheck.CALENDAR, PhoneCheck.MICROPHONE -> error("$check is said by its own feature")
@@ -107,8 +113,14 @@ internal class RightsWatch(private val context: Context) {
     /** Does what the button of a permission does. */
     var go: (NeededRight) -> Unit = {}
 
-    /** What is needed and missing. What depends on places is added once those are read. */
-    val rights: List<NeededRight> by derivedStateOf { rights(placesInUse == true) }
+    /** What is needed and missing. What depends on places is added once those are read ([complete]). */
+    val rights: List<NeededRight> by derivedStateOf { facts?.let { rights(it) }.orEmpty() }
+
+    /** Is all of [rights] known, also what depends on places? */
+    val complete: Boolean by derivedStateOf { facts != null && (!placesMatter || placesInUse != null) }
+
+    /** What is needed and missing when the phone stands like [facts]: for a screen that is there before the shell looked. */
+    fun rights(facts: PhoneFacts): List<NeededRight> = rights(facts, placesInUse == true)
 
     /** What is wrong with the reminders ([NeededRights.reminders]). */
     val reminders: List<PhoneCheck> by derivedStateOf { facts?.let { NeededRights.reminders(enabled, it) }.orEmpty() }
@@ -117,10 +129,9 @@ internal class RightsWatch(private val context: Context) {
     val known: Boolean by derivedStateOf { facts != null && (reminders.isEmpty() || waiting != null) }
 
     /** Would a place that is in use need something that is missing? */
-    val placesMatter: Boolean by derivedStateOf { rights(true) != rights(false) }
+    val placesMatter: Boolean by derivedStateOf { facts?.let { rights(it, true) != rights(it, false) } == true }
 
-    private fun rights(inUse: Boolean) =
-        facts?.let { NeededRights.list(enabled, BuildConfig.PLAY_STORE, it, inUse, BatteryChoice.left(context)) }.orEmpty()
+    private fun rights(facts: PhoneFacts, inUse: Boolean) = NeededRights.list(enabled, BuildConfig.PLAY_STORE, facts, inUse, BatteryChoice.left(context))
 }
 
 /** What the shell knows about the permissions; null for a screen that is drawn without the shell. */
@@ -153,6 +164,7 @@ internal fun WatchRights(watch: RightsWatch) {
         // A reminder that could not be shown comes as soon as it may (within the hour, see Reminders).
         val shown = { facts: PhoneFacts -> facts.notifications && facts.reminderChannel }
         if (!shown(before) && shown(now)) TickCore.peek()?.let { core -> core.scope.launch { core.reminders.replan() } }
+        if ("places" in watch.enabled && PhoneChecks.gainedLocation(before, now)) LegacyLocation.permissionsChanged(context)
         LegacyPhone.reportStatus()
     }
     LaunchedEffect(Unit) {

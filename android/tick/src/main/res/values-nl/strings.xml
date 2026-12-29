@@ -1117,14 +1117,15 @@
     <string name="nat_phone_missing_one">De telefoon staat 1 ding nog niet toe</string>
     <!-- {n} -->
     <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe</string>
-    <string name="nat_phone_open">Bekijken</string>
     <string name="nat_phone_leave">Zo laten</string>
+    <string name="nat_need_title">Dit moet nog aan</string>
+    <string name="nat_need_more">Nog 1 ding</string>
     <string name="nat_need_notifications">Je krijgt geen meldingen</string>
     <string name="nat_need_notifications_do">Sta meldingen toe.</string>
     <string name="nat_need_exact">Herinneringen kunnen te laat komen</string>
     <string name="nat_need_exact_do">Sta wekkers en herinneringen toe.</string>
     <string name="nat_need_battery">Android remt Tick af</string>
-    <string name="nat_need_battery_widget">De widget kan achterlopen.</string>
+    <string name="nat_need_battery_changes">Wijzigingen komen soms later binnen.</string>
     <string name="nat_need_battery_places">Locatiemeldingen kunnen te laat komen.</string>
     <string name="nat_need_location">Locatiemeldingen werken niet</string>
     <string name="nat_need_location_do">Sta locatie toe.</string>

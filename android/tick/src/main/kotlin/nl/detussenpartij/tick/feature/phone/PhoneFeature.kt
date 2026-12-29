@@ -27,7 +27,7 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
  * This phone: the screen with what the phone must allow for the features that are on (each with a button to the
- * phone's question or settings screen), the warning on top of Settings while something of that is missing, and the
+ * phone's question or settings screen), the group on top of Settings while something of that is missing ([RightsGroup]), and the
  * page about refreshing. The other things of the old app's screen "Tick on this phone" stand in Settings where they
  * belong: the account and logging out, the version, the battery, the log of place alerts.
  *
@@ -69,7 +69,7 @@ object PhoneFeature : Feature {
             icon = TickIcons.Check,
             subtitle = { phoneSubtitle() },
             line = { phoneLine() },
-            notice = { PhoneNotice() },
+            notice = { RightsGroup() },
         ),
         SettingsSection(
             id = "sync",
