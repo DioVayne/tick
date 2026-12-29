@@ -29,6 +29,6 @@ Check `git diff` for `android/app/src/main/AndroidManifest.xml` and for new kind
 
 ## Store listing
 
-- Screenshots: `store/google-play/nl/` and `en/` (made with `docs/screenshots/src/`). Replace them when the main screens change visibly.
+- Screenshots: `store/google-play/nl/` and `en/` (screens of the native app on an emulator; how: "The pictures for Google Play" in `docs/screenshots/src/README.md`). Replace them when the main screens change visibly.
 - Website and privacy URL: https://ticktodo.nl and https://app.ticktodo.nl/privacy.
 - When the app goes live in Play: put the Play link on the website (`site/public`, Android button, NL and EN).
