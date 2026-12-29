@@ -38,6 +38,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The switch of a feature on its page ([rememberMaster]), large on top of Places or a row at the end of Notifications, in
@@ -85,6 +86,7 @@ class MasterSwitchTest {
     private fun AppStage.answer(yes: Boolean) {
         val question = shadowOf(activity).lastRequestedPermission
         val result = if (yes) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        ReflectionHelpers.setField(activity, "mHasCurrentPermissionsRequest", false) // the question is gone from the screen
         covered { activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, IntArray(question.requestedPermissions.size) { result }) }
     }
 
@@ -163,9 +165,12 @@ class MasterSwitchTest {
         notifications(false)
         RuntimeEnvironment.getApplication().getSharedPreferences("tick_phone", Context.MODE_PRIVATE).edit().clear().commit()
         app(SampleTick("en"), today, notify) {
-            click(use)
-            answer(yes = false)
-            assertFalse("whoever just said no is not sent anywhere", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
+            repeat(2) { // Android asks a second time; after that it does not any more
+                click(use)
+                assertEquals("asked", listOf(Manifest.permission.POST_NOTIFICATIONS), asked())
+                answer(yes = false)
+                assertFalse("whoever just said no is not sent anywhere", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
+            }
             click(use)
             assertTrue("the next tap goes where it can still be changed", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
             assertEquals("still off", false, switchedOn(use))
