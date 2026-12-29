@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.feature.account
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.Image
@@ -142,7 +143,8 @@ internal object LoginDraft {
  * Logging in. First the address of the Tick, unless the build is fixed on one ([fixedBase]) or the phone knows one:
  * the address used last, or the one the build starts on ([startBase], the Google Play app; `PrefsAccountStore`). Then
  * email address and password, or (the way out when that is not possible) a key made in the web app. Unless the build
- * is fixed, "Other address" leads to the step with the address, and that step back to [startBase].
+ * is fixed, "Other address" leads to the step with the address, and that step back to [startBase]. Back goes from there
+ * and from the key to the password, on the address it had; from the password, or while no address is known, it leaves.
  *
  * What the Tick offers someone without a login it says itself (`GET /api/hello`, [LoginOffers]): making an account
  * and a forgotten password open the Tick's own page inside the app, without a session ([PublicWebPage]); the demo
@@ -220,6 +222,7 @@ internal fun LoginScreen(fixedBase: String, preview: LoginPreview? = null, start
         error = null
         step = to
     }
+    BackHandler(enabled = step != LoginStep.Password && base.isNotEmpty()) { go(LoginStep.Password) }
     LaunchedEffect(base) {
         val asked = base
         if (asked.isNotEmpty() && told?.first != asked) told = asked to repo.loginOffers(asked)

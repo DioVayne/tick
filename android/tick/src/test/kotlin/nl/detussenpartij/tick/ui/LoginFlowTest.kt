@@ -303,6 +303,27 @@ class LoginFlowTest {
         }
     }
 
+    @Test fun `back goes from the address and from the key to the password, and only from there out of the app`() {
+        starts(start) { tick ->
+            for (step in listOf(R.string.nat_other_address, R.string.nat_use_key)) {
+                click(s(step))
+                assertFalse("${all()}", has(s(R.string.login_password)))
+                back()
+                assertFalse("still in the app", left)
+                assertTrue("${all()}", has(s(R.string.login_password)) && has("start.example.com"))
+            }
+            assertEquals("nothing changed", AccountState.LoggedOut(start), tick.repo.account.value)
+            back()
+            assertTrue("from the password back leaves", left)
+        }
+        val none = tick()
+        appStage(none, "en", content = { LoginScreen(fixedBase = "") }) {
+            assertTrue("${all()}", has(s(R.string.set_address)))
+            back()
+            assertTrue("no address yet, so nothing to go back to", left)
+        }
+    }
+
     @Test fun `it starts with the address used last, also after logging out`() {
         starts(base) { assertTrue("${all()}", has(s(R.string.login_password)) && has("tick.example.com")) }
         val tick = SampleTick("en", wrap = { inner -> LoginServer(inner).also { server = it } })
