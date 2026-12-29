@@ -1,6 +1,8 @@
 package nl.detussenpartij.tick.feature.attachments
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
@@ -10,8 +12,11 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
+import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.store.Meta
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.taskedit.LaterChoice
 import nl.detussenpartij.tick.feature.later.Life
 import nl.detussenpartij.tick.screenshots.AttachServer
@@ -19,6 +24,7 @@ import nl.detussenpartij.tick.screenshots.FakePickers
 import nl.detussenpartij.tick.screenshots.NOW
 import nl.detussenpartij.tick.screenshots.Picked
 import nl.detussenpartij.tick.screenshots.SampleData
+import nl.detussenpartij.tick.screenshots.SamplePictures
 import nl.detussenpartij.tick.screenshots.SampleServer
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.ui.AppStage
@@ -27,10 +33,12 @@ import nl.detussenpartij.tick.ui.FeatureList
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.lastToast
 import nl.detussenpartij.tick.ui.nothingSaid
 import nl.detussenpartij.tick.ui.saidLast
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,6 +50,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import kotlin.concurrent.thread
 
 /**
  * Files that are added to a task that is there already: from the pick on they are on the phone until the server has them,
@@ -55,21 +65,30 @@ class AddedFilesTest {
     private fun s(id: Int, vararg args: Any): String = app.getString(id, *args)
 
     private val before = TickCore.setup
-    private val store = MemoryStore()
-    private val sample = SampleServer(SampleData.tasks("en"))
-    private val server = AttachServer(sample)
+    private var store = MemoryStore()
+    private var sample = SampleServer(SampleData.tasks("en"))
+    private var server = AttachServer(sample)
 
     @Before fun setUp() {
         AttachWork.io = Dispatchers.Unconfined
-        Picked.reset()
-        nothingSaid()
-        File(app.filesDir, KeptPhotos.FOLDER).deleteRecursively()
+        fresh()
         TickCore.setup = TickCore.Setup(afterCreates = { FeatureList.afterCreates })
     }
 
     @After fun tearDown() {
         TickCore.setup = before
         AttachWork.io = Dispatchers.IO
+    }
+
+    /** Another phone, with another server. */
+    private fun fresh() {
+        Picked.reset()
+        nothingSaid()
+        File(app.filesDir, KeptPhotos.FOLDER).deleteRecursively()
+        app.contentResolver.persistedUriPermissions.forEach { app.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        store = MemoryStore()
+        sample = SampleServer(SampleData.tasks("en"))
+        server = AttachServer(sample)
     }
 
     private var runs = 0
@@ -96,7 +115,12 @@ class AddedFilesTest {
             runBlocking { repo.refresh() }
         }
 
+        /** The same address (or addresses) picked once more, without a screen. */
+        fun add(vararg uris: Uri) = runBlocking { AttachmentsFeature.add(app, repo, TASK, uris.map { Pick(it.toString()) }) }
+
         fun left() = runBlocking { repo.later.all() }
+        fun waits() = left().filter { it.task == TASK }.flatMap { Pick.list(it.value) }.map { it.name }
+        fun unsent() = runBlocking { repo.unsentBesides() }.associate { app.resources.getResourceEntryName(it.what) to it.count }
     }
 
     private fun AppStage.pick(run: Run, vararg names: String) {
@@ -105,42 +129,353 @@ class AddedFilesTest {
         click(s(R.string.nat_att_files))
     }
 
+    private fun AppStage.shoot(run: Run) {
+        run.pickers.photo = SamplePictures.jpeg(64, 48)
+        click(s(R.string.att_add))
+        click(s(R.string.nat_att_camera))
+    }
+
     private fun offline(yes: Boolean) { sample.offline = yes }
     private val uploads: (HttpRequest) -> Boolean = { it.method == "POST" && "/attachments" in it.url }
+    private fun nth(n: Int, what: (HttpRequest) -> Boolean): (HttpRequest) -> Boolean {
+        var seen = 0
+        return { what(it) && ++seen == n }
+    }
+
     private val onServer get() = server.of(TASK).map { it.text("name")!! }
+    private val texts get() = server.files.values.filter { it.taskId == TASK }.map { it.bytes.decodeToString() }
     private val copies get() = File(app.filesDir, KeptPhotos.FOLDER).walkTopDown().filter { it.isFile }.map { it.name }.toList()
+    private fun refusal(status: Int, key: String) = HttpResponse(status, """{"error":"No","key":"$key","vars":{"max":20}}""")
+    private fun notAdded(name: String, why: Int, vararg args: Any) = lastToast(s(R.string.att_failed, name, s(why, *args)))
+
+    /** The server has the next file and its answer gets lost on the way. */
+    private fun loseAnswer(mime: String = "text/plain") {
+        server.onUpload = { request ->
+            server.onUpload = {}
+            server.put(TASK, URI(request.url).query.substringAfter("name=").substringBefore('&'), mime, request.file!!.readBytes())
+            throw IOException("the answer is lost")
+        }
+    }
 
     /** The next runs of the app bring the server to [expected], and not further; the phone keeps nothing. */
-    private fun arrives(vararg expected: String) {
+    private fun arrives(vararg expected: String, how: String = "") {
         repeat(3) { Run().later() }
-        assertEquals(expected.toList(), onServer)
-        assertEquals(emptyList<LaterChoice>(), Run().left())
-        assertEquals("nothing left behind", emptyList<String>(), copies)
-        assertEquals("nothing still lent", 0, app.contentResolver.persistedUriPermissions.size)
+        assertEquals(how, expected.toList(), onServer)
+        nothingWaits(how)
+    }
+
+    private fun nothingWaits(how: String = "") {
+        assertEquals(how, emptyList<LaterChoice>(), Run().left())
+        assertEquals("$how: nothing left behind", emptyList<String>(), copies)
+        assertEquals("$how: nothing still lent", 0, app.contentResolver.persistedUriPermissions.size)
     }
 
     // ---------- the app is ended ----------
 
-    @Test fun `ended while the first of two files goes - both arrive`() {
-        Run().apply { life.endsBefore = uploads }.run { panel { pick(this@run, "one.txt", "two.txt") } }
-        arrives("one.txt", "two.txt")
+    private fun ended(vararg names: String = arrayOf("one.txt", "two.txt"), end: Life.() -> Unit) {
+        Run().apply { life.end() }.run { panel { pick(this@run, *names) } }
+        assertTrue("the next run finds something to do", Run(dead = true).left().isNotEmpty())
+        arrives(*names)
+    }
+
+    @Test fun `ended while the first of two files goes - both arrive`() = ended { endsBefore = uploads }
+    @Test fun `ended when the server has the first and the phone does not know`() = ended { endsAfter = uploads }
+    @Test fun `ended between two files`() = ended { endsBefore = nth(2, uploads) }
+    @Test fun `ended when the server has the second and the phone does not know`() = ended { endsAfter = nth(2, uploads) }
+    @Test fun `ended right after the pick`() = ended { writesLeft = 1 }
+
+    @Test fun `ended at any moment after the pick - each file arrives once`() {
+        var ended = 0
+        for (writes in 1..40) {
+            fresh()
+            val run = Run()
+            run.life.writesLeft = writes
+            run.panel { pick(run, "one.txt", "two.txt") }
+            if (run.life.over) ended++
+            arrives("one.txt", "two.txt", how = "ended at write $writes")
+        }
+        assertTrue("$ended", ended in 6..39)
     }
 
     // ---------- the answer is lost ----------
 
     @Test fun `the server has the file and its answer is lost - nothing untrue is said, and it is there once`() {
         val run = Run()
-        server.onUpload = { request ->
-            server.onUpload = {}
-            server.put(TASK, "one.txt", "text/plain", request.file!!.readBytes())
-            throw IOException("the answer is lost")
-        }
+        loseAnswer()
         run.panel {
             pick(run, "one.txt")
             assertNull(saidLast())
             assertTrue("${all()}", has(s(R.string.nat_att_open_named, "one.txt") + ", 7 B"))
         }
         arrives("one.txt")
+    }
+
+    @Test fun `the answer is lost and the connection too - it waits, and is there once`() {
+        val run = Run()
+        loseAnswer()
+        val lost = server.onUpload
+        server.onUpload = { offline(true); lost(it) }
+        run.panel {
+            pick(run, "one.txt", "two.txt")
+            assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
+            assertEquals(listOf("one.txt", "two.txt"), run.waits())
+        }
+        offline(false)
+        arrives("one.txt", "two.txt")
+    }
+
+    /** Two scans with the same name, and by chance as large: one must not be taken for the other. */
+    @Test fun `a file that only looks like it does not count as this one`() {
+        val run = Run()
+        // While ours is on its way the same person adds another one in the browser; ours does not arrive.
+        server.onUpload = {
+            server.onUpload = {}
+            server.put(TASK, "scan.pdf", "application/pdf", "other".toByteArray())
+            throw IOException("gone")
+        }
+        run.add(Picked.file(app, "scan.pdf", "mine!".toByteArray()))
+        arrives("scan.pdf", "scan.pdf")
+        assertEquals(listOf("other", "mine!"), texts)
+    }
+
+    @Test fun `two that are the same in every way are two, also when both answers are lost`() {
+        val run = Run()
+        var n = 0
+        server.onUpload = { request ->
+            n++
+            server.put(TASK, "a.txt", "text/plain", request.file!!.readBytes())
+            throw IOException("the answer is lost")
+        }
+        run.add(Picked.file(app, "a.txt", ByteArray(5)), Picked.file(app, "a.txt", ByteArray(5)))
+        server.onUpload = {}
+        arrives("a.txt", "a.txt")
+        assertEquals("no more was sent than that", 2, n)
+    }
+
+    // ---------- without a connection, or with a server that fails ----------
+
+    @Test fun `without a connection it waits in the task, and goes by itself`() {
+        val run = Run()
+        offline(true)
+        runBlocking { run.repo.refresh() }
+        run.panel {
+            pick(run, "one.txt", "two.txt")
+            assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
+            assertTrue("${all()}", has(s(R.string.nat_att_not_sent).uppercase()) && has("one.txt") && has("two.txt"))
+            assertEquals(mapOf("nat_unsent_files" to 2), run.unsent())
+            assertEquals("the app has its own copy", 0, app.contentResolver.persistedUriPermissions.size)
+            // One is taken back.
+            click(s(R.string.nat_later_withdraw, "one.txt"))
+            assertFalse("${all()}", has("one.txt"))
+            offline(false)
+            runBlocking { run.repo.refresh() }
+            settle()
+            assertEquals(listOf("two.txt"), onServer)
+            assertFalse("${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
+        }
+        arrives("two.txt")
+    }
+
+    @Test fun `what is added while others wait goes with them, and the same file can be added again`() {
+        val file = Picked.file(app, "one.txt", "1".toByteArray())
+        val run = Run()
+        offline(true)
+        run.add(file)
+        run.add(file)
+        assertEquals(2, run.waits().size)
+        offline(false)
+        run.add(Picked.file(app, "two.txt", "2".toByteArray()))
+        assertEquals(listOf("one.txt", "one.txt", "two.txt"), onServer)
+        nothingWaits()
+    }
+
+    @Test fun `what is added while another is on its way goes after it`() {
+        val run = Run()
+        var other: Thread? = null
+        server.onUpload = {
+            server.onUpload = {}
+            other = thread { run.add(Picked.file(app, "two.txt", "2".toByteArray())) }
+            val until = System.nanoTime() + 20_000_000_000
+            while (run.waits().size < 2 && System.nanoTime() < until) Thread.sleep(5)
+            assertEquals(2, run.waits().size)
+        }
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        other!!.join(20_000)
+        assertEquals(listOf("one.txt", "two.txt"), onServer)
+        nothingWaits()
+    }
+
+    @Test fun `a server that fails is asked again later, without a word about it`() {
+        val run = Run()
+        server.refuse = refusal(503, "err.server")
+        run.panel {
+            pick(run, "one.txt")
+            assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
+            assertTrue("${all()}", has(s(R.string.nat_later_trouble)))
+            server.refuse = null
+            click(s(R.string.nat_att_retry))
+            assertEquals(listOf("one.txt"), onServer)
+        }
+        arrives("one.txt")
+    }
+
+    // ---------- it cannot be done ----------
+
+    @Test fun `what the server refuses is told once, with the reason, and does not wait`() {
+        val run = Run()
+        server.refuse = refusal(400, "err.too_many_files")
+        run.panel {
+            pick(run, "one.txt")
+            assertEquals(notAdded("one.txt", R.string.err_too_many_files, 20), saidLast())
+        }
+        nothingSaid()
+        server.refuse = null
+        arrives()
+        assertNull(saidLast())
+    }
+
+    @Test fun `the task was deleted for good meanwhile - whoever added the file hears so, once`() {
+        val run = Run()
+        offline(true)
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        nothingSaid()
+        offline(false)
+        sample.forget(runBlocking { run.repo.task(TASK) }!!.title)
+        runBlocking { run.repo.refresh() }
+        run.later()
+        assertEquals(notAdded("one.txt", R.string.err_not_found), saidLast())
+        nothingSaid()
+        arrives()
+        assertNull(saidLast())
+    }
+
+    @Test fun `the task is in the trash - the file waits until it comes back`() {
+        val run = Run()
+        offline(true)
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        offline(false)
+        runBlocking { run.repo.deleteTask(TASK) }
+        run.later()
+        assertEquals(emptyList<String>(), onServer)
+        runBlocking { run.repo.restoreTask(TASK) }
+        run.later()
+        arrives("one.txt")
+    }
+
+    @Test fun `logging out - nothing goes any more, and nothing of it is left for the next person`() {
+        val run = Run()
+        offline(true)
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        assertEquals("the warning counts it", mapOf("nat_unsent_files" to 1), run.unsent())
+        runBlocking { run.repo.logout(agreed = 100) }
+        assertEquals(emptyList<LaterChoice>(), run.left())
+        SyncHooks.runAccountWiped(app)
+        assertEquals(emptyList<String>(), copies)
+        offline(false)
+        Run().later()
+        assertEquals(emptyList<String>(), onServer)
+    }
+
+    @Test fun `logging out while the first of two goes - the second stays here`() {
+        val run = Run()
+        server.onUpload = { runBlocking { run.repo.logout(agreed = 100) } }
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()), Picked.file(app, "two.txt", "2".toByteArray()))
+        assertEquals(1, server.asked.count { "POST" in it })
+        assertNull(saidLast())
+        assertEquals(emptyList<LaterChoice>(), run.left())
+    }
+
+    @Test fun `with attachments switched off what waits still goes`() {
+        val run = Run()
+        offline(true)
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        offline(false)
+        run.tick.features.context.user.set(AttachmentsFeature.id, false)
+        assertFalse(run.tick.features.isEnabled(AttachmentsFeature.id))
+        run.later()
+        arrives("one.txt")
+    }
+
+    // ---------- the camera ----------
+
+    @Test fun `a photo of the camera without a connection goes by itself, once`() {
+        val run = Run()
+        offline(true)
+        runBlocking { run.repo.refresh() }
+        run.panel {
+            shoot(run)
+            assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
+            assertTrue("${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
+            assertFalse("once, not under the attachments as well: ${all()}", has(s(R.string.nat_att_not_sent)))
+            assertEquals(mapOf("nat_unsent_photos" to 1), run.unsent())
+        }
+        offline(false)
+        arrives(photoName(NOW))
+    }
+
+    @Test fun `ended while the photo goes, on either side`() {
+        for (after in listOf(false, true)) {
+            fresh()
+            clock = NOW
+            val run = Run()
+            if (after) run.life.endsAfter = uploads else run.life.endsBefore = uploads
+            run.panel { shoot(run) }
+            arrives(photoName(NOW), how = "after $after")
+        }
+    }
+
+    @Test fun `a photo the server does not want stays with the task, and can be sent again`() {
+        val run = Run()
+        server.refuse = refusal(413, "err.storage_full")
+        run.panel {
+            shoot(run)
+            assertEquals(notAdded(photoName(NOW), R.string.err_storage_full, 20), saidLast())
+            assertFalse("it does not wait for its turn: ${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
+            assertTrue("${all()}", has(s(R.string.nat_att_not_sent)))
+            server.refuse = null
+            click(s(R.string.nat_att_retry_named, photoName(NOW)))
+            assertFalse("${all()}", has(s(R.string.nat_att_not_sent)))
+        }
+        arrives(photoName(NOW))
+    }
+
+    // ---------- from the version before this ----------
+
+    /** Photos for a task that was there only waited in the app's folder, with what the task had as a number. */
+    @Test fun `a photo that waits from an older version is shown, and goes once`() {
+        for (arrived in listOf(false, true)) {
+            fresh()
+            clock = NOW
+            val run = Run()
+            val photo = SamplePictures.jpeg(64, 48)
+            val dir = File(app.filesDir, KeptPhotos.FOLDER + "/" + runBlocking { run.repo.attachments.owner() }).apply { mkdirs() }
+            File(dir, "shot.jpg").writeBytes(photo)
+            File(dir, "shot.json").writeText("""{"task":"$TASK","name":"photo.jpg","at":$NOW,"tried":true}""")
+            // What that version sent of it: the photo saved again.
+            val sent = runBlocking { UriReader(app).read(Pick(Uri.fromFile(File(dir, "shot.jpg")).toString(), "photo.jpg", camera = true), "sent", 1 shl 20) } as Read.Ready
+            if (arrived) server.put(TASK, "photo.jpg", "image/jpeg", sent.out.file.readBytes(), 64, 48)
+            runBlocking { run.repo.refresh() }
+            run.panel {
+                assertTrue("${all()}", has(s(R.string.nat_att_not_sent)))
+                click(s(R.string.nat_att_retry_named, "photo.jpg"))
+                assertFalse("${all()}", has(s(R.string.nat_att_not_sent)))
+            }
+            arrives("photo.jpg", how = "arrived $arrived")
+        }
+    }
+
+    /** What m6g wrote for a new task: no "fresh", no "added", and "had" as a number. */
+    @Test fun `what waits for a new task from an older version still goes, once`() {
+        for (arrived in listOf(false, true)) {
+            fresh()
+            clock = NOW
+            val uri = Picked.file(app, "old.txt", "old".toByteArray())
+            val row = """[{"task":"$TASK","field":"@attachments","value":[{"uri":"$uri","name":"old.txt","had":0,"went":["old.txt",3]}],"ready":true,"tried":1,"tries":1,"begun":["$uri"]}]"""
+            runBlocking { store.write(Run().repo.sessions.peek()!!) { it.setMeta(Meta.LATER, row) } }
+            if (arrived) server.put(TASK, "old.txt", "text/plain", "old".toByteArray())
+            Run().add(Picked.file(app, "new.txt", "new".toByteArray()))
+            arrives("old.txt", "new.txt", how = "arrived $arrived")
+        }
     }
 
     private companion object {

@@ -39,7 +39,7 @@ import kotlin.concurrent.thread
 /**
  * A Tick server that keeps files, in front of the [SampleServer] (which answers the rest): `attachments` in
  * `/config.js`, the attachments of each task in the task lists, and the routes of src/attachments.ts answered as the
- * server does for the plain cases (upload, the file itself, delete; too big, 20 per task).
+ * server does for the plain cases (upload, the file itself, delete; too big, 20 per task, no such task).
  */
 internal class AttachServer(private val inner: SampleServer) : HttpTransport {
     class Stored(val taskId: String, val meta: JsonObject, val bytes: ByteArray)
@@ -133,6 +133,7 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
                 val file = checkNotNull(request.file) { "an attachment goes as a file, not as text" }
                 refuse?.let { return it }
                 val taskId = upload.groupValues[1]
+                if (!inner.has(taskId)) return refusal(404, "err.not_found", "Not found")
                 if (file.length() > maxUploadMb * 1024L * 1024L) return refusal(413, "err.file_too_big", "This file is too big (at most $maxUploadMb MB).", maxUploadMb)
                 if (of(taskId).size >= 20) return refusal(400, "err.too_many_files", "A task can have at most 20 attachments.", 20)
                 request.onSent?.invoke(file.length(), file.length())

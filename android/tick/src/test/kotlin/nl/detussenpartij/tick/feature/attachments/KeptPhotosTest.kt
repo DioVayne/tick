@@ -1,9 +1,8 @@
 package nl.detussenpartij.tick.feature.attachments
 
+import android.app.Application
 import android.content.Context
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
@@ -33,7 +32,8 @@ import java.io.IOException
  * the real data layer on a made-up server that keeps files.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Not the app itself: that would send what waits with uploads of its own.
+@Config(sdk = [36], application = Application::class)
 class KeptPhotosTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val photos: File get() = File(context.filesDir, KeptPhotos.FOLDER)
@@ -49,6 +49,7 @@ class KeptPhotosTest {
         lateinit var server: AttachServer
         val tick = SampleTick("en", wrap = { inner -> AttachServer(inner).also { server = it } })
         val said = ArrayList<Say>()
+        var waits = 0
         var now = NOW
         lateinit var kept: KeptPhotos
         lateinit var uploads: AttachUploads
@@ -61,7 +62,7 @@ class KeptPhotosTest {
         /** The app was stopped and starts again: only what is on the disk is left. */
         fun restart() {
             kept = KeptPhotos(tick.repo.attachments, context.filesDir, context.cacheDir, knows = { tick.repo.task(it) != null }, clock = { now })
-            uploads = AttachUploads(tick.repo.attachments, UriReader(context), kept, offline = { tick.repo.syncState.first().offline }, say = { said += it })
+            uploads = AttachUploads(tick.repo.attachments, UriReader(context), kept, say = { said += it })
         }
 
         /** The camera app writes a photo to the address it was given. */
@@ -83,7 +84,8 @@ class KeptPhotosTest {
         }
 
         fun look(): List<KeptPhoto> = runBlocking { kept.look(mark) }.let { kept.state.value }
-        fun send(photo: KeptPhoto) = runBlocking { uploads.add(photo.task!!, listOf(photo.pick)) }
+        fun send(photo: KeptPhoto) = add(photo.task!!, photo.pick)
+        fun add(task: String, pick: Pick) = Adding(tick.repo, uploads, kept) { waits++ }.add(task, listOf(pick))
         fun onServer(task: String) = server.of(task).map { it.text("name") }
     }
 
@@ -98,11 +100,12 @@ class KeptPhotosTest {
             },
         )
         for ((how, trouble) in ways) {
+            val no = how == "too large"
             empty()
             val rig = Rig()
             rig.trouble(true)
             rig.send(rig.take("shot", "passport")!!)
-            assertEquals("$how: said once", 1, rig.said.size)
+            assertEquals("$how: said once", if (no) 1 to 0 else 0 to 1, rig.said.size to rig.waits)
             assertEquals(how, emptyList<String>(), rig.onServer("passport"))
             rig.restart()
             val photo = rig.look().single()
@@ -122,7 +125,7 @@ class KeptPhotosTest {
         val rig = Rig()
         rig.offline(true)
         rig.send(rig.take("shot", "passport")!!)
-        assertEquals(listOf(Say(R.string.nat_att_photo_kept)), rig.said)
+        assertEquals(emptyList<Say>() to 1, rig.said to rig.waits)
     }
 
     /** The answer of the upload got lost: the server has the photo, the phone does not know. */
@@ -132,9 +135,11 @@ class KeptPhotosTest {
         rig.server.onUpload = { req ->
             rig.server.onUpload = {}
             rig.server.put("passport", photo.name, "image/jpeg", req.file!!.readBytes(), 640, 480)
+            rig.tick.server.offline = true
             throw IOException("the connection went")
         }
         rig.send(photo)
+        rig.offline(false)
         rig.restart()
         rig.send(rig.look().single())
         assertEquals(listOf(photo.name), rig.onServer("passport"))
@@ -199,7 +204,7 @@ class KeptPhotosTest {
         assertTrue(old.renameTo(File(photos, "somebody")))
         assertNull(rig.kept.arrived(rig.mark, "other"))
         assertEquals("not shown to who is there now", emptyList<KeptPhoto>(), rig.look())
-        rig.uploads.add("passport", listOf(photo.copy(file = File(photos, "somebody/shot.jpg")).pick))
+        rig.add("passport", photo.copy(file = File(photos, "somebody/shot.jpg")).pick)
         assertEquals("nor sent", emptyList<String>(), rig.onServer("passport"))
         SyncHooks.runAccountWiped(context)
         assertFalse(photos.exists())
@@ -261,7 +266,7 @@ class KeptPhotosTest {
         rig.offline(true)
         rig.shoot("old")
         val file = AttachPaths.camera(AttachPaths.root(context.cacheDir), "old")
-        rig.uploads.add("passport", listOf(Pick(AttachOpen.uri(context, file).toString(), "photo-20300109-111500.jpg", camera = true)))
+        rig.add("passport", Pick(AttachOpen.uri(context, file).toString(), "photo-20300109-111500.jpg", camera = true))
         val photo = rig.look().single()
         assertEquals("photo-20300109-111500.jpg" to "passport", photo.name to photo.task)
         assertTrue(runBlocking { Attachment.of(rig.tick.repo.task("passport")!!) }.isEmpty())

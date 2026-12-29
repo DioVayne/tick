@@ -8,10 +8,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.testing.Rig
@@ -428,5 +430,111 @@ class AfterCreatesTest {
         back.join()
         assertEquals(listOf("x"), went)
         assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    // ---------- added to a task that is there ----------
+
+    private fun parts(vararg names: String) = names.map(::JsonPrimitive)
+    private fun LaterChoice.names() = parts.map { (it as JsonPrimitive).content }
+
+    /** Sends one by one, and says what happened. [on] runs when a part goes. */
+    private open class Files(val on: suspend (String) -> Unit = {}) : AfterCreate {
+        override val draftField = "@parts"
+        override val oneByOne = true
+        val made = mutableListOf<List<String>>()
+        val went = mutableListOf<String>()
+        override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? = value.also { made += (it as JsonArray).map(::key) }
+        override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent {
+            for (part in later.value as JsonArray) {
+                if (!later.begin(part)) continue
+                on(key(part))
+                went += key(part)
+                later.done(part, arrived = true)
+            }
+            return AfterCreate.Sent.DONE
+        }
+    }
+
+    @Test fun `what is added to a task is stored before anything else, and the next run does it when the app ends`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        rig.transport.clear()
+        assertTrue(rig.repo.later.add(mark, id, "@parts", parts("x", "y")) { (it as JsonPrimitive).content })
+        assertEquals(emptyList<String>(), rig.transport.lines())
+        val next = rig.again()
+        next.repo.load()
+        val files = Files()
+        next.rest(files)
+        assertEquals(listOf("x", "y"), files.went)
+        assertEquals(emptyList<LaterChoice>(), next.repo.later.all())
+    }
+
+    @Test fun `without a connection it waits, with what waited already, and each is made ready once`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        rig.server.offline = true
+        val files = Files()
+        var waits = 0
+        AfterCreates.add(context, rig.repo, id, files, parts("x")) { waits++ }
+        AfterCreates.add(context, rig.repo, id, files, parts("y", "z")) { waits++ }
+        // The same part again is still one part.
+        AfterCreates.add(context, rig.repo, id, files, parts("y")) { waits++ }
+        assertEquals(3, waits)
+        assertEquals(listOf("x", "y", "z"), rig.repo.later.all().single().names())
+        assertEquals(listOf(listOf("x"), listOf("y", "z")), files.made)
+        rig.server.offline = false
+        AfterCreates.add(context, rig.repo, id, files, parts("w")) { waits++ }
+        assertEquals("all of it went, so nobody hears that it follows", 3, waits)
+        assertEquals(listOf("x", "y", "z", "w"), files.went)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `what is added while the others go is not lost with them, and goes only when it is made ready`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        val files = Files { if (it == "x") rig.repo.later.add(mark, id, "@parts", parts("y")) { p -> (p as JsonPrimitive).content } }
+        AfterCreates.add(context, rig.repo, id, files, parts("x")) { }
+        assertEquals(listOf("x"), files.went)
+        assertEquals(listOf("y"), rig.repo.later.all().single().names())
+        assertEquals(setOf("y"), rig.repo.later.all().single().fresh)
+        rig.rest(files)
+        assertEquals(listOf("x", "y"), files.went)
+        assertEquals(listOf(listOf("x"), listOf("y")), files.made)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `what is added meanwhile and what is taken back meanwhile both keep their place while others are made ready`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to JsonArray(parts("x", "y"))))!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        var first = true
+        val files = object : Files() {
+            override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? {
+                if (first) {
+                    first = false
+                    repo.later.add(mark, id, "@parts", parts("z"), ::key)
+                    repo.later.withdraw(mark, id, "@parts", "y", ::key)
+                }
+                return super.made(context, repo, taskId, value)
+            }
+        }
+        rig.rest(files)
+        rig.rest(files)
+        assertEquals(listOf("x", "z"), files.went)
+        assertEquals(listOf(listOf("x", "y"), listOf("z")), files.made)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `a choice is read back as it was written, also one of an older version`() {
+        val c = LaterChoice("t", "@parts", JsonArray(parts("x", "y")), ready = true, fresh = setOf("y"))
+        assertEquals(c, LaterChoice.of(c.toJson()))
+        val old = LaterChoice.of(Json.parseToJsonElement("""{"task":"t","field":"@parts","value":["x"],"ready":true,"tried":5,"tries":1,"begun":["x"]}""").jsonObject)!!
+        assertEquals(emptySet<String>() to setOf("x"), old.fresh to old.begun)
     }
 }

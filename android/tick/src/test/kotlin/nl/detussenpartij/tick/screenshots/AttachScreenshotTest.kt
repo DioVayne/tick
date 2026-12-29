@@ -18,6 +18,7 @@ import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
@@ -193,10 +194,11 @@ class AttachScreenshotTest {
                     }
                 }
                 val uploads = AttachHub.of(context, rig.tick.repo).uploads
-                val sending = thread(name = "attach-screenshot-uploads") { runBlocking { uploads.add("passport", picks) } }
+                val sending = thread(name = "attach-screenshot-uploads") { runBlocking { AttachmentsFeature.add(context, rig.tick.repo, "passport", picks) } }
                 try {
                     assertTrue("the second upload reached the server", arrived.await(30, TimeUnit.SECONDS))
-                    toEnd()
+                    // What waits stands under the sentences, above the description.
+                    settle()
                     capture(file)
                     // Still on its way when the picture was taken: one file on the server, two in the line.
                     assertEquals(1, rig.server.of("passport").size)
@@ -230,7 +232,7 @@ class AttachScreenshotTest {
     }
 
     @Test fun `without a connection`() {
-        // What the phone never fetched cannot be drawn: a grey square. The button is faint.
+        // What the phone never fetched cannot be drawn: a grey square. A file can still be added.
         shot("attach-offline", "en", night = false, tasks(), task("parcel"), offline = true, end = true)
         shot("attach-offline", "nl", night = true, tasks(), task("parcel"), offline = true, end = true)
         shot("attach-viewer-error", "nl", night = false, tasks(), task("parcel"), offline = true) { _, _ -> click(s(R.string.nat_att_open_named, "pakket.jpg")) }

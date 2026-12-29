@@ -73,7 +73,7 @@ object HaTriggerFeature : Feature, AfterCreate, KeepsUnsent {
         val ids = known.chosen(chosen).map { it.id }
         // Gone from Home Assistant, or not shared any more.
         val gone = { Tell.show(context, R.string.err_hatrigger_unknown) }
-        if (ids.isEmpty()) return later.refused(gone)
+        if (ids.isEmpty()) return later.refused(say = gone)
         val sent = ended(context, later, repo.triggers.link(later.taskId, ids))
         if (sent == AfterCreate.Sent.DONE && later.known && ids.size < chosen.size) gone()
         return sent

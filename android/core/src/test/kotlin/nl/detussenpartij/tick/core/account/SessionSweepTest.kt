@@ -125,7 +125,7 @@ class SessionSweepTest {
         "an upload" to { repo.attachments.upload("a", file, "a.txt", "text/plain") },
         "a batch of uploads" to {
             repo.attachments.batch {
-                repeat(3) { repo.attachments.ready("a"); repo.attachments.upload("a", file, "a.txt", "text/plain") }
+                repeat(3) { repo.attachments.like("a", "a.txt", 1); repo.attachments.upload("a", file, "a.txt", "text/plain") }
                 repo.attachments.refresh()
             }
         },

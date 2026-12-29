@@ -27,7 +27,7 @@ import nl.detussenpartij.tick.screenshots.SampleServer
  */
 internal class LaterServer(val inner: SampleServer) : HttpTransport {
     class Share(val task: String, val person: String, val mode: String)
-    class Stored(val id: String, val task: String, val name: String, val size: Int)
+    class Stored(val id: String, val task: String, val name: String, val size: Int, val bytes: ByteArray = ByteArray(size))
 
     val shares = ArrayList<Share>()
     val links = LinkedHashMap<String, List<String>>()
@@ -89,10 +89,11 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
             request.method == "POST" && path.endsWith("/attachments") -> {
                 val task = path.removePrefix("/api/tasks/").substringBefore('/')
                 if (!knows(task)) return refusal(404, "err.not_found")
-                val file = Stored("att-${files.size + 1}", task, query.getValue("name").substringAfterLast('/'), request.file!!.length().toInt())
+                val file = Stored("att-${files.size + 1}", task, query.getValue("name").substringAfterLast('/'), request.file!!.length().toInt(), request.file!!.readBytes())
                 files += file
                 ok(meta(file).toString(), 201)
             }
+            get && path.startsWith("/api/attachments/") -> files.firstOrNull { it.id == path.substringAfterLast('/') }?.let { HttpResponse(200, "", bytes = it.bytes) } ?: refusal(404, "err.not_found")
             get && path == "/api/tasks" -> {
                 val res = inner.send(request)
                 val list = (if (res.status == 200) TickJson.parseToJsonElement(res.body) as? JsonArray else null) ?: return res

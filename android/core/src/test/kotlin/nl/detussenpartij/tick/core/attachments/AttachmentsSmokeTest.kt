@@ -59,7 +59,7 @@ class AttachmentsSmokeTest {
             val maxMb = att.maxUploadMb()
 
             val id = repo.addTask("Attachments smoke ${System.currentTimeMillis()}")!!
-            assertTrue("the new task is on the server", att.ready(id))
+            assertEquals("the new task is on the server", SyncResult.Ok, repo.refresh())
 
             // --- up: 300 kB, so the progress comes in steps ---
             val bytes = ByteArray(300_000) { (it * 31 % 251).toByte() }

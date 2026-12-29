@@ -67,7 +67,7 @@ private class WaitingPart(val feature: AfterCreate, val choice: LaterChoice, val
 
 /**
  * "Not sent yet": everything that was chosen when the task was made and that the server does not have yet (people, Home
- * Assistant triggers, files), each with why it waits and a cross that takes that one thing back ([AfterCreates]). It asks
+ * Assistant triggers, files), and files that were added to it later, each with why it waits and a cross that takes that one thing back ([AfterCreates]). It asks
  * every feature, also one that is switched off or not on this Tick (any more): what waits is sent all the same. So it does
  * not stand in the lines of those features, which may not be there. It follows the phone's store: what was sent leaves it.
  */

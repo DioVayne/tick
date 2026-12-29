@@ -1021,7 +1021,6 @@ nat.place_added
 att.title
 att.add
 att.count
-att.uploading
 att.failed
 att.offline
 att.delete_title
@@ -1047,7 +1046,7 @@ nat.att_not_cleaned
 nat.att_not_saved
 nat.att_no_app
 nat.att_no_camera
-nat.att_photo_kept
+nat.att_follows
 nat.att_not_sent
 nat.att_retry
 nat.att_retry_named

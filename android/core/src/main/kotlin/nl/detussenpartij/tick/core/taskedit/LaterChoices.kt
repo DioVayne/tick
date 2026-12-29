@@ -24,11 +24,12 @@ import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.store.StoreTx
 
 /**
- * One choice that was made for a new task and is a call of its own ([AfterCreate]), as the phone stores it until the
- * server has it.
+ * One choice that was made for a new task, or files that were added to one that was there already ([AfterCreates.add]):
+ * a call of its own ([AfterCreate]), as the phone stores it until the server has it.
  *
  * @property field which feature it is of: the name of its draft field.
  * @property ready the feature did what it can do without the server ([AfterCreate.made]).
+ * @property fresh the parts that were added after that, for which it still has to: they do not go before it did.
  * @property tried when it was last sent (ms), and [tries] how often. Not 0: the server may have it already, although the
  *   phone never heard so (the app was ended, the connection was gone).
  * @property failed how often the server gave an error of its own.
@@ -51,6 +52,7 @@ data class LaterChoice(
     val begun: Set<String> = emptySet(),
     val withdrawn: Set<String> = emptySet(),
     val there: Map<String, Boolean> = emptyMap(),
+    val fresh: Set<String> = emptySet(),
 ) {
     /** The single things in [value]: each file, each trigger, or the one person. */
     val parts: List<JsonElement> get() = (value as? JsonArray) ?: listOf(value)
@@ -60,7 +62,7 @@ data class LaterChoice(
         val left = parts.filter(stay)
         if (left.isEmpty()) return null
         val keys = left.mapTo(HashSet(), key)
-        return copy(value = if (value is JsonArray) JsonArray(left) else value, begun = begun intersect keys, withdrawn = withdrawn intersect keys, there = there.filterKeys { it in keys })
+        return copy(value = if (value is JsonArray) JsonArray(left) else value, begun = begun intersect keys, withdrawn = withdrawn intersect keys, there = there.filterKeys { it in keys }, fresh = fresh intersect keys)
     }
 
     /** Not before this (ms): every try that did not work makes the wait twice as long. */
@@ -85,6 +87,7 @@ data class LaterChoice(
         if (begun.isNotEmpty()) put("begun", JsonArray(begun.map(::JsonPrimitive)))
         if (withdrawn.isNotEmpty()) put("withdrawn", JsonArray(withdrawn.map(::JsonPrimitive)))
         if (there.isNotEmpty()) put("there", JsonObject(there.mapValues { JsonPrimitive(it.value) }))
+        if (fresh.isNotEmpty()) put("fresh", JsonArray(fresh.map(::JsonPrimitive)))
     }
 
     companion object {
@@ -104,6 +107,7 @@ data class LaterChoice(
                 begun = keys(o["begun"]),
                 withdrawn = keys(o["withdrawn"]),
                 there = (o["there"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.content == "true" },
+                fresh = keys(o["fresh"]),
             )
         }
 
@@ -114,8 +118,9 @@ data class LaterChoice(
 /**
  * The choices for new tasks that the server does not have yet ([Meta.LATER]). They are written in the step that makes the
  * task and takes its draft away (`TickRepository.addTask`), so the app can be ended at any moment: there is the draft, or
- * the task with everything that was chosen for it. Each goes when the server has it, or when the person was told that it
- * cannot be done.
+ * the task with everything that was chosen for it. What is added to a task that is there already is written here before
+ * anything else is done with it ([add]). Each goes when the server has it, or when the person was told that it cannot be
+ * done.
  *
  * It stands next to the tasks of the account and goes with them: logging out or somebody else's login removes it, and
  * after the server ended a login it waits for the same person. [AfterCreates] does the work.
@@ -163,6 +168,22 @@ class LaterChoices internal constructor(private val store: LocalStore, sessions:
     internal suspend fun hurry(mark: SessionMark, task: String) {
         for (c in all()) if (c.task == task) change(mark, task, c.field) { it.copy(tried = 0) }
     }
+
+    /**
+     * [parts] for a task that is there already, behind what waits for it. Due at once, whatever happened to the others.
+     * False: they are not for [mark] any more.
+     */
+    internal suspend fun add(mark: SessionMark, task: String, field: String, parts: List<JsonElement>, key: (JsonElement) -> String): Boolean = store.write(mark) { tx ->
+        val all = read(tx)
+        val old = all.firstOrNull { it.task == task && it.field == field }
+        if (old == null) write(tx, all + LaterChoice(task, field, JsonArray(parts))) else {
+            val there = old.parts.map(key)
+            val new = parts.filter { key(it) !in there }
+            val now = old.copy(value = JsonArray(old.parts + new), fresh = if (old.ready) old.fresh + new.map(key) else emptySet(), tried = 0, failed = 0, refused = false)
+            write(tx, all.map { if (it === old) now else it })
+        }
+        true
+    } == true
 
     /** In the step that makes [task]. */
     internal fun into(tx: StoreTx, task: String, chosen: Map<String, JsonElement>) {

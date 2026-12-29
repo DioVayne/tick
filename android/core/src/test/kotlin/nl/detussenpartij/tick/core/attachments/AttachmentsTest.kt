@@ -237,20 +237,6 @@ class AttachmentsTest {
         assertEquals(emptyList<String>(), gone.parentFile!!.list()!!.toList())
     }
 
-    // ---------- when a task can take one ----------
-
-    /** `afterCreate` in composer.js: a task that still waits to be sent cannot take an attachment; one round is tried. */
-    @Test fun `a task made offline is not ready until it has been sent`() = runBlocking {
-        val rig = rig("a")
-        assertTrue("a task of the server is ready", rig.repo.attachments.ready("a"))
-        rig.server.offline = true
-        val made = rig.repo.addTask("Made without a connection")!!
-        assertFalse(rig.repo.attachments.ready(made))
-        rig.server.offline = false
-        assertTrue("the round sends it", rig.repo.attachments.ready(made))
-        assertEquals("Made without a connection", rig.server.title(made))
-    }
-
     /** `load()` after an upload or a delete: the server has the last word. */
     @Test fun `refresh brings what the server has`() = runBlocking {
         val rig = rig("a", meta("att-1", "first.txt"))

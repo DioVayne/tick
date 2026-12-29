@@ -202,7 +202,7 @@ internal fun PickedFiles(picking: Picking, modifier: Modifier = Modifier) {
                 }
             }
         }
-        AddRow(offline = false, start = 0.dp) { picking.choose() }
+        AddRow(start = 0.dp) { picking.choose() }
     }
 }
 
