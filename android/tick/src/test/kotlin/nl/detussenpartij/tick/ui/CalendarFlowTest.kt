@@ -59,9 +59,11 @@ class CalendarFlowTest {
             assertEquals(false, selected("Agenda"))
             assertTrue(isHeading("January 2030"))
             assertTrue(has(today))
+            assertTrue("what is overdue is on top of today", isHeading("Overdue"))
             // Which colour is which calendar.
-            assertTrue(has("Work") && has("Family") && has("Holidays"))
-            assertFalse("only the chosen day is under the month", has("Overdue"))
+            scroll(20_000f)
+            assertTrue(all().toString(), has("Work") && has("Family") && has("Holidays"))
+            scroll(-20_000f)
 
             click("Agenda")
             assertEquals(true, selected("Agenda"))
@@ -120,18 +122,20 @@ class CalendarFlowTest {
 
     // ---------- a tap ----------
 
-    /** The rows under the month, without what the agenda has too (its overdue tasks, "Show 30 more days"). */
+    /** The rows under the month, without the "Show 30 more days" of the agenda; what is overdue stands with today only. */
     @Test fun `under the month stands today, and a tap on another day shows that one`() {
         calendar {
             assertTrue(isHeading("Wednesday 9 January"))
             assertTrue(has("08:00 Take the vitamins") && has("Project review, 15:00–16:00, From your calendar Work"))
-            assertFalse("overdue tasks of other days are not in it", has("09:00 Pay the energy bill"))
+            assertTrue(isHeading("Overdue") && has("09:00 Pay the energy bill") && has("7 Jan"))
+            assertTrue("above the name of the day", place("09:00 Pay the energy bill").bottom <= spot("Wednesday 9 January").top)
             assertFalse(has("Show 30 more days"))
             assertEquals("a screen reader hears which day it is", true, selected(today))
             assertNull("and nothing on the others", selected("Tuesday 15 January 2030, 2 tasks"))
 
             click("Tuesday 15 January 2030, 2 tasks")
             assertEquals("the month stays", true, selected("Month"))
+            assertFalse("overdue only with today", has("Overdue") || has("09:00 Pay the energy bill"))
             assertTrue(isHeading("Tuesday 15 January"))
             assertFalse(has("Wednesday 9 January"))
             assertEquals(true, selected("Tuesday 15 January 2030, 2 tasks"))
@@ -275,7 +279,8 @@ class CalendarFlowTest {
         for ((width, height, scale) in listOf(Triple(843, 363, 1f), Triple(640, 312, 1f), Triple(843, 363, 2f))) calendar(width = width, height = height, fontScale = scale) {
             val grid = place(all().first { it.startsWith("Sunday 6 January 2030") })
             val head = spot("Wednesday 9 January")
-            assertTrue("$width at $scale: $grid $head", head.left >= grid.right && head.top < height / 2 && head.height > 10)
+            val overdue = spot("Overdue")
+            assertTrue("$width at $scale: $grid $overdue $head", overdue.left >= grid.right && overdue.top < height / 2 && overdue.height > 10 && head.left >= grid.right)
             scroll(5_000f, "January 2030")
             click("Thursday 31 January 2030, 1 task")
             assertTrue(isHeading("Thursday 31 January"))
@@ -422,6 +427,16 @@ class CalendarFlowTest {
             click("Agenda")
             assertTrue(has("Nothing planned. Tasks with a date show up here."))
             assertTrue(canClick("Show 30 more days"))
+        }
+    }
+
+    @Test fun `today with only something overdue says that nothing is on it`() {
+        val plan = PlanTick(setup = { calendars = false })
+        calendar(plan) {
+            for (id in listOf("vitamins", "call", "meeting", "plants")) plan.tick.tick(id)
+            click("Today")
+            assertTrue(all().toString(), has("Overdue") && has("09:00 Pay the energy bill"))
+            assertTrue(all().toString(), isHeading("Wednesday 9 January") && has("Nothing on this day.") && canClick("New task on this day"))
         }
     }
 

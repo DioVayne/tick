@@ -430,6 +430,7 @@ class CalendarLogicTest {
     @Test fun `under the month stands the chosen day, today when none was chosen`() {
         assertEquals(
             listOf(
+                "== Overdue", "09:00 bill (7 Jan)",
                 "== Wednesday 9 January (today)", "all day Working from home [Work]", "08:00 vitamins", "10:00–11:00 Market day [#2]", "14:00 agenda", "14:00 meeting",
                 "14:00–15:00 Project review [Work]", "16:00–17:00 (busy) [Work]",
             ),
@@ -437,16 +438,18 @@ class CalendarLogicTest {
         )
         assertEquals(today, month().day)
         // The rows of the agenda, one for one: the same keys, the same to tick, the same behind a tap.
-        assertEquals(agenda(days = 1).lines.dropWhile { it !is AgendaLine.Head || it.day == null }, month().lines)
+        assertEquals(agenda(days = 1).lines, month().lines)
         assertEquals(listOf("== Tuesday 15 January", "until 06:00 Night shift [Work]", "08:00 vitamins later", "10:00 passport"), chosen(LocalDate.of(2030, 1, 15)).says())
-        // What is overdue stands on its own day, and only there.
+        // What is overdue stands on top of today and on its own day, nowhere else.
         assertEquals(listOf("== Monday 7 January", "09:00 bill"), chosen(LocalDate.of(2030, 1, 7)).says())
         // Nothing on it: its name alone (the screen says so).
         assertEquals(listOf("== Tuesday 8 January"), chosen(LocalDate.of(2030, 1, 8)).says())
         assertEquals(listOf("== Wednesday 9 January (today)"), chosen(null, emptyList(), CalendarState.NONE).says())
+        // Today with only something overdue: its name still comes, last.
+        assertEquals(listOf("== Overdue", "09:00 bill (7 Jan)", "== Wednesday 9 January (today)"), chosen(null, open.filter { it.id == "bill" }, CalendarState.NONE).says())
     }
 
-    /** The bars of a day and the list under the month are the same things: on every day the grid shows, whatever is on it. */
+    /** The bars of a day and the list under its name are the same things: on every day the grid shows, whatever is on it. Overdue, above the name of today, does not count. */
     @Test fun `the list of a day is what its cell counts`() {
         val tasks = open + listOf(
             task("parcel", "2030-01-07T09:00:00.000Z", "cond_wait" to JsonPrimitive(true)),
@@ -461,9 +464,11 @@ class CalendarLogicTest {
                 val m = chosen(grid.day, tasks, ticks = ticks)
                 assertEquals(grid.day, m.day)
                 val cell = cells[grid.day]
-                assertEquals("tasks on ${grid.day}", cell?.tasks ?: 0, m.lines.count { it is AgendaLine.OfTask })
-                assertEquals("appointments on ${grid.day}", cell?.events ?: 0, m.lines.count { it is AgendaLine.OfEvent })
-                assertEquals("one name on ${grid.day}", 1, m.lines.count { it is AgendaLine.Head })
+                val lines = m.lines.dropWhile { (it as? AgendaLine.Head)?.day != grid.day }
+                assertEquals("overdue above ${grid.day}", grid.day == today, lines.size < m.lines.size)
+                assertEquals("tasks on ${grid.day}", cell?.tasks ?: 0, lines.count { it is AgendaLine.OfTask })
+                assertEquals("appointments on ${grid.day}", cell?.events ?: 0, lines.count { it is AgendaLine.OfEvent })
+                assertEquals("one name on ${grid.day}", 1, lines.count { it is AgendaLine.Head })
                 assertEquals(m.lines.size, m.lines.map { it.key }.toSet().size)
             }
         }
@@ -522,7 +527,7 @@ class CalendarLogicTest {
         place.choose(today, today)
         assertNull("kept as today", place.view.day)
         assertEquals(today.plusDays(1), place.day(today.plusDays(1)))
-        assertEquals("== Thursday 10 January (today)", model(place.view, today = today.plusDays(1)).says().first())
+        assertTrue("== Thursday 10 January (today)" in model(place.view, today = today.plusDays(1)).says())
         // Over the end of the month: the month goes along, and a day of the old one is not in it any more.
         val last = LocalDate.of(2030, 1, 31)
         val first = LocalDate.of(2030, 2, 1)

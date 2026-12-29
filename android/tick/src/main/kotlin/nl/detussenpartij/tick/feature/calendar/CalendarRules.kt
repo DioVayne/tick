@@ -124,7 +124,7 @@ internal data class LegendKey(val source: CalendarSource, val number: Int)
 /**
  * The Calendar screen, ready to draw. Only what [mode] shows is worked out: [cells] for the month.
  *
- * @property lines the agenda, or in the month the chosen day: always its name, and what is on it.
+ * @property lines the agenda, or in the month the chosen day: always its name, and what is on it; with today first what is overdue.
  * @property month the month on the screen; [cells] has the days of the months next to it too (a swipe shows those at
  *   once); a day without anything is not in the map.
  * @property day the chosen day of [month].
@@ -218,15 +218,11 @@ internal object CalendarRules {
      * a trigger after its time stands with the first day.
      */
     fun lines(content: CalendarContent, from: LocalDate, days: Int, today: LocalDate, zone: ZoneId, times: TaskTimes): List<AgendaLine> {
-        val short = DateTimeFormatter.ofPattern("d MMM", times.locale).withZone(zone)
         val start = WallClock.startOfDay(from, zone)
         val end = WallClock.startOfDay(from.plusDays(days.toLong()), zone)
         val agenda = TaskCalendar.agenda(content.tasks, start, days, zone)
         val out = ArrayList<AgendaLine>()
-        if (from == today && agenda.overdue.isNotEmpty()) {
-            out += AgendaLine.Head(null, null, today = false)
-            agenda.overdue.mapTo(out) { taskLine(it, content, times, short.format(it.at).replace(".", "")) }
-        }
+        if (from == today) overdue(out, agenda.overdue, content, zone, times)
         val byDay = agenda.days.associate { it.day to it.items }
         val busy = Appointments.byDay(content.calendar.events.orEmpty(), start, end, zone)
         for (day in (byDay.keys + busy.keys).sorted()) block(out, content, day, byDay[day].orEmpty(), busy[day].orEmpty(), today, zone, times)
@@ -234,16 +230,28 @@ internal object CalendarRules {
     }
 
     /**
-     * What stands under the month for the chosen [day]: its name, and exactly what its cell counts ([cells]). So
-     * nothing that is overdue from another day, and a task that still waits for a place or a trigger after its time
-     * stands on the day of that time: in the agenda ([lines]) it would come along with every day that is asked for.
+     * What stands under the month for the chosen [day]: its name, and exactly what its cell counts ([cells]). With
+     * today what is overdue comes first, as in the agenda ([lines]); the cell does not count that. A task that still
+     * waits for a place or a trigger after its time is not overdue and stands on the day of that time: in the agenda
+     * it would come along with every day that is asked for.
      */
     fun dayLines(content: CalendarContent, day: LocalDate, today: LocalDate, zone: ZoneId, times: TaskTimes): List<AgendaLine> {
         val start = WallClock.startOfDay(day, zone)
         val end = WallClock.startOfDay(day.plusDays(1), zone)
         val tasks = TaskCalendar.tasksByDay(content.tasks, start, end, zone)[day].orEmpty()
         val busy = Appointments.byDay(content.calendar.events.orEmpty(), start, end, zone)[day].orEmpty()
-        return unique(ArrayList<AgendaLine>().also { block(it, content, day, tasks, busy, today, zone, times) })
+        val out = ArrayList<AgendaLine>()
+        if (day == today) overdue(out, TaskCalendar.agenda(content.tasks, start, 1, zone).overdue, content, zone, times)
+        block(out, content, day, tasks, busy, today, zone, times)
+        return unique(out)
+    }
+
+    /** "Overdue" into [out], with the tasks and their dates; nothing when there are none. */
+    private fun overdue(out: MutableList<AgendaLine>, tasks: List<TaskMoment<TaskOnCalendar>>, content: CalendarContent, zone: ZoneId, times: TaskTimes) {
+        if (tasks.isEmpty()) return
+        val short = DateTimeFormatter.ofPattern("d MMM", times.locale).withZone(zone)
+        out += AgendaLine.Head(null, null, today = false)
+        tasks.mapTo(out) { taskLine(it, content, times, short.format(it.at).replace(".", "")) }
     }
 
     private fun taskLine(m: TaskMoment<TaskOnCalendar>, content: CalendarContent, times: TaskTimes, date: String? = null): AgendaLine {

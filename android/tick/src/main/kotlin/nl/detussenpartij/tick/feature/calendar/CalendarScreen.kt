@@ -268,7 +268,8 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
         /** The chosen day. Its rows only move up when one is ticked: another day is there at once, not through the old one. */
         fun LazyListScope.day() {
             rows(focus = null) { Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) }
-            if (m.lines.size == 1) item(key = "empty", contentType = "text") { NothingOnDay(onAdd = if (onAdd != null) ({ onAdd(m.day) }) else null) }
+            // The name of the day is the last line: nothing is on it (what is overdue may stand above it).
+            if (m.lines.lastOrNull() is AgendaLine.Head) item(key = "empty", contentType = "text") { NothingOnDay(onAdd = if (onAdd != null) ({ onAdd(m.day) }) else null) }
         }
         if (m.mode == CalendarMode.Agenda) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = space) {
