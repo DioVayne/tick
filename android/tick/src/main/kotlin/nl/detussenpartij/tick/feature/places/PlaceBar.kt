@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.ComesAnew
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.LocalRights
@@ -48,9 +49,10 @@ import nl.detussenpartij.tick.core.design.BarRow
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
-import nl.detussenpartij.tick.core.nav.LocalPlace
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
+import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.lineOwner
 import nl.detussenpartij.tick.rememberPlacesInUse
 
 /** What place alerts miss on this phone, as public/applink.js counts it (`locationProblems`). */
@@ -84,8 +86,9 @@ internal object PlaceBarRules {
     }
 
     /**
-     * What the bar still says on Today: with the reminders on, that notifications may not come is said there by its own
-     * line for all of them (`RightsLine`), and by the dot on the gear.
+     * What the bar still says on Today, once the line about the reminders is gone (`RightsLine`; while that stands there
+     * the bar does not): with the reminders on, that notifications may not come was said there for all of them, and the
+     * dot on the gear still says it.
      */
     fun onToday(trouble: PlaceTrouble): PlaceTrouble? = when (trouble) {
         PlaceTrouble.NOTIFICATIONS -> null
@@ -128,6 +131,9 @@ internal class PlaceBarLook {
     var used by mutableStateOf<Boolean?>(null)
         private set
 
+    /** On Today, where it leaves the word to the line about the reminders. */
+    val comes = ComesAnew()
+
     @Composable
     fun known(): Boolean {
         val context = LocalContext.current
@@ -138,13 +144,17 @@ internal class PlaceBarLook {
         // Whoever logs in next on this phone hears of it anew.
         val who = (repo.account.value as? AccountState.LoggedIn)?.let { it.base + "|" + it.userId }.orEmpty()
         LifecycleResumeEffect(who) {
-            val job = scope.launch {
-                val (state, hidden) = withContext(work) { PlaceBarPhone.read(context) to PlaceBarStore(context).read() }
+            fun read() = PlaceBarPhone.read(context) to PlaceBarStore(context).read()
+            fun saw(state: PlacesState, hidden: PlaceBarRules.Hidden?) {
                 val key = PlaceBarRules.key(who, state)
                 shown = PlaceBarRules.trouble(state)?.takeIf { PlaceBarRules.shows(key, hidden, clock()) }?.let { it to key }
                 looked = true
             }
-            onPauseOrDispose { job.cancel() }
+            // Back on the screen it is known before the first picture, as the rest of the permissions (`WatchRights`): by
+            // now what is read here is in memory.
+            val job = if (looked) null else scope.launch { withContext(work) { read() }.let { (state, hidden) -> saw(state, hidden) } }
+            if (job == null) read().let { (state, hidden) -> saw(state, hidden) }
+            onPauseOrDispose { job?.cancel() }
         }
         if (shown == null) return looked
         used = rememberPlacesInUse()
@@ -154,19 +164,25 @@ internal class PlaceBarLook {
 
 /**
  * The bar on top of a list while place alerts do not work on this phone (`startLocationBar` in public/androidapp.js):
- * what is missing, "Fix", which opens Settings at place alerts, and "Hide".
+ * what is missing, "Fix", which opens Settings at place alerts, and "Hide". On Today there is one warning at a time: while
+ * the line about the reminders stands there the bar does not, and it only comes in its place when somebody looks anew.
  */
 @Composable
-internal fun PlaceBar(look: PlaceBarLook) {
+internal fun PlaceBar(look: PlaceBarLook, view: String) {
     val context = LocalContext.current
     val nav = LocalNavigator.current
     val clock = LocalClock.current
     val work = LocalWorkDispatcher.current
     val scope = rememberCoroutineScope()
-    val (all, key) = look.shown ?: return
-    if (look.used != true) return
-    val today = LocalPlace.current?.id == Dest.TODAY && "reminders" in LocalRights.current?.enabled.orEmpty()
-    val trouble = (if (today) PlaceBarRules.onToday(all) else all) ?: return
+    val watch = LocalRights.current
+    val who = lineOwner()
+    val today = view == TaskView.Today.arg
+    val (all, key) = look.shown ?: (null to "")
+    val trouble = if (all != null && today && "reminders" in watch?.enabled.orEmpty()) PlaceBarRules.onToday(all) else all
+    val wanted = trouble != null && (look.used ?: watch?.placesInUse) == true
+    // Asked before anything returns: also that there was nothing to say in the first picture counts.
+    val stands = if (today && watch != null) look.comes.shows(watch.opening, wanted) { !watch.lineWanted(who) } else wanted
+    if (!stands || trouble == null) return
     PlaceBarContent(
         trouble,
         phone = remember { LegacyLocation.deviceName(Build.MANUFACTURER, Build.MODEL) },

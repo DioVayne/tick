@@ -40,6 +40,12 @@ class RightsScreenshotTest {
             shots.shell("rights-none-360", lang, false, today, width = 360, fontScale = 1.5f, sample = sample(none))
             shots.shell("rights-late-360", lang, false, today, width = 360, fontScale = 1.5f, sample = sample(late))
         }
+        // Location is missing too: one warning at a time, first the line and without it the bar.
+        val places = { facts: PhoneFacts -> { lang: String -> sample(facts.copy(location = false, locationAlways = false))(lang).also { it.places = it.places.copy(notifications = facts.notifications, fine = false, background = false) } } }
+        shots.everyLook { lang, night ->
+            shots.shell("rights-one-line", lang, night, today, sample = places(none))
+            shots.shell("rights-one-bar", lang, night, today, sample = places(ALLOWED))
+        }
         shots.shell("rights-list", "nl", false, today, Screen.Destination(Dest.TASKS, TaskView.All.arg), sample = sample(late))
     }
 

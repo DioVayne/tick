@@ -363,14 +363,107 @@ class RightsTest {
         }
     }
 
-    // ---------- not twice ----------
+    // ---------- one warning at a time ----------
 
-    @Test fun `on Today the bar about places leaves the notifications to the line`() {
-        fun sample(location: Boolean) = tick(noNotices).also { it.places = LegacyLocation.PlacesState(notifications = false, channelBlocked = false, fine = location, background = location, systemLocation = true) }
-        app(sample(true)) { assertTrue(all().toString(), has(none) && !has(s(R.string.locbar_fix))) }
-        app(sample(true), "en", tasks()) { assertTrue(all().toString(), has(s(R.string.locbar_fix))) }
-        app(sample(false)) { assertTrue(all().toString(), has(none) && all().any { s(R.string.locbar_why_location) in it }) }
+    private val fix get() = s(R.string.locbar_fix)
+
+    /** The bar about place alerts says that location is missing. */
+    private fun AppStage.barSaysLocation() = all().any { s(R.string.locbar_why_location) in it }
+
+    /** The phone for the line and the dot ([PhoneFacts]) and for the bar about place alerts at once. */
+    private fun SampleTick.phone(notices: Boolean = true, alarms: Boolean = true, location: Boolean = true) = also {
+        it.phone = ALLOWED.copy(notifications = notices, notificationPermission = notices, exactAlarms = alarms, location = location, locationAlways = location)
+        it.places = LegacyLocation.PlacesState(notifications = notices, channelBlocked = false, fine = location, background = location, systemLocation = true)
+    }
+
+    private fun SampleTick.noReminders() = runBlocking {
+        for (t in repo.openTasks.first().filter { it.remindAt != null }) repo.editTask(t.id) { put("remind_at", JsonNull) }
+    }
+
+    @Test fun `on Today the line has the word, and the bar about places waits`() = both { lang ->
+        for ((notices, alarms) in listOf(false to true, false to false, true to false)) {
+            app(SampleTick(lang).phone(notices, alarms, location = false), lang) { stack ->
+                assertTrue(all().toString(), has(if (notices) late else none) && !has(fix) && canTap(warned))
+                click(turnOn)
+                assertEquals("more than one thing", listOf(today, Screen.Destination(Dest.SETTINGS)), stack.screens)
+                assertTrue("location is named there: ${all()}", inView(s(R.string.nat_need_location)))
+            }
+        }
+        // While searching in Today that list still has the line.
+        app(SampleTick(lang).phone(notices = false, location = false), lang, today, Screen.Destination(Dest.SEARCH, TaskView.Today.arg)) {
+            assertTrue(all().toString(), has(none) && !has(fix))
+        }
+    }
+
+    @Test fun `without the line the bar stands on Today, about location only`() {
+        app(tick(ALLOWED).phone(location = false)) { assertTrue(all().toString(), has(fix) && barSaysLocation() && !has(none) && !has(late)) }
+        app(tick(ALLOWED).phone(notices = false)) { assertTrue(all().toString(), has(none) && !has(fix)) }
+        // No reminder that could be missed, so no line.
+        val quiet = tick(ALLOWED).phone(notices = false, location = false).also { it.noReminders() }
+        app(quiet) { assertTrue(all().toString(), !has(none) && has(fix) && barSaysLocation()) }
+        // The reminders are off in Tick: that is no warning, and the bar says all it knows.
+        val off = tick(ALLOWED).phone(notices = false, location = false).also { it.features.context.user.set("reminders", false) }
+        app(off) { assertTrue(all().toString(), !has(none) && all().any { s(R.string.locbar_why_both) in it }) }
+    }
+
+    @Test fun `in the other lists the bar stays as it was`() {
+        app(tick(ALLOWED).phone(notices = false, location = false), "en", tasks()) { assertTrue(all().toString(), !has(none) && all().any { s(R.string.locbar_why_both) in it }) }
+        app(tick(ALLOWED).phone(notices = false), "en", tasks()) { assertTrue(all().toString(), has(fix)) }
         // Who never used a place is not told that it does not work.
-        app(SampleTick("en", empty = true).also { it.places = sample(false).places }, "en", tasks()) { assertFalse(all().toString(), has(s(R.string.locbar_fix))) }
+        app(SampleTick("en", empty = true).phone(location = false), "en", tasks()) { assertFalse(all().toString(), has(fix)) }
+    }
+
+    @Test fun `when the line is closed or solved the bar comes, but only when somebody looks again`() {
+        val closed = tick(ALLOWED).phone(alarms = false, location = false)
+        app(closed) {
+            click(hide, quiet = true)
+            assertEquals("not under a finger", setOf(false), frames(40) { has(fix) }.toSet())
+            assertFalse(has(late))
+            covered { }
+            assertTrue("the next time: ${all()}", !has(late) && has(fix) && barSaysLocation())
+        }
+        val ticked = tick(ALLOWED).phone(alarms = false, location = false)
+        app(ticked) {
+            ticked.noReminders()
+            assertEquals("the last reminder went", setOf(false), frames(40) { has(fix) }.toSet())
+            covered { }
+            assertTrue(all().toString(), !has(late) && has(fix))
+        }
+        val solved = tick(ALLOWED).phone(notices = false, location = false)
+        app(solved) {
+            covered(settled = false) { solved.phone(location = false) }
+            // In the first picture after coming back, so nothing moves after it.
+            val seen = frames(40) { Triple(has(fix), has(none), if (has(sample("en"))) place(sample("en")).top else null) }.filter { it.third != null }
+            assertEquals("the bar instead of the line, at once: $seen", 1, seen.drop(1).distinct().size)
+            assertTrue(seen.last().toString(), seen.last().first && !seen.last().second)
+        }
+    }
+
+    @Test fun `a bar that stands there is not taken away by a line that may not come yet`() {
+        val sample = tick(ALLOWED).phone(alarms = false, location = false).also { it.noReminders() }
+        app(sample) {
+            assertTrue(all().toString(), has(fix) && !has(late))
+            runBlocking { sample.repo.editTask("shopping") { put("remind_at", "2030-01-09T13:00:00.000Z") } }
+            assertEquals(setOf(true to false), frames(40) { has(fix) to has(late) }.toSet())
+            covered { }
+            assertTrue("now the line has the word: ${all()}", has(late) && !has(fix))
+        }
+    }
+
+    @Test fun `which of the two it is is decided before the first picture`() {
+        for (slow in listOf(false, true)) for (alarms in listOf(false, true)) {
+            val sample = tick(ALLOWED).phone(alarms = alarms, location = false)
+            var on by mutableStateOf(false)
+            val stack = BackStack(listOf(today))
+            appStage(sample, "en", content = {
+                if (on) CompositionLocalProvider(LocalWorkDispatcher provides if (slow) Dispatchers.IO else Dispatchers.Unconfined) { Shell(sample.features, stack) }
+            }) {
+                on = true
+                val seen = frames(40) { Triple(has(late), has(fix), if (has(sample("en"))) place(sample("en")).top else null) }.filter { it.third != null }
+                assertTrue("the task came", seen.isNotEmpty())
+                assertEquals("one height, one warning (slow: $slow): $seen", 1, seen.distinct().size)
+                assertEquals(!alarms to alarms, seen.last().first to seen.last().second)
+            }
+        }
     }
 }

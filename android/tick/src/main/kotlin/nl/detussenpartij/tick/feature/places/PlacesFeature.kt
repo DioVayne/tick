@@ -47,7 +47,7 @@ object PlacesFeature : Feature {
     /** "Location reminders are not working on this phone", above everything else in a list ([PlaceBar]). */
     override fun listParts(): List<ListPart> {
         val look = PlaceBarLook()
-        return listOf(ListPart(id = "places.bar", above = true, order = ListPart.FIRST, known = { look.known() }) { PlaceBar(look) })
+        return listOf(ListPart(id = "places.bar", above = true, order = ListPart.FIRST, known = { look.known() }) { PlaceBar(look, it) })
     }
 
     override fun settings(server: ServerConfig) = listOf(

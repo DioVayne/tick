@@ -26,50 +26,34 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import nl.detussenpartij.tick.ComesAnew
 import nl.detussenpartij.tick.HiddenLine
 import nl.detussenpartij.tick.LocalRights
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.accountMark
-import nl.detussenpartij.tick.core.account.AccountState
-import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.lineOwner
 
-/**
- * When the line on Today stands there: from the first picture of the list on, or not at all until somebody looks anew
- * (`RightsWatch.opening`), so no task ever moves down under a finger. It may go at any moment. One for each time Today
- * is opened.
- */
+/** When the line on Today stands there ([ComesAnew]). One for each time Today is opened. */
 internal class RightsLineLook {
-    private var decided = -1
-    private var may = false
+    val comes = ComesAnew()
 
     /** Asked from the moment the list is opened, beside the reading of the tasks (`ListPart.known`). */
     @Composable
     fun known(): Boolean = LocalRights.current?.known != false
-
-    /** Does it stand there, now that it is [wanted] (or not) in this [opening]? Asked every time it is drawn. */
-    fun shows(opening: Int, wanted: Boolean): Boolean {
-        if (decided != opening) {
-            decided = opening
-            may = wanted
-        } else if (!wanted) {
-            may = false
-        }
-        return may
-    }
 }
 
 /**
  * The line on Today while the phone keeps reminders from coming, or from coming in time, and there is an open task with a
  * reminder: "Turn on" goes the shortest way (the question of Android, or the right page of the phone's settings; with more
  * than one thing wrong to Tick's Settings, which names them all), and the cross takes it away until something changes
- * ([HiddenLine]). Location and the battery are not said here: for those there is the dot on the gear.
+ * ([HiddenLine]). Location and the battery are not said here: for those there is the dot on the gear, and for location the
+ * bar about place alerts, which waits until this line is gone.
  */
 @Composable
 internal fun RightsLine(look: RightsLineLook, view: String) {
@@ -77,10 +61,9 @@ internal fun RightsLine(look: RightsLineLook, view: String) {
     val watch = LocalRights.current ?: return
     val context = LocalContext.current
     val nav = LocalNavigator.current
-    val who = (LocalRepository.current.account.value as? AccountState.LoggedIn)?.let { accountMark(it.base, it.userId) }.orEmpty()
+    val who = lineOwner()
     val missing = watch.reminders
-    val wanted = watch.known && missing.isNotEmpty() && watch.waiting == true && !HiddenLine.hidden(context, who, missing)
-    if (!look.shows(watch.opening, wanted)) return
+    if (!look.comes.shows(watch.opening, watch.lineWanted(who))) return
     RightsLineContent(
         none = PhoneCheck.NOTIFICATIONS in missing,
         onTurnOn = { watch.rights.singleOrNull()?.let(watch.go) ?: nav.open(Dest.SETTINGS) },

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
@@ -106,7 +107,7 @@ internal class RightsWatch(private val context: Context) {
 
     /**
      * Goes up when somebody comes to look anew: the app is back on the screen, or the walk past the permissions, which
-     * lay over everything, is over. Only then may a line come that was not there (see `RightsLine`).
+     * lay over everything, is over. Only then may a line come that was not there ([ComesAnew]).
      */
     var opening: Int by mutableIntStateOf(0)
 
@@ -131,11 +132,45 @@ internal class RightsWatch(private val context: Context) {
     /** Would a place that is in use need something that is missing? */
     val placesMatter: Boolean by derivedStateOf { facts?.let { rights(it, true) != rights(it, false) } == true }
 
+    /**
+     * Has the line on Today something to say to [who] ([lineOwner])? The bar about place alerts leaves it the word, so
+     * there is one warning at a time: the notifications first, then the alarms, then location.
+     */
+    fun lineWanted(who: String): Boolean = known && reminders.isNotEmpty() && waiting == true && !HiddenLine.hidden(context, who, reminders)
+
     private fun rights(facts: PhoneFacts, inUse: Boolean) = NeededRights.list(enabled, BuildConfig.PLAY_STORE, facts, inUse, BatteryChoice.left(context))
 }
 
 /** What the shell knows about the permissions; null for a screen that is drawn without the shell. */
 internal val LocalRights = staticCompositionLocalOf<RightsWatch?> { null }
+
+/** Who is logged in, as [HiddenLine] keeps it. */
+@Composable
+internal fun lineOwner(): String = (LocalRepository.current.account.value as? AccountState.LoggedIn)?.let { accountMark(it.base, it.userId) }.orEmpty()
+
+/**
+ * When a warning above the tasks stands there: from the first picture of the list on, or not at all until somebody looks
+ * anew ([RightsWatch.opening]), so no task ever moves down under a finger. It may go at any moment. One for each time a
+ * list is opened.
+ */
+internal class ComesAnew {
+    private var decided = -1
+    private var may = false
+
+    /**
+     * Does it stand there, now that it is [wanted] (or not) in this [opening]? Asked every time it is drawn, also while
+     * there is nothing to say. [free]: is the place free for it? Only asked at that first picture.
+     */
+    fun shows(opening: Int, wanted: Boolean, free: () -> Boolean = { true }): Boolean {
+        if (decided != opening) {
+            decided = opening
+            may = wanted && free()
+        } else if (!wanted) {
+            may = false
+        }
+        return may
+    }
+}
 
 /** Reads how the phone stands; a test puts its own answer here. */
 internal object RightsPhone {
