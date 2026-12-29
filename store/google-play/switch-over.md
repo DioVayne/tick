@@ -95,8 +95,8 @@ These sentences are true only once notifications through Firebase are encrypted 
 
    | | Now | New |
    |---|---|---|
-   | NL | Koppel deze app aan jouw adres via Telefooninstellingen | Vul bij het inloggen je eigen adres in |
-   | EN | Point this app to your address in Phone settings | Enter your own address when you log in |
+   | NL | Koppel deze app aan jouw adres via Telefooninstellingen | Vul op het inlogscherm jouw adres in via Ander adres |
+   | EN | Point this app to your address in Phone settings | Enter your address on the login screen with Other address |
 
    The second paragraph ("koppel de app daaraan" / "point the app to it") stays.
 2. Add under *Herinnerd op tijd* / *Reminded on time*: **Je telefoon geeft de herinnering zelf, ook zonder internet** / **Your phone rings the reminder itself, also without internet**.
