@@ -88,8 +88,7 @@ val BOX_GAP = 12.dp
 /** Between two rows in one [RowGroup]. */
 val ROW_GAP = 2.dp
 
-/** The least a row is high. */
-val ROW_HEIGHT = 64.dp
+private val ROW_HEIGHT = 64.dp
 private val ROW_INSET = 16.dp
 private val OUTER = RoundedCornerShape(20.dp)
 private val INNER = RoundedCornerShape(4.dp)
@@ -167,7 +166,6 @@ fun InfoLine(text: String, modifier: Modifier = Modifier) {
  * @param danger the title in red, for what cannot be taken back.
  * @param action a tap does something here and now ("Add place", "Refresh now"): the title and its icon in the colour of a link.
  * @param enabled false: it rests (no connection); [state] then says why.
- * @param minHeight lower in the block at the top of Settings than on a page.
  * @param live the second line is read out when it changes: the answer to a tap on the row itself.
  */
 @Composable
@@ -182,12 +180,11 @@ fun OpenRow(
     danger: Boolean = false,
     action: Boolean = false,
     enabled: Boolean = true,
-    minHeight: Dp = ROW_HEIGHT,
     live: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.surface(selected).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected }.inside(minHeight),
+        modifier = Modifier.surface(selected).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected }.inside(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowFront(icon, enabled, action)
@@ -231,7 +228,6 @@ fun SwitchRow(title: String, on: Boolean, state: String? = null, icon: RowIcon? 
  * A row with two targets: a tap on the words opens ([onOpen]) and changes nothing, the switch behind the thin line
  * turns it on or off and opens nothing. A screen reader hears both, the switch by the name of the row.
  *
- * @param minHeight lower in the block at the top of Settings than on a page.
  * @param opens what a tap on the words opens, for a screen reader ("opens Notifications"); null: only the words.
  * @param enabled false: both rest; [state] then says why.
  */
@@ -245,10 +241,9 @@ fun SplitRow(
     warning: String? = null,
     enabled: Boolean = true,
     opens: String? = null,
-    minHeight: Dp = ROW_HEIGHT,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.surface().height(IntrinsicSize.Min).heightIn(min = minHeight), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.surface().height(IntrinsicSize.Min).heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClickLabel = opens, onClick = onOpen).padding(start = ROW_INSET, end = 12.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -284,11 +279,10 @@ fun <T> ChoiceRow(
     state: String? = options.firstOrNull { it.first == selected }?.second,
     note: String? = null,
     below: (@Composable () -> Unit)? = null,
-    minHeight: Dp = ROW_HEIGHT,
     onSelect: (T) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OpenRow(title, state, icon, enabled = enabled, minHeight = minHeight) { open = true }
+    OpenRow(title, state, icon, enabled = enabled) { open = true }
     if (open) ChoiceWindow(title, options, selected, close, note, below, onDismiss = { open = false }) {
         open = false
         onSelect(it)
@@ -483,7 +477,7 @@ internal val TickColors.chosenRow: Color get() = mix(card, accent, if (isDark) 0
 /** The small letters on [chosenRow]: closer to [TickColors.text] than elsewhere, for a contrast of at least 4.5 in every colour theme. */
 internal fun TickColors.onChosenRow(color: Color): Color = mix(color, text, 0.4f)
 
-private fun Modifier.inside(minHeight: Dp = ROW_HEIGHT): Modifier = heightIn(min = minHeight).padding(horizontal = ROW_INSET, vertical = 9.dp)
+private fun Modifier.inside(): Modifier = heightIn(min = ROW_HEIGHT).padding(horizontal = ROW_INSET, vertical = 9.dp)
 
 @Composable
 private fun RowScope.RowWords(

@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.settings
 
 import android.content.Intent
 import androidx.compose.material3.Text
+import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.AppLanguage
@@ -83,11 +84,10 @@ class SettingsScreenTest {
                 assertTrue("$row is ${touchSize(said)} dp high", touchSize(said) >= 64f)
             }
             assertEquals("in this order", rows, all().filter { it in rows }.distinct())
-            assertTrue("the look: ${all()}", has(s(R.string.nat_now_language)))
+            assertTrue("the look: ${all()}", has(s(R.string.nat_now_theme_auto)))
             assertTrue("the account", has("tick.example.com"))
-            // Nothing of a group itself is on it, but for what is used often.
-            assertTrue(has(s(R.string.nat_often_used)) && has(theme))
-            assertFalse(has(s(R.string.set_density)) || has(s(R.string.ui_logout)))
+            // Nothing of a group itself is on it: the theme and the text size are on Display.
+            assertFalse(has(theme) || has(s(R.string.set_theme)) || has(s(R.string.set_font)) || has(s(R.string.ui_logout)))
         }
     }
 
@@ -205,6 +205,40 @@ class SettingsScreenTest {
             for (name in listOf(s(R.string.set_language), choice(R.string.set_theme, R.string.set_theme_light), s(R.string.set_font), s(R.string.set_density))) {
                 assertTrue("$name is ${touchSize(name)} dp", touchSize(name) >= 48f)
             }
+        }
+    }
+
+    @Test fun `the theme and the text size are the first on Display, and the row of Display says the theme`() = both { lang ->
+        val tick = SampleTick(lang)
+        // Both are kept on the phone: a connection is not needed.
+        tick.server.offline = true
+        runBlocking { tick.repo.refresh() }
+        app(tick, lang, today, settings()) {
+            click(s(R.string.set_display))
+            val order = listOf(choice(R.string.set_theme, R.string.set_theme_auto), choice(R.string.set_theme, R.string.set_theme_light), theme) + listOf(R.string.set_font, R.string.set_palette, R.string.set_density, R.string.set_language).map { s(it) }
+            assertEquals("a screen reader hears them in this order: ${all()}", order, all().filter { it in order }.distinct())
+            for ((mode, says) in listOf(R.string.set_theme_dark to R.string.nat_now_theme_dark, R.string.set_theme_light to R.string.nat_now_theme_light, R.string.set_theme_auto to R.string.nat_now_theme_auto)) {
+                click(choice(R.string.set_theme, mode))
+                assertEquals(true, selected(choice(R.string.set_theme, mode)))
+                back()
+                assertTrue("${s(says)}: ${all()}", has(s(says)))
+                click(s(R.string.set_display))
+            }
+            click(s(R.string.set_font))
+            turn(411)
+            assertTrue("the window stays when the phone is turned: ${all()}", has(s(R.string.set_font_xl)))
+            click(s(R.string.set_font_xl))
+            assertEquals(TextSize.XL, tick.look.look.value.textSize)
+        }
+    }
+
+    @Test fun `the search has the theme and the text size once, on Display`() = both { lang ->
+        for ((name, id) in listOf(R.string.set_theme to OwnSettings.THEME, R.string.set_font to OwnSettings.FONT)) app(SampleTick(lang), lang, today, settings()) { stack ->
+            type(s(R.string.nat_set_search), s(name).lowercase())
+            assertEquals("${s(name)} once: ${all()}", 1, tappable(s(name)))
+            click(s(name))
+            assertEquals(settings(id), stack.current)
+            assertTrue("${all()}", isHeading(s(R.string.set_display)) && has(theme))
         }
     }
 

@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import nl.detussenpartij.tick.R
@@ -31,7 +30,6 @@ import nl.detussenpartij.tick.core.design.AppLanguage
 import nl.detussenpartij.tick.core.design.BOX_GAP
 import nl.detussenpartij.tick.core.design.ChoiceRow
 import nl.detussenpartij.tick.core.design.LocalLookStore
-import nl.detussenpartij.tick.core.design.ROW_HEIGHT
 import nl.detussenpartij.tick.core.design.RowBox
 import nl.detussenpartij.tick.core.design.RowDensity
 import nl.detussenpartij.tick.core.design.RowGroup
@@ -46,7 +44,7 @@ import nl.detussenpartij.tick.core.design.rowInset
 
 /**
  * Display, as `paintDisplay` of public/settingsview.js: a small example of two tasks that shows what a choice does, and
- * under it the theme, the colour theme, the text size and the room between tasks, each applied at once and kept on
+ * under it the theme, the text size, the colour theme and the room between tasks, each applied at once and kept on
  * this phone (`LookStore`). The language is a box of its own ([LanguageBlock]).
  */
 @Composable
@@ -63,6 +61,7 @@ internal fun DisplayBlock() {
                     ThemeButtons()
                 }
             }
+            SettingSpot(OwnSettings.FONT) { TextSizeRow() }
             SettingSpot(OwnSettings.PALETTE) {
                 ChoiceRow(
                     title = stringResource(R.string.set_palette),
@@ -71,7 +70,6 @@ internal fun DisplayBlock() {
                     close = stringResource(R.string.dialog_cancel),
                 ) { palette -> store.change { it.copy(palette = palette) } }
             }
-            SettingSpot(OwnSettings.FONT) { TextSizeRow() }
             SettingSpot(OwnSettings.DENSITY) {
                 ChoiceRow(
                     title = stringResource(R.string.set_density),
@@ -89,11 +87,10 @@ internal fun DisplayBlock() {
 }
 
 /**
- * The three buttons of the theme, without a name beside them: the one control for it, wherever it stands. It reads and
- * changes the `LookStore` itself. A screen reader hears the name with every word ("Theme: Dark").
+ * The three buttons of the theme, without a name beside them. A screen reader hears the name with every word ("Theme: Dark").
  */
 @Composable
-internal fun ThemeButtons(modifier: Modifier = Modifier) {
+private fun ThemeButtons() {
     val store = LocalLookStore.current
     val look by store.look.collectAsState()
     val options = listOf(
@@ -103,12 +100,12 @@ internal fun ThemeButtons(modifier: Modifier = Modifier) {
     )
     val label = stringResource(R.string.set_theme)
     val says = options.associate { (_, name) -> name to stringResource(R.string.nat_choice, label, name) }
-    Segments(options, selected = look.mode, describe = { says[it] ?: it }, modifier = modifier) { mode -> store.change { it.copy(mode = mode) } }
+    Segments(options, selected = look.mode, describe = { says[it] ?: it }) { mode -> store.change { it.copy(mode = mode) } }
 }
 
-/** The text size as a row with its window: the one control for it, wherever it stands. It reads and changes the `LookStore` itself. */
+/** The text size as a row with its window. */
 @Composable
-internal fun TextSizeRow(minHeight: Dp = ROW_HEIGHT) {
+private fun TextSizeRow() {
     val store = LocalLookStore.current
     val look by store.look.collectAsState()
     ChoiceRow(
@@ -121,7 +118,6 @@ internal fun TextSizeRow(minHeight: Dp = ROW_HEIGHT) {
         ),
         selected = look.textSize,
         close = stringResource(R.string.dialog_cancel),
-        minHeight = minHeight,
     ) { size -> store.change { it.copy(textSize = size) } }
 }
 

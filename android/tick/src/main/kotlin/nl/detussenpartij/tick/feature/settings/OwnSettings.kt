@@ -26,6 +26,7 @@ import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowIcon
 import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.Tell
+import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -65,12 +66,11 @@ internal object OwnSettings {
             words = R.string.nat_find_theme,
             finds = listOf(
                 SettingsFind(THEME, R.string.set_theme, R.string.nat_find_theme),
-                SettingsFind(PALETTE, R.string.set_palette, R.string.nat_find_palette),
                 SettingsFind(FONT, R.string.set_font, R.string.nat_find_font),
+                SettingsFind(PALETTE, R.string.set_palette, R.string.nat_find_palette),
                 SettingsFind(DENSITY, R.string.set_density, R.string.nat_find_density),
             ),
-            // The language the app is in now, also when it follows the phone: this text is itself in that language.
-            line = { SettingsLine.Says(stringResource(R.string.nat_now_language)) },
+            line = { themeLine() },
             place = SettingsPlace.Boxes,
             info = { stringResource(R.string.nat_info_phone) },
             content = { DisplayBlock() },
@@ -227,4 +227,19 @@ private fun AboutBlock() {
         )
     }
     if (first != null && full != null) InfoLine(stringResource(R.string.nat_start_times, first.toString(), full.toString()))
+}
+
+/** "Automatic light or dark": the theme that is chosen, in the row of Display. */
+@Composable
+private fun themeLine(): SettingsLine {
+    val look by LocalLookStore.current.look.collectAsState()
+    return SettingsLine.Says(
+        stringResource(
+            when (look.mode) {
+                ThemeMode.Auto -> R.string.nat_now_theme_auto
+                ThemeMode.Light -> R.string.nat_now_theme_light
+                ThemeMode.Dark -> R.string.nat_now_theme_dark
+            },
+        ),
+    )
 }

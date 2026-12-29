@@ -85,7 +85,7 @@ class SettingsStartTest {
         val sample = SettingsTick(lang) { overdueTime = "07:30"; weekStart = "mon" }
         app(sample.tick, lang, today, settings()) {
             assertTrue("the account by its name and address: ${all()}", canTap("Sam") && has("tick.example.com"))
-            assertTrue("the language it is in, also when it follows the phone: ${all()}", has(if (lang == "nl") "Taal: Nederlands" else "Language: English"))
+            assertTrue("the theme: ${all()}", has(if (lang == "nl") "Automatisch licht of donker" else "Automatic light or dark"))
             assertTrue("notifications: ${all()}", has(s(R.string.nat_now_overdue, "07:30")))
             assertTrue("time: ${all()}", has(s(R.string.nat_now_week_mon)))
             assertTrue("tasks: ${all()}", has(s(R.string.nat_now_confetti)))
@@ -100,6 +100,7 @@ class SettingsStartTest {
                 sample.tick.repo.settings.setCelebration(Celebration.OFF)
             }
             settle()
+            assertTrue("the theme: ${all()}", has(s(R.string.nat_now_theme_dark)))
             assertTrue("overdue: ${all()}", has(s(R.string.nat_now_overdue, "18:45")))
             assertTrue("week: ${all()}", has(s(R.string.nat_now_week_sun)))
             assertTrue("no party: ${all()}", has(s(R.string.nat_now_no_party)))

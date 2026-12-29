@@ -161,7 +161,7 @@ private val TWO_PANES = 600.dp
 
 /**
  * The search field (on a phone in the top bar), what needs attention (what does not work and can be solved: [SettingsSection.notice]; changes that
- * were not saved), what is often used ([OftenUsed]) and a row per group with how it stands, in the boxes of [SettingsBlocks.boxes]. While
+ * were not saved) and a row per group with how it stands, in the boxes of [SettingsBlocks.boxes]. While
  * something is typed only what the search finds.
  *
  * @param typed what is in the search field.
@@ -198,7 +198,6 @@ private fun StartPage(sections: List<SettingsSection>, typed: MutableState<TextF
                     if (sync.aside.isNotEmpty()) {
                         AsideCard(sync.aside, onRetry = { scope.launch { repo.retryAside(it.seq) } }, onDrop = { scope.launch { repo.dropAside(it.seq) } })
                     }
-                    OftenUsed(onOpen)
                     for (box in SettingsBlocks.boxes(sections)) RowGroup {
                         for (group in box) key(group) { GroupRow(group, sections, selected == group) { onOpen(Dest.SETTINGS, SettingsBlocks.arg(group)) } }
                     }

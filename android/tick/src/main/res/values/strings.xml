@@ -1711,9 +1711,6 @@
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
     <string name="nat_set_search">Find a setting</string>
     <string name="nat_set_search_none">No setting found. Try another word.</string>
-    <string name="nat_often_used">Often used</string>
-    <!-- {name}, {page} -->
-    <string name="nat_opens_page">%1$s, opens %2$s</string>
     <string name="nat_group_tasks">Tasks</string>
     <string name="nat_group_time">Date and time</string>
     <string name="nat_old_notify">Notifications and places</string>
@@ -1743,7 +1740,9 @@
     <string name="nat_voice_from">With the microphone at a new task</string>
     <string name="nat_now_off">Off</string>
     <string name="nat_now_notify_off">Off on this phone</string>
-    <string name="nat_now_language">Language: English</string>
+    <string name="nat_now_theme_auto">Automatic light or dark</string>
+    <string name="nat_now_theme_light">Always light</string>
+    <string name="nat_now_theme_dark">Always dark</string>
     <!-- {time} -->
     <string name="nat_now_without_time">Without a time at %1$s</string>
     <string name="nat_now_no_places">No places yet</string>

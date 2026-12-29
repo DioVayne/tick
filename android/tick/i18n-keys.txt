@@ -1314,8 +1314,6 @@ nat.line_welcome
 # The start screen: its search, the groups and the headings in them
 nat.set_search
 nat.set_search_none
-nat.often_used
-nat.opens_page
 nat.group_tasks
 nat.group_time
 nat.old_notify
@@ -1345,7 +1343,9 @@ nat.quick_from
 nat.voice_from
 nat.now_off
 nat.now_notify_off
-nat.now_language
+nat.now_theme_auto
+nat.now_theme_light
+nat.now_theme_dark
 nat.now_without_time
 nat.now_no_places
 nat.now_places_on

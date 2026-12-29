@@ -1711,9 +1711,6 @@
     <string name="nat_line_welcome">Een korte rondgang langs wat deze telefoon moet toestaan, één keer na het inloggen.</string>
     <string name="nat_set_search">Zoek een instelling</string>
     <string name="nat_set_search_none">Geen instelling gevonden. Probeer een ander woord.</string>
-    <string name="nat_often_used">Vaak gebruikt</string>
-    <!-- {name}, {page} -->
-    <string name="nat_opens_page">%1$s, opent %2$s</string>
     <string name="nat_group_tasks">Taken</string>
     <string name="nat_group_time">Datum en tijd</string>
     <string name="nat_old_notify">Meldingen en plekken</string>
@@ -1743,7 +1740,9 @@
     <string name="nat_voice_from">Met de microfoon bij een nieuwe taak</string>
     <string name="nat_now_off">Uit</string>
     <string name="nat_now_notify_off">Staan uit op deze telefoon</string>
-    <string name="nat_now_language">Taal: Nederlands</string>
+    <string name="nat_now_theme_auto">Automatisch licht of donker</string>
+    <string name="nat_now_theme_light">Altijd licht</string>
+    <string name="nat_now_theme_dark">Altijd donker</string>
     <!-- {time} -->
     <string name="nat_now_without_time">Zonder tijd om %1$s</string>
     <string name="nat_now_no_places">Nog geen plekken</string>
