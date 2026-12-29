@@ -55,13 +55,12 @@ class PhoneChecksTest {
         assertEquals(listOf(PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS), noLocation.filter { !it.ok }.map { it.check })
     }
 
-    @Test fun `Settings warns only about what is needed now`() {
-        val nothing = PhoneChecks.rows(all, false, PhoneFacts(roadOn = true))
-        assertEquals("the microphone is asked for at the button itself", PhoneCheck.entries - PhoneCheck.MICROPHONE, PhoneChecks.needed(nothing, calendars = true, batteryLeft = false))
-        assertEquals("no calendar of this phone is ticked", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.CALENDAR, PhoneChecks.needed(nothing, calendars = false, batteryLeft = false))
-        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted), calendars = true, batteryLeft = false))
-        assertEquals(emptyList<PhoneCheck>(), PhoneChecks.needed(PhoneChecks.rows(all, false, granted.copy(calendar = false, microphone = false)), calendars = false, batteryLeft = false))
-        assertEquals("the battery was left on purpose, and only that", PhoneCheck.entries - PhoneCheck.MICROPHONE - PhoneCheck.BATTERY, PhoneChecks.needed(nothing, calendars = true, batteryLeft = true))
+    @Test fun `a category that is switched off shows in the list, when a feature tells by it`() {
+        fun notices(enabled: Set<String>, facts: PhoneFacts) = PhoneChecks.rows(enabled, false, facts).first { it.check == PhoneCheck.NOTIFICATIONS }.ok
+        assertTrue(notices(all, granted))
+        assertFalse(notices(all, granted.copy(reminderChannel = false)))
+        assertFalse(notices(all, granted.copy(placeChannel = false)))
+        assertTrue(notices(setOf("push"), granted.copy(reminderChannel = false, placeChannel = false)))
     }
 
     @Test fun `the button asks the phone, or opens the right screen of its settings`() {
@@ -75,6 +74,9 @@ class PhoneChecksTest {
         assertEquals(if (BuildConfig.PLAY_STORE) null else Manifest.permission.RECORD_AUDIO, PhoneChecks.microphonePermission)
         assertEquals(PhoneAction.Ask(listOfNotNull(PhoneChecks.microphonePermission)), PhoneChecks.action(PhoneCheck.MICROPHONE, none))
         assertEquals(PhoneAction.Battery, PhoneChecks.action(PhoneCheck.BATTERY, none))
+        // What was refused for good is not asked: the app's page in the phone's settings.
+        val refused = none.copy(refused = PhoneCheck.entries.toSet())
+        for (check in listOf(PhoneCheck.ACTIVITY, PhoneCheck.CALENDAR, PhoneCheck.MICROPHONE, PhoneCheck.LOCATION)) assertEquals(PhoneAction.AppSettings(check), PhoneChecks.action(check, refused))
     }
 
     @Test fun `the places are set again only when the phone just gave what they wait for`() {

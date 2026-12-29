@@ -15,6 +15,8 @@ import nl.detussenpartij.tick.PhoneChecks
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -51,6 +53,7 @@ object PhoneFeature : Feature {
             id = LegacyPhone.SCREEN,
             label = { stringResource(R.string.nat_phone_perms_title) },
             icon = TickIcons.Info,
+            page = { TickTheme.settingsPage },
             content = { PhoneScreen() },
         ),
     )

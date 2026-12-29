@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.AskedRights
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyPhone
@@ -72,6 +73,7 @@ internal fun PhoneCalSettings() {
     if (sending) DisposableEffect(Unit) { onDispose { reload() } }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AskedRights.answered(context, mapOf(Manifest.permission.READ_CALENDAR to granted))
         // Refused before: Android does not ask again, so the app's page in the phone's settings.
         if (!granted && activity?.shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR) == false) {
             context.openAppSettings(R.string.nat_phonecal_settings_hint)

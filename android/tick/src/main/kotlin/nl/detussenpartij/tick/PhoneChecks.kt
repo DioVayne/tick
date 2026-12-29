@@ -2,9 +2,11 @@ package nl.detussenpartij.tick
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import nl.detussenpartij.tick.core.notify.Notices
 
 /** Something the phone must allow for a feature to work, as "What the phone must allow" lists it. */
 enum class PhoneCheck {
@@ -42,6 +44,12 @@ data class PhoneFacts(
     val microphone: Boolean = false,
     val battery: Boolean = false,
     val roadOn: Boolean = false,
+    /** The category "Reminders" is on in the phone's settings for Tick's notifications (or was never made yet). */
+    val reminderChannel: Boolean = true,
+    /** The same for the category of location notifications. */
+    val placeChannel: Boolean = true,
+    /** What was refused for good ([AskedRights]): Android does not ask any more, only the phone's settings can change it. */
+    val refused: Set<PhoneCheck> = emptySet(),
 )
 
 /** One line of the list: [check] and whether the phone allows it. */
@@ -57,6 +65,12 @@ sealed interface PhoneAction {
 
     /** The phone's settings screen for Tick's notifications. */
     data object NotificationSettings : PhoneAction
+
+    /** The page of one category of Tick's notifications in the phone's settings. */
+    data class ChannelSettings(val channel: String) : PhoneAction
+
+    /** Tick's own page in the phone's settings, with a hint what to do there for [check]: Android does not ask any more. */
+    data class AppSettings(val check: PhoneCheck) : PhoneAction
 
     /** The phone's settings screen "Alarms & reminders". */
     data object ExactAlarmSettings : PhoneAction
@@ -76,6 +90,21 @@ object PhoneChecks {
      */
     val microphonePermission: String? get() = GeneralParts.MICROPHONE
 
+    /** The categories of notifications for reminders and for places, as the phone knows them. */
+    const val REMINDER_CHANNEL: String = Notices.CHANNEL
+    const val PLACE_CHANNEL: String = LegacyLocation.CHANNEL
+
+    /** The permission that [check] is about, for what Android asks itself. */
+    fun permission(check: PhoneCheck): String? = when (check) {
+        PhoneCheck.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+        PhoneCheck.LOCATION -> Manifest.permission.ACCESS_FINE_LOCATION
+        PhoneCheck.LOCATION_ALWAYS -> Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        PhoneCheck.ACTIVITY -> Manifest.permission.ACTIVITY_RECOGNITION
+        PhoneCheck.CALENDAR -> Manifest.permission.READ_CALENDAR
+        PhoneCheck.MICROPHONE -> microphonePermission
+        PhoneCheck.EXACT_ALARMS, PhoneCheck.BATTERY -> null
+    }
+
     /**
      * @param enabled the ids of the features that are on now (`FeatureRegistry.enabledFlow`).
      * @param playStore the Google Play build: it has no "Physical activity" and no microphone, whatever [enabled] says.
@@ -83,7 +112,9 @@ object PhoneChecks {
     fun rows(enabled: Set<String>, playStore: Boolean, facts: PhoneFacts): List<PhoneCheckRow> = buildList {
         fun line(check: PhoneCheck) = add(PhoneCheckRow(check, ok(check, facts)))
         val places = "places" in enabled
-        if ("reminders" in enabled || "push" in enabled || places || "updates" in enabled) line(PhoneCheck.NOTIFICATIONS)
+        if ("reminders" in enabled || "push" in enabled || places || "updates" in enabled) {
+            add(PhoneCheckRow(PhoneCheck.NOTIFICATIONS, facts.notifications && offChannel(facts, "reminders" in enabled, places) == null))
+        }
         if ("reminders" in enabled) line(PhoneCheck.EXACT_ALARMS)
         if (places) {
             line(PhoneCheck.LOCATION)
@@ -95,18 +126,35 @@ object PhoneChecks {
         if ("battery" in enabled && (places || "widget" in enabled)) line(PhoneCheck.BATTERY)
     }
 
+    /** The category that is switched off in the phone, of those that tell something: [reminders], or [places]. */
+    fun offChannel(facts: PhoneFacts, reminders: Boolean, places: Boolean): String? = when {
+        reminders && !facts.reminderChannel -> REMINDER_CHANNEL
+        places && !facts.placeChannel -> PLACE_CHANNEL
+        else -> null
+    }
+
     /**
      * What the button of [check] does. Location is never asked without Tick's own explanation first (Google Play
-     * wants that, and so does a person), and "all the time" only after location itself.
+     * wants that, and so does a person), and "all the time" only after location itself. What was refused for good is
+     * not asked: that leads to the phone's settings.
+     *
+     * @param reminders the category of reminders counts, and [places] that of location notifications (see [offChannel]).
      */
-    fun action(check: PhoneCheck, facts: PhoneFacts): PhoneAction = when (check) {
-        PhoneCheck.NOTIFICATIONS -> if (facts.notificationPermission) PhoneAction.NotificationSettings else PhoneAction.Ask(listOf(Manifest.permission.POST_NOTIFICATIONS))
+    fun action(check: PhoneCheck, facts: PhoneFacts, reminders: Boolean = true, places: Boolean = true): PhoneAction = when (check) {
+        PhoneCheck.NOTIFICATIONS -> when {
+            !facts.notificationPermission && check !in facts.refused -> PhoneAction.Ask(listOf(Manifest.permission.POST_NOTIFICATIONS))
+            facts.notifications -> offChannel(facts, reminders, places)?.let { PhoneAction.ChannelSettings(it) } ?: PhoneAction.NotificationSettings
+            else -> PhoneAction.NotificationSettings
+        }
         PhoneCheck.EXACT_ALARMS -> PhoneAction.ExactAlarmSettings
-        PhoneCheck.LOCATION -> PhoneAction.Explain(background = false)
-        PhoneCheck.LOCATION_ALWAYS -> PhoneAction.Explain(background = facts.location)
-        PhoneCheck.ACTIVITY -> PhoneAction.Ask(listOf(Manifest.permission.ACTIVITY_RECOGNITION))
-        PhoneCheck.CALENDAR -> PhoneAction.Ask(listOf(Manifest.permission.READ_CALENDAR))
-        PhoneCheck.MICROPHONE -> PhoneAction.Ask(listOfNotNull(microphonePermission))
+        PhoneCheck.LOCATION -> if (check in facts.refused) PhoneAction.AppSettings(check) else PhoneAction.Explain(background = false)
+        PhoneCheck.LOCATION_ALWAYS -> when {
+            !facts.location -> action(PhoneCheck.LOCATION, facts)
+            check in facts.refused -> PhoneAction.AppSettings(check)
+            else -> PhoneAction.Explain(background = true)
+        }
+        PhoneCheck.ACTIVITY, PhoneCheck.CALENDAR, PhoneCheck.MICROPHONE ->
+            if (check in facts.refused) PhoneAction.AppSettings(check) else PhoneAction.Ask(listOfNotNull(permission(check)))
         PhoneCheck.BATTERY -> PhoneAction.Battery
     }
 
@@ -136,23 +184,39 @@ object PhoneChecks {
         (!before.location && now.location) || (!before.locationAlways && now.locationAlways) || (!before.activity && now.activity)
 
     /**
-     * What of [rows] the phone does not allow while it is needed now: Settings warns about these. The calendar only
-     * counts when a calendar of this phone is ticked ([calendars]): until then nothing reads it. The microphone never
-     * does: the phone asks for it at the first tap on the button that records. The battery does not when the person
-     * chose to leave it ([batteryLeft], see [BatteryChoice]).
+     * What the phone does not allow while Tick needs it now, the worst first; at most four, because location counts as
+     * one. [NeededRights] says what each means, and everything that warns about it asks there.
+     *
+     * - Notifications: for reminders, or for places that are in use. Reminders that somebody switched off in Tick need
+     *   nothing, and that there is a message from the server or a newer version is no reason to warn.
+     * - "Alarms & reminders": for reminders.
+     * - The battery: while places or the widget is on, unless the person chose to leave it ([batteryLeft], see
+     *   [BatteryChoice]).
+     * - Location: for places that are in use; "all the time" only once location itself is allowed.
+     *
+     * The calendar, the microphone and physical activity belong to their own feature, which says it where it is used.
+     *
+     * @param placesInUse there is a saved place, or an open task with a place.
      */
-    fun needed(rows: List<PhoneCheckRow>, calendars: Boolean, batteryLeft: Boolean): List<PhoneCheck> = rows.filter { !it.ok }.map { it.check }.filter {
-        when (it) {
-            PhoneCheck.MICROPHONE -> false
-            PhoneCheck.CALENDAR -> calendars
-            PhoneCheck.BATTERY -> !batteryLeft
-            else -> true
-        }
+    fun needed(enabled: Set<String>, facts: PhoneFacts, placesInUse: Boolean, batteryLeft: Boolean): List<PhoneCheck> = buildList {
+        val places = "places" in enabled
+        val used = places && placesInUse
+        val reminders = "reminders" in enabled
+        if ((reminders || used) && !(facts.notifications && offChannel(facts, reminders, used) == null)) add(PhoneCheck.NOTIFICATIONS)
+        if (reminders && !facts.exactAlarms) add(PhoneCheck.EXACT_ALARMS)
+        if ("battery" in enabled && (places || "widget" in enabled) && !facts.battery && !batteryLeft) add(PhoneCheck.BATTERY)
+        if (used && !facts.location) add(PhoneCheck.LOCATION) else if (used && !facts.locationAlways) add(PhoneCheck.LOCATION_ALWAYS)
     }
 
-    /** Reads how the phone stands. Cheap (no database, no network): fine on the main thread. */
+    /**
+     * Reads how the phone stands. Cheap (no database, no network; what the app keeps itself is in memory by then): fine
+     * on the main thread. Whether Android still asks for something only the activity behind [context] can tell.
+     */
     fun read(context: Context): PhoneFacts {
         fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val notices = context.getSystemService(NotificationManager::class.java)
+        // Asked without making it: a category that was never made is not switched off.
+        fun on(channel: String) = notices.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
         return PhoneFacts(
             notifications = DeviceStatus.notificationsOk(context),
             notificationPermission = Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS),
@@ -164,6 +228,9 @@ object PhoneChecks {
             microphone = microphonePermission?.let(::granted) == true,
             battery = Battery.unrestricted(context),
             roadOn = Prefs.roadOn(context),
+            reminderChannel = on(REMINDER_CHANNEL),
+            placeChannel = on(PLACE_CHANNEL),
+            refused = AskedRights.refused(context),
         )
     }
 }

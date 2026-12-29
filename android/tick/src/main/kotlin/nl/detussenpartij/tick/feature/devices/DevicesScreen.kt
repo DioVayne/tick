@@ -43,6 +43,7 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.settings.BrowserDevice
 import nl.detussenpartij.tick.core.settings.DevicesAnswer
 import nl.detussenpartij.tick.core.settings.PhoneDevice
@@ -204,7 +205,7 @@ internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemo
     // The browser the question "Remove this browser?" is about.
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize().background(TickTheme.settingsPage).verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.tight, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(sp.page),
     ) {
         when (view) {
@@ -296,7 +297,7 @@ private fun Section(title: String?, content: @Composable ColumnScope.() -> Unit)
             Text(title, style = TickTheme.type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(horizontal = sp.tight).semantics { heading() })
         }
         Column(
-            modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(sp.block),
+            modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(colors.card).padding(sp.block),
             verticalArrangement = Arrangement.spacedBy(sp.block),
             content = content,
         )

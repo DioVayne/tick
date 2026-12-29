@@ -6,6 +6,7 @@ import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.nav.Dest
 
@@ -29,4 +30,12 @@ object TodayFeature : Feature {
             undoBar = true,
         ),
     )
+
+    override fun listParts(): List<ListPart> {
+        val look = RightsLineLook()
+        return listOf(ListPart(id = "today.rights", above = true, order = UNDER_ADD, typing = false, known = { look.known() }) { RightsLine(look, it) })
+    }
+
+    /** Under the bar for a new task, and over the date. */
+    private const val UNDER_ADD = 60
 }

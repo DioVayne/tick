@@ -451,7 +451,7 @@ class MenuFlowTest {
             assertFalse(has(hide))
         }
         app(SampleTick().lacks(location = true), today) { assertFalse(all().toString(), has(hide)) }
-        app(SampleTick().lacks(location = true, notifications = true), today) { assertTrue(all().any { s(R.string.locbar_why_both) in it }) }
+        app(SampleTick().lacks(location = true, notifications = true), tasks()) { assertTrue(all().any { s(R.string.locbar_why_both) in it }) }
     }
 
     @Test fun `the rules of the bar`() {

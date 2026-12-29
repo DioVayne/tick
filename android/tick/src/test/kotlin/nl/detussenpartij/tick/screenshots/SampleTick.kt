@@ -16,6 +16,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyTasks
+import nl.detussenpartij.tick.PhoneFacts
+import nl.detussenpartij.tick.RightsPhone
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Login
 import nl.detussenpartij.tick.core.account.MemoryAccountStore
@@ -66,7 +68,11 @@ internal fun seeNews(tick: SampleTick) {
     NewsState.reader = Dispatchers.Unconfined
     NewsState.forget()
     PlaceBarPhone.read = { tick.places }
+    RightsPhone.read = { tick.phone ?: RightsPhone.real(it) }
 }
+
+/** A phone that allows everything Tick asks for. */
+internal val ALLOWED = PhoneFacts(notifications = true, exactAlarms = true, location = true, locationAlways = true, activity = true, calendar = true, microphone = true, battery = true)
 
 /** The moment every screenshot is taken: Wednesday 9 January 2030, 11:15 in Amsterdam. */
 internal val NOW: Long = Instant.parse("2030-01-09T10:15:00Z").toEpochMilli()
@@ -118,6 +124,12 @@ internal class SampleTick(lang: String = "en", empty: Boolean = false, loggedIn:
 
     /** What this phone allows for place alerts: everything, so no list has the bar that says they do not work. */
     var places = LegacyLocation.PlacesState(notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true)
+
+    /**
+     * What this phone allows, for the dot on the gear and the line on Today: everything, so neither is there. Null: as
+     * the (Robolectric) phone itself says. A test may change it while the app is not on the screen.
+     */
+    @Volatile var phone: PhoneFacts? = ALLOWED
 
     init {
         // As TickCore does.

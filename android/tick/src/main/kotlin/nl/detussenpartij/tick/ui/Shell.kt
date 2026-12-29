@@ -82,6 +82,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -108,7 +109,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.CrashBar
+import nl.detussenpartij.tick.LocalRights
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.RightsWatch
+import nl.detussenpartij.tick.WatchRights
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.agenda.LocalAgendaTexts
 import nl.detussenpartij.tick.core.crash.CrashLog
@@ -347,6 +351,11 @@ fun Shell(
     val enabled by features.enabledFlow.collectAsState()
     val byId = remember(enabled) { FeatureRegistry.destinations(enabled).associateBy { it.id } }
     val repo = LocalRepository.current
+    // What the phone does not allow while Tick needs it: for the dot on the gear, and for the screens.
+    val phone = LocalContext.current.applicationContext
+    val rights = remember(phone) { RightsWatch(phone) }
+    rights.enabled = remember(enabled) { enabled.mapTo(mutableSetOf()) { it.id } }
+    WatchRights(rights)
     val data = rememberTaskData()
     val counts by remember(data) { data.counts() }.collectAsStateWithLifecycle(Counts())
     val lists by repo.lists.collectAsStateWithLifecycle(emptyList())
@@ -587,7 +596,7 @@ fun Shell(
 
     // The photo behind the app (core/design/Backdrop.kt): it lies still, whatever happens on it.
     val backdrop = enabled.firstNotNullOfOrNull { feature -> feature.backdrop?.let { photo -> key(feature.id) { photo() } } }
-    CompositionLocalProvider(LocalNavigator provides backStack, LocalMenuPlace provides menuPlace, LocalBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalNavigator provides backStack, LocalMenuPlace provides menuPlace, LocalBackdrop provides backdrop, LocalRights provides rights) {
         // Features that watch while the app is shown and open a screen of their own (driving mode).
         for (watcher in remember(enabled) { enabled.filterIsInstance<WatchesShell>() }) watcher.Watch()
         ModalNavigationDrawer(
@@ -680,11 +689,15 @@ fun Shell(
                                         if (search != null) add(BarButton(TickIcons.Search, stringResource(R.string.ui_search)) { backStack.open(search.id, search.arg) })
                                         else if (ShellNav.isSearch(shown)) add(BarButton(TickIcons.Search, stringResource(R.string.nat_search_close)) { if (task == null) backStack.pop() else backStack.close(shown.id, shown.arg) })
                                         // Settings in one tap, as `#btn-gear` of the web app: directly left of light/dark, blue while
-                                        // Settings is open, with the dot of "What's new".
+                                        // Settings is open, with the dot of "What's new", or a more pressing one while the phone
+                                        // does not allow something Tick needs.
                                         val settings = byId[Dest.SETTINGS]
                                         if (settings != null && ShellNav.hasGear(shown)) {
                                             val news = settings.mark?.invoke()?.takeIf { it.dot }
-                                            add(BarButton(TickIcons.Settings, news?.description ?: settings.label(), selected = shown.id == Dest.SETTINGS, dot = news != null) { ShellNav.openSettings(backStack, keep = inColumn, under = isPage) })
+                                            val missing = rights.rights.isNotEmpty()
+                                            val says = if (missing) stringResource(R.string.nat_need_gear) else news?.description ?: settings.label()
+                                            val dot = if (missing) BarDot.Missing else if (news != null) BarDot.News else null
+                                            add(BarButton(TickIcons.Settings, says, selected = shown.id == Dest.SETTINGS, dot = dot) { ShellNav.openSettings(backStack, keep = inColumn, under = isPage) })
                                         }
                                         // Light or dark in one tap, as the web app has it at the right end of its top bar: always the
                                         // last one, so it stands in the same place on every screen. It changes the same choice as
@@ -875,13 +888,13 @@ private class ShownKey(private val name: String) : Serializable {
  *
  * @property label what a screen reader says for it.
  * @property selected its page is the one on the screen (the gear while Settings is open); null: it names no page.
- * @property dot something new waits behind it.
+ * @property dot something waits behind it.
  */
 private class BarButton(
     val icon: ImageVector,
     val label: String,
     val selected: Boolean? = null,
-    val dot: Boolean = false,
+    val dot: BarDot? = null,
     val onClick: () -> Unit,
 )
 
@@ -944,7 +957,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                 }
             }
             mark()
-            for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, TickTheme.colors.onBar(color), button.onClick)
+            for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, color, button.onClick)
             // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
             Spacer(Modifier.width(sp.hair))
         }
@@ -1002,26 +1015,45 @@ private val BAR_ICON = 18.dp
 /** The square of a button on a bar of [color]: light grey, or the colour of a card where the bar itself is that grey (Settings). */
 private fun TickColors.onBar(color: Color?): Color = if (color == fill) card else fill
 
+/** The dot at the corner of a button of the top bar. */
+internal enum class BarDot {
+    /** Something new waits there: small and blue (`.newdot`). */
+    News,
+
+    /** Something is wrong that only the person can put right: larger, in the colour of a warning and loose from the button. */
+    Missing,
+}
+
 /**
  * A button of the top bar: a grey icon on a light grey square with round corners, with 48 dp to touch around it, and
- * what it does for a screen reader. With [selected] true it is blue (`#btn-gear[aria-pressed="true"]`), and with
- * [dot] something new waits there.
+ * what it does for a screen reader. With [selected] true it is blue (`#btn-gear[aria-pressed="true"]`), and with a
+ * [dot] something waits there. [bar] is the colour it stands on.
  */
 @Composable
-internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: Boolean = false, quiet: Color = TickTheme.colors.fill, onClick: () -> Unit) {
+internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: BarDot? = null, bar: Color = TickTheme.colors.bg, onClick: () -> Unit) {
     val colors = TickTheme.colors
-    Box(
-        Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics {
-            contentDescription = label
-            if (selected != null) this.selected = selected
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        val on = selected == true
-        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else quiet), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
+    Box(Modifier.size(BAR_BUTTON)) {
+        Box(
+            Modifier.fillMaxSize().clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics {
+                contentDescription = label
+                if (selected != null) this.selected = selected
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            val on = selected == true
+            Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else colors.onBar(bar)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
+            }
         }
-        if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))
+        val edge = (BAR_BUTTON - BAR_SQUARE) / 2
+        when (dot) {
+            BarDot.News -> Box(Modifier.align(Alignment.TopEnd).padding(edge + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))
+            // On the corner of the square, with a ring around it in the colour of the bar.
+            BarDot.Missing -> Box(
+                Modifier.align(Alignment.TopEnd).padding(top = edge - 2.5.dp, end = edge - 4.dp).size(14.dp).clip(CircleShape).background(bar).padding(2.dp).clip(CircleShape).background(colors.bell),
+            )
+            null -> Unit
+        }
     }
 }
 

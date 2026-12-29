@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.PhoneCheck
+import nl.detussenpartij.tick.LocalRights
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.checkTexts
 import nl.detussenpartij.tick.core.account.AccountState
@@ -79,8 +80,13 @@ internal fun WelcomeScreen() {
     // Leaving in any way ("Done", "Skip all", back) ends it for this account; a turn of the phone does not.
     val who = account as? AccountState.LoggedIn
     val store = remember(context) { WelcomeStore(context) }
+    val rights = LocalRights.current
     DisposableEffect(who) {
-        onDispose { if (who != null && activity?.isChangingConfigurations != true) store.done(Welcome.mark(who.base, who.userId)) }
+        // What lies under it is seen for the first time now: what was skipped may be said there.
+        onDispose {
+            rights?.let { it.opening++ }
+            if (who != null && activity?.isChangingConfigurations != true) store.done(Welcome.mark(who.base, who.userId))
+        }
     }
 
     WelcomeContent(

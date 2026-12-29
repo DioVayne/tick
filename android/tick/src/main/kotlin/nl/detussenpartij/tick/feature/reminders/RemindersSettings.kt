@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.AskedRights
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.R
@@ -128,6 +129,7 @@ fun RemindersSettings() {
     }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AskedRights.answered(context, mapOf(Manifest.permission.POST_NOTIFICATIONS to granted))
         // Granted, but still not shown: the channel is switched off in the phone's settings.
         if (granted) test(turnedOn = true) else {
             blocked = true

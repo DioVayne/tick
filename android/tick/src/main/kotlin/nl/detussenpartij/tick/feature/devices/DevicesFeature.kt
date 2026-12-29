@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -39,6 +41,7 @@ object DevicesFeature : Feature {
             id = SCREEN,
             label = { stringResource(R.string.set_devices) },
             icon = TickIcons.Info,
+            page = { TickTheme.settingsPage },
             content = { DevicesScreen() },
         ),
     )

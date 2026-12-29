@@ -1,20 +1,26 @@
 package nl.detussenpartij.tick.ui
 
+import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.toArgb
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.TickPalettes
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.calendar.CalendarFeature
+import nl.detussenpartij.tick.feature.devices.DevicesFeature
 import nl.detussenpartij.tick.feature.help.HelpFeature
 import nl.detussenpartij.tick.feature.manager.ManagerFeature
+import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 import nl.detussenpartij.tick.screenshots.SampleTick
+import nl.detussenpartij.tick.screenshots.SettingsTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -171,6 +177,46 @@ class SettingsBarTest {
         app(today, Screen.Destination(LegacyPhone.SCREEN)) { assertTrue("opened from elsewhere: ${all()}", bottomBar() && canTap(gear) && canTap(arrow)) }
     }
 
+    /** A link of the web app, the app shortcut "Phone settings" and an old shortcut to Settings, while the app is open somewhere. */
+    @Test fun `what asks for a page of Settings from outside leads back to where you were`() {
+        val phone = Screen.Destination(LegacyPhone.SCREEN)
+        val wanted = listOf(settings(), settings(TickLinks.PHONECAL), phone)
+        for (from in listOf(today, list, calendar, help)) for (to in wanted) {
+            val before = if (from == today) listOf(today) else listOf(today, from)
+            app(*before.toTypedArray(), tick = withCalendars()) { stack ->
+                ask(to)
+                assertEquals("$to over $from", before + to, stack.screens)
+                click(arrow)
+                assertEquals("$to, and back at $from", before, stack.screens)
+                assertTrue("with its bars: ${all()}", bottomBar() && canTap(gear))
+            }
+        }
+        // Settings lay on the Calendar already, at another page.
+        val before = listOf(today, calendar, settings(), group(SettingsGroup.Notify))
+        for (to in wanted) app(*before.toTypedArray(), tick = withCalendars()) { stack ->
+            ask(to)
+            assertEquals(before + to, stack.screens)
+            quiet("$to")
+            repeat(3) { click(arrow) }
+            assertEquals("$to: step by step", before.take(2), stack.screens)
+        }
+        // A row of the widget or a reminder: its task lies over the page, and back leads to the page.
+        app(today, calendar, settings()) { stack ->
+            OpenRequests.accept(Intent().putExtra(Notices.EXTRA_TASK, "meeting"))
+            until("the task: ${stack.screens}") { stack.screens.size == 4 }
+            back()
+            assertEquals(listOf(today, calendar, settings()), stack.screens)
+        }
+    }
+
+    /** A Tick that can show the calendars of the phone. */
+    private fun withCalendars() = SampleTick().also { it.features.setServerConfig(ServerConfig(flags = mapOf(PhoneCalFeature.SERVER_FLAG to true))) }
+
+    private fun AppStage.ask(to: Screen.Destination) {
+        OpenRequests.accept(Intent().putExtra(Notices.EXTRA_SCREEN, to.id).putExtra(OpenRequests.EXTRA_ARG, to.arg))
+        until("$to was asked for") { OpenRequests.request.value == null }
+    }
+
     // ---------- a tablet ----------
 
     @Test fun `on a tablet the menu and the buttons stay, with the field above the list`() {
@@ -205,6 +251,13 @@ class SettingsBarTest {
         app(today, settings(), width = 900, height = 1200) { colours().let { at -> assertEquals(listOf(grey, grey, grey), listOf(at(2f, 2f), at(2f, 600f), at(-2f, 600f))) } }
         app(today, width = 900, height = 1200) { colours().let { at -> assertEquals(listOf(white, white, white), listOf(at(2f, 2f), at(2f, 600f), at(-2f, 600f))) } }
         app(today, list) { assertEquals(white, colours()(2f, 2f)) }
+        // What is opened out of Settings and has the same rows keeps it; Help is a page to read.
+        for (id in listOf(LegacyPhone.SCREEN, DevicesFeature.SCREEN)) for ((width, height) in listOf(411 to 891, 900 to 1200)) app(today, settings(), Screen.Destination(id), width = width, height = height, tick = SettingsTick("en").tick) { stack ->
+            assertEquals(3, stack.screens.size)
+            assertFalse("$id: ${all()}", isHeading(s(R.string.set_title)))
+            colours().let { at -> assertEquals("$id at $width", listOf(grey, grey, grey), listOf(at(2f, 2f), at(4f, 400f), at(4f, -2f))) }
+        }
+        app(today, settings(), help) { assertEquals(white, colours()(2f, 2f)) }
         // The square of a button is seen on both: grey on white, white on grey.
         for ((screens, square) in listOf(arrayOf(today) to grey, arrayOf(today, settings()) to white)) app(*screens, width = 900, height = 1200) {
             place(moon).let { at -> assertEquals(square, colours()(at.center.x, at.center.y - 14f)) }
