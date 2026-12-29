@@ -48,12 +48,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -69,6 +67,7 @@ import nl.detussenpartij.tick.ConfirmRemove
 import nl.detussenpartij.tick.FileButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportThing
+import nl.detussenpartij.tick.WaitingRows
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -89,6 +88,7 @@ import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.reportsOn
+import nl.detussenpartij.tick.waitingFor
 
 /** The line of the feature: in the composer a sentence with what was picked, in the detail panel the block Attachments. */
 @Composable
@@ -122,8 +122,9 @@ private fun ComposerLine(scope: TimelineScope) {
 
 /**
  * The block Attachments of the detail panel (`fillAttachmentsBox`): the heading, the pictures as thumbnails, the
- * other files as lines with their size, what is being uploaded with a bar, and "Add photo or file". A completed task
- * shows its attachments and nothing to change; one without attachments then shows no block at all.
+ * other files as lines with their size, what was added here and is not on the server yet ([WaitingRows]), and "Add photo or
+ * file". What was picked when the task was made waits with everything else of that moment (`WaitingCard`). A completed task
+ * shows its attachments and nothing to change, besides what still waits; one without any of it shows no block at all.
  */
 @Composable
 private fun PanelBlock(task: Task, readOnly: Boolean) {
@@ -134,20 +135,19 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val all = remember(task.raw) { Attachment.of(task) }
     val list = remember(all) { AttachList.of(all) }
     val uploading by hub.uploads.state.collectAsState()
-    // What was picked for a new task and still waits, or is on its way, stands with everything else that waits (WaitingCard).
     val going = uploading[task.id].orEmpty()
-    val busy = going.filter { it.pick == null }
     val work = LocalWorkDispatcher.current
     val waiting by remember(hub, task.id, work) {
         repo.later.flow.map { all -> all.filter { it.task == task.id && it.field == Pick.FIELD }.flatMap { Pick.list(it.value) }.mapNotNullTo(HashSet(), hub.kept::key) }.flowOn(work)
     }.collectAsStateWithLifecycle<Set<String>?>(null)
-    // Photos that were taken for this task and are not sent: they are nowhere but here.
+    // Photos that were taken for this task and do not wait for their turn: the server did not want them, or an older version
+    // of the app kept them. They are nowhere but here.
     val photos by hub.kept.state.collectAsState()
     LaunchedEffect(hub, task.id) { repo.sessions.work { hub.kept.look(it) } }
     val kept = waiting?.let { w -> photos.filter { p -> p.task == task.id && p.key !in w && going.none { it.photo == p.key } } }.orEmpty()
-    if (readOnly && list.empty && busy.isEmpty() && kept.isEmpty()) return
+    val added = waitingFor(task, AttachmentsFeature)
+    if (readOnly && list.empty && kept.isEmpty() && added.isEmpty()) return
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
-    val offline = sync.offline
 
     var choosing by rememberSaveable(task.id) { mutableStateOf(false) }
     var asking by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
@@ -161,7 +161,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val reportable = reportable(task, all)
     val onReport: (Attachment) -> (() -> Unit)? = { a -> if (a.id in reportable) ({ reporting = a.id }) else null }
 
-    val pickers = rememberPickers(task.id) { target, picks -> edit.launch { hub.uploads.add(target ?: task.id, picks) } }
+    val pickers = rememberPickers(task.id) { target, picks -> edit.launch { AttachmentsFeature.add(context, repo, target ?: task.id, picks) } }
     // Download: the system asks where to put the copy; no permission for storage.
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { target ->
         val a = all.firstOrNull { it.id == saving }
@@ -216,17 +216,15 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
             }
         }
     }
-    if (busy.isNotEmpty()) {
-        AttachCard(first = list.empty) { for (u in busy) BusyRow(u) }
-    }
     if (kept.isNotEmpty()) {
-        AttachCard(first = list.empty && busy.isEmpty()) {
-            for (p in kept) key(p.key) { KeptRow(hub, p, onRetry = { edit.launch { hub.uploads.add(task.id, listOf(p.pick)) } }, onDelete = { dropping = p.key }) }
+        AttachCard(first = list.empty) {
+            for (p in kept) key(p.key) { KeptRow(hub, p, onRetry = { edit.launch { AttachmentsFeature.add(context, repo, task.id, listOf(p.pick)) } }, onDelete = { dropping = p.key }) }
         }
     }
+    if (added.isNotEmpty()) AttachCard(first = list.empty && kept.isEmpty()) { WaitingRows(task, added) }
     if (!readOnly) {
-        AttachCard(first = list.empty && busy.isEmpty() && kept.isEmpty()) {
-            AddRow(offline) { if (sync.offline) context.say(Say(R.string.att_offline)) else choosing = true }
+        AttachCard(first = list.empty && kept.isEmpty() && added.isEmpty()) {
+            AddRow { choosing = true }
         }
     }
 
@@ -296,6 +294,7 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
                 asking = null
                 edit.launch {
                     try {
+                        hub.notAgain(task.id, doomed)
                         val reason = AttachText.reason(repo.attachments.delete(task.id, doomed.id))
                         if (reason == null) hub.images.forget(doomed) else context.say(if (reason is Say) reason else Say(R.string.store_change_refused, listOf(reason)))
                     } finally {
@@ -442,28 +441,9 @@ private fun FileRow(a: Attachment, readOnly: Boolean, loading: Boolean, onOpen: 
     }
 }
 
-/** A file on its way (`.att-busy li`): "Uploading …" and a bar. */
-@Composable
-private fun BusyRow(upload: Upload) {
-    val colors = TickTheme.colors
-    val says = stringResource(R.string.att_uploading, upload.name)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).clearAndSetSemantics {
-            contentDescription = says
-            progressBarRangeInfo = ProgressBarRangeInfo(upload.progress, 0f..1f)
-        },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(says, style = TickTheme.type.meta, color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent.copy(alpha = 0.22f))) {
-            Box(Modifier.fillMaxWidth(upload.progress.coerceIn(0f, 1f)).height(4.dp).background(colors.accent))
-        }
-    }
-}
-
 /**
- * A photo that was taken for the task and did not reach the server: the photo itself, that it was not sent, and what can
- * be done: try again, or delete it (the web app has no such thing; there the browser keeps the file that was picked).
+ * A photo that was taken for the task and that the server did not want: the photo itself, that it was not sent, and what
+ * can be done: try again, or delete it (the web app has no such thing; there the browser keeps the file that was picked).
  */
 @Composable
 private fun KeptRow(hub: AttachHub, photo: KeptPhoto, onRetry: () -> Unit, onDelete: () -> Unit) {
@@ -505,12 +485,12 @@ internal fun PickPicture(hub: AttachHub, pick: Pick) {
     }
 }
 
-/** "Add photo or file" (`.att-add .secbtn`): a quiet row as wide as its card. Without a connection it is faint, and a tap says why. */
+/** "Add photo or file" (`.att-add .secbtn`): a quiet row as wide as its card. Also without a connection: what is added then waits. */
 @Composable
-internal fun AddRow(offline: Boolean, start: Dp = 16.dp, onClick: () -> Unit) {
+internal fun AddRow(start: Dp = 16.dp, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(start = start, end = 14.dp).alpha(if (offline) 0.5f else 1f),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 50.dp).padding(start = start, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(EditIcons.Clip, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))

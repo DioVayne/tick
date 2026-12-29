@@ -277,6 +277,9 @@ internal class SampleServer(tasks: List<JsonObject>) : HttpTransport {
 
     private val listIds = HashMap<String, String>()
 
+    @Synchronized
+    fun has(id: String): Boolean = id in tasks
+
     /** The id of the task with this title, wherever it is. */
     @Synchronized
     fun id(title: String): String? = tasks.values.firstOrNull { it.text("title") == title }?.text("id")

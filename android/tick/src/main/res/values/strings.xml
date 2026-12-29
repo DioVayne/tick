@@ -1391,8 +1391,6 @@
     <string name="att_add">Add photo or file</string>
     <!-- {n} -->
     <string name="att_count">%1$s attachment(s)</string>
-    <!-- {name} -->
-    <string name="att_uploading">Uploading %1$s…</string>
     <!-- {name}, {reason} -->
     <string name="att_failed">%1$s was not added: %2$s</string>
     <string name="att_offline">Attachments only work while online.</string>
@@ -1428,7 +1426,7 @@
     <string name="nat_att_not_saved">This phone could not save the file. Is its storage full?</string>
     <string name="nat_att_no_app">This phone has no app for this.</string>
     <string name="nat_att_no_camera">This phone has no camera app.</string>
-    <string name="nat_att_photo_kept">Not connected. Your photo is kept with the task; you can send it from there later.</string>
+    <string name="nat_att_follows">Attachments follow by themselves as soon as Tick can be reached.</string>
     <string name="nat_att_not_sent">Not sent yet</string>
     <string name="nat_att_retry">Send again</string>
     <!-- {name} -->

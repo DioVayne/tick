@@ -18,7 +18,6 @@ import nl.detussenpartij.tick.core.net.number
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.LocalStore
 import nl.detussenpartij.tick.core.store.Meta
-import nl.detussenpartij.tick.core.store.OpType
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncEngine
 import nl.detussenpartij.tick.core.sync.SyncResult
@@ -81,7 +80,7 @@ data class Attachment(
     }
 }
 
-/** How something with an attachment ended. Nothing here is queued: attachments only work with a connection. */
+/** How something with an attachment ended. Nothing here is queued: what waits for a connection is kept by who asks (`AfterCreates`). */
 sealed interface AttachResult {
     /** Done; [attachment] is what the server made of an upload. */
     data class Ok(val attachment: Attachment? = null) : AttachResult
@@ -95,7 +94,10 @@ sealed interface AttachResult {
     /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
     data class Refused(val status: Int, val error: ServerError) : AttachResult {
         /** It says nothing about the file: the same may work later. A 413 of a server before Tick does: too big is too big. */
-        val passing: Boolean get() = ApiResult.passing(status) || (error.key == null && status != 413)
+        val passing: Boolean get() = storing || ApiResult.passing(status) || (error.key == null && status != 413)
+
+        /** Only after an upload with a key: this very file came before, and the server is still busy with it. */
+        val storing: Boolean get() = status == 409
     }
 }
 
@@ -103,8 +105,8 @@ sealed interface AttachResult {
  * The attachments of the feature `attachments`, the part that talks to the server (public/attachments.js: `send`,
  * `removeAttachment`, and the picture and download links). Get it with `TickRepository.attachments`.
  *
- * Adding and deleting need a connection and are never queued, as in the web app. What the server answers is put on
- * the phone's copy of the task at once, **without a change in the outbox**: `attachments` is a field the server
+ * Every call needs a connection and nothing is queued here; a file that is added waits elsewhere until it is its turn
+ * (`AfterCreates`). What the server answers is put on the phone's copy of the task at once, **without a change in the outbox**: `attachments` is a field the server
  * keeps, a `PATCH` of it would mean nothing. The web app fetches everything again instead (`load()`); here [refresh]
  * does that afterwards, so the phone ends with what the server has.
  */
@@ -132,28 +134,20 @@ class Attachments internal constructor(
     /** Something the app keeps in memory about the uploads of one login: [empty] again when that login ends. */
     fun <T> perLogin(empty: T): SessionValue<T> = SessionValue(sessions, empty)
 
-    /**
-     * Is the task on the server, so that it can take an attachment? A task made on this phone a moment ago (or
-     * without a connection) still waits in the outbox: one round is tried to send it.
-     */
-    suspend fun ready(taskId: String): Boolean {
-        if (!waits(taskId)) return true
-        engine.sync(Parts.TASKS, byUser = true)
-        return !waits(taskId)
-    }
-
-    private suspend fun waits(taskId: String): Boolean = store.read { tx -> tx.ops().any { it.type == OpType.CREATE && it.taskId == taskId } }
-
-    /** How many attachments with this name and size does the task on this phone have? The name as the server keeps it ([cleanName]). */
-    suspend fun count(taskId: String, name: String, size: Long): Int {
+    /** The attachments with this name and size that the task on this phone has. The name as the server keeps it ([cleanName]). */
+    suspend fun like(taskId: String, name: String, size: Long): List<Attachment> {
         val kept = cleanName(name)
-        return store.read { tx -> tx.task(taskId)?.let(Attachment::of) }.orEmpty().count { it.name == kept && it.size == size }
+        return store.read { tx -> tx.task(taskId)?.let(Attachment::of) }.orEmpty().filter { it.name == kept && it.size == size }
     }
 
     /**
      * Sends [file] as a new attachment of the task (`POST /api/tasks/:id/attachments`: the body is the file itself,
      * `?name=` its name, `Content-Type` its type, `?w=&h=` the size of a picture). [onProgress] hears 0 to 1 while it
      * goes. The task on the phone has the new attachment when this returns [AttachResult.Ok].
+     *
+     * @param key an id (a UUID) that stays with this file however often it is sent (`&key=`). A server that knows it stores
+     *   the file once: a second time it gives the attachment that is there, or says that it is still storing it
+     *   ([AttachResult.Refused.storing]). An older server does not look at it.
      */
     suspend fun upload(
         taskId: String,
@@ -162,6 +156,7 @@ class Attachments internal constructor(
         mime: String,
         width: Int? = null,
         height: Int? = null,
+        key: String? = null,
         onProgress: (Float) -> Unit = {},
     ): AttachResult = withContext(io) {
         val mark = sessions.mark() ?: return@withContext AttachResult.Offline
@@ -169,6 +164,7 @@ class Attachments internal constructor(
             append("?name=").append(enc(name))
             if (width != null && width > 0) append("&w=").append(width)
             if (height != null && height > 0) append("&h=").append(height)
+            if (key != null) append("&key=").append(enc(key))
         }
         val res = engine.api.uploadFile(
             mark, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file,

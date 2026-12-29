@@ -20,7 +20,6 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.attachments.AttachChooser
-import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
@@ -436,7 +435,7 @@ class AttachFlowTest {
 
     // ---------- without a connection ----------
 
-    @Test fun `without a connection the attachments still show, and adding or deleting says why not`() {
+    @Test fun `without a connection the attachments still show, deleting says why not, and what is added waits`() {
         val rig = Rig("en")
         rig.tick.server.offline = true
         runBlocking { rig.tick.repo.refresh() }
@@ -444,10 +443,6 @@ class AttachFlowTest {
         val pickers = FakePickers(context)
         app(rig, "en", pickers, stack(task("parcel"))) {
             assertTrue("from what the phone has", has("Open garden.jpg") && has("Open delivery note.pdf, 2 kB"))
-            click("Add photo or file")
-            assertEquals(lastToast("Attachments only work while online."), toast())
-            assertFalse("no sheet, no picker", has("Choose files") || pickers.launched.isNotEmpty())
-            nothingSaid()
             click("Delete garden.jpg")
             assertEquals(all().toString(), lastToast("Attachments only work while online."), toast())
             assertFalse(has("Delete attachment"))
@@ -455,40 +450,37 @@ class AttachFlowTest {
             click("Open garden.jpg")
             assertTrue(all().toString(), has("garden.jpg could not be opened: Attachments only work while online."))
             back()
+            pickers.next = listOf(Picked.file(context, "shopping list.txt", "milk".toByteArray()))
+            click("Add photo or file")
+            click("Choose files")
+            assertEquals(lastToast("Attachments follow by themselves as soon as Tick can be reached."), toast())
+            assertTrue(all().toString(), !has("NOT SENT YET") && has("shopping list.txt") && has("Waits for a connection"))
         }
-        assertEquals("nothing was kept for later", emptyList<String>(), rig.server.asked)
+        assertEquals("nothing went", emptyList<String>(), rig.server.asked)
     }
 
-    /** The connection goes while the camera is open: the photo is nowhere else, so it waits with its task. */
-    @Test fun `a photo that could not be sent stays with its task, to send again or to delete`() {
+    /** The server has no room for it: the photo is nowhere else, so it stays with its task. */
+    @Test fun `a photo that the server refuses stays with its task, to send again or to delete`() {
         val rig = Rig("en")
         val pickers = FakePickers(context)
         pickers.photo = SamplePictures.jpeg(640, 480)
-        pickers.waits = true
         val name = photoName(NOW)
         fun shoot(stage: AppStage) = with(stage) {
-            rig.tick.server.offline = false
-            runBlocking { rig.tick.repo.refresh() }
-            settle()
+            rig.server.refuse = HttpResponse(413, """{"error":"Your storage is full","key":"err.storage_full","vars":{"max":3}}""")
             click("Add photo or file")
             click("Take a photo")
-            rig.tick.server.offline = true
-            runBlocking { rig.tick.repo.refresh() }
-            pickers.answer()
             settle()
         }
         app(rig, "en", pickers, stack(task("passport"))) {
             shoot(this)
-            assertEquals(lastToast("Not connected. Your photo is kept with the task; you can send it from there later."), toast())
+            assertEquals(lastToast("$name was not added: Your storage is full (at most 3 MB of attachments). Delete some attachments to make room."), toast())
             assertTrue(all().toString(), has("Not sent yet") && has(name) && has("Send $name again") && has("Delete $name"))
         }
         // Another screen of the task, as after the app was closed: still there, and only there.
         app(rig, "en", FakePickers(context), stack(task("parcel"))) { assertFalse(all().toString(), has("Not sent yet")) }
         app(rig, "en", FakePickers(context), stack(task("passport"))) {
             assertTrue(all().toString(), has("Not sent yet"))
-            rig.tick.server.offline = false
-            runBlocking { rig.tick.repo.refresh() }
-            settle()
+            rig.server.refuse = null
             click("Send $name again")
             assertFalse(all().toString(), has("Not sent yet"))
             assertTrue(all().toString(), has("Open $name"))
@@ -517,8 +509,7 @@ class AttachFlowTest {
         // The same place on the screen, for another task by the time the photo is there (a tap on a notification meanwhile).
         appStage(rig.tick, "en", content = {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides pickers) {
-                val hub = AttachHub.of(context, rig.tick.repo)
-                val ways = rememberPickers(shown.value) { target, picks -> runBlocking { hub.uploads.add(target ?: "nobody", picks) } }
+                val ways = rememberPickers(shown.value) { target, picks -> runBlocking { AttachmentsFeature.add(context, rig.tick.repo, target ?: "nobody", picks) } }
                 AttachChooser(ways) {}
             }
         }) {

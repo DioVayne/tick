@@ -39,7 +39,7 @@ import kotlin.concurrent.thread
 /**
  * A Tick server that keeps files, in front of the [SampleServer] (which answers the rest): `attachments` in
  * `/config.js`, the attachments of each task in the task lists, and the routes of src/attachments.ts answered as the
- * server does for the plain cases (upload, the file itself, delete; too big, 20 per task).
+ * server does for the plain cases (upload, the file itself, delete; too big, 20 per task, no such task).
  */
 internal class AttachServer(private val inner: SampleServer) : HttpTransport {
     class Stored(val taskId: String, val meta: JsonObject, val bytes: ByteArray)
@@ -59,7 +59,33 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
     /** Called for every upload before it is answered: a test looks at the screen while the file is on its way. */
     @Volatile var onUpload: (HttpRequest) -> Unit = {}
 
-    /** What the app asked of the attachment routes, as "POST /api/tasks/parcel/attachments?name=…". */
+    /** A server that knows `key`: a file that comes again with the key it had is not stored again. */
+    @Volatile var knowsKeys = false
+
+    /** When true for an upload: the server did what it does, and its answer never comes. */
+    @Volatile var losesAnswer: (HttpRequest) -> Boolean = { false }
+
+    /** When true for an upload: the server has all of it and goes on storing it until [stored]; no answer comes. */
+    @Volatile var staysStoring: (HttpRequest) -> Boolean = { false }
+
+    /** The server cannot give any file now. */
+    @Volatile var noDownloads = false
+
+    /** The keys the uploads came with, in order; null: without one. */
+    val keys: MutableList<String?> = ArrayList()
+
+    // By task and key: the attachment, or null while it is still being stored.
+    private val byKey = HashMap<String, String?>()
+    private val storing = ArrayList<() -> Unit>()
+
+    /** What was still being stored is there now. */
+    @Synchronized
+    fun stored() {
+        storing.forEach { it() }
+        storing.clear()
+    }
+
+    /** What the app asked of the attachment routes, as "POST /api/tasks/parcel/attachments?name=…"; the key is in [keys]. */
     val asked: MutableList<String> = ArrayList()
 
     private var ids = 0
@@ -67,6 +93,7 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
     private companion object {
         /** The route a file is uploaded to; its group is the task. */
         val UPLOAD = Regex("^/api/tasks/([^/]+)/attachments$")
+        val UUID_TEXT = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
     }
 
     /** Puts a file on a task as if it was uploaded before; returns its id. */
@@ -107,6 +134,7 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
             // it after the answer, and a test that holds the answer would see an empty bar.
             thread(name = "attach-server-progress") { request.onSent?.invoke(file.length() * 2 / 5, file.length()) }.join()
             onUpload(request)
+            return answer(request).also { if (losesAnswer(request)) throw IOException("the answer is lost") }
         }
         return answer(request)
     }
@@ -119,7 +147,7 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
         val params = query.split('&').filter { '=' in it }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
         val upload = UPLOAD.find(path)
         val one = path.removePrefix("/api/attachments/").takeIf { path.startsWith("/api/attachments/") }
-        if (upload != null || one != null) asked += "${request.method} $path${if (query.isEmpty()) "" else "?$query"}"
+        if (upload != null || one != null) asked += "${request.method} $path${if (query.isEmpty()) "" else "?${query.substringBefore("&key=")}"}"
         return when {
             request.method == "GET" && path == "/config.js" && on ->
                 HttpResponse(200, """export default {"timeZone":"Europe/Amsterdam","userId":"u1","userName":"Sam","attachments":true,"maxUploadMb":$maxUploadMb};""" + "\n")
@@ -131,16 +159,38 @@ internal class AttachServer(private val inner: SampleServer) : HttpTransport {
             }
             request.method == "POST" && upload != null -> {
                 val file = checkNotNull(request.file) { "an attachment goes as a file, not as text" }
+                val key = params["key"]
+                keys += key
                 refuse?.let { return it }
                 val taskId = upload.groupValues[1]
+                if (!inner.has(taskId)) return refusal(404, "err.not_found", "Not found")
                 if (file.length() > maxUploadMb * 1024L * 1024L) return refusal(413, "err.file_too_big", "This file is too big (at most $maxUploadMb MB).", maxUploadMb)
                 if (of(taskId).size >= 20) return refusal(400, "err.too_many_files", "A task can have at most 20 attachments.", 20)
+                val known = if (knowsKeys && key != null) upload.groupValues[1] + " " + key else null
+                if (known != null) {
+                    if (!UUID_TEXT.matches(key!!)) return refusal(400, "err.upload_key", "Not a key")
+                    if (known in byKey) byKey[known].let { id ->
+                        if (id == null) return refusal(409, "err.upload_busy", "Still being stored")
+                        // Deleted since: the key is free again.
+                        files[id]?.let { return HttpResponse(200, it.meta.toString()) }
+                    }
+                }
                 request.onSent?.invoke(file.length(), file.length())
                 val mime = request.headers["Content-Type"] ?: "application/octet-stream"
                 val image = mime.startsWith("image/")
-                val id = put(taskId, params["name"] ?: "file", mime, file.readBytes(), params["w"]?.toIntOrNull()?.takeIf { image }, params["h"]?.toIntOrNull()?.takeIf { image })
+                val bytes = file.readBytes()
+                val store = {
+                    put(taskId, params["name"] ?: "file", mime, bytes, params["w"]?.toIntOrNull()?.takeIf { image }, params["h"]?.toIntOrNull()?.takeIf { image }).also { if (known != null) byKey[known] = it }
+                }
+                if (staysStoring(request)) {
+                    if (known != null) byKey[known] = null
+                    storing += { store() }
+                    throw IOException("no answer yet")
+                }
+                val id = store()
                 HttpResponse(201, files.getValue(id).meta.toString())
             }
+            request.method == "GET" && one != null && noDownloads -> HttpResponse(503, "busy")
             request.method == "GET" && one != null -> files[one]?.let { HttpResponse(200, "", bytes = it.bytes) } ?: refusal(404, "err.not_found", "Not found")
             request.method == "DELETE" && one != null -> if (files.remove(one) != null) HttpResponse(200, """{"ok":true}""") else refusal(404, "err.not_found", "Not found")
             else -> inner.send(request)

@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.taskedit.LaterChoice
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.feature.hatrigger.HaTriggerFeature
 import nl.detussenpartij.tick.feature.share.ShareDraft
@@ -183,6 +184,33 @@ class LaterChoicesTest {
 
     @Test fun `ended while the file went - the server does not have it`() = ended(file(), attached) { endsBefore = posts("/attachments") }
     @Test fun `ended while the file went - the server has it`() = ended(file(), attached) { endsAfter = posts("/attachments") }
+
+    @Test fun `a file of a new task keeps its key, from the first try to the last and over every run`() {
+        server.refuse = { if (posts("/attachments")(it)) HttpResponse(503, "busy") else null }
+        val run = Run()
+        run.compose(TITLE, file("one.txt", "two.txt"))
+        repeat(2) { Run().later() }
+        server.refuse = { null }
+        Run().later()
+        assertEquals("people [], triggers [], files [one.txt, two.txt]", has())
+        assertEquals("${server.keys}", listOf(8, 2), listOf(server.keys.size, server.keys.toSet().size))
+        for (key in server.keys) assertEquals(key, java.util.UUID.fromString(key).toString())
+        // The same files for another task are other files.
+        Run().compose("$TITLE too", file("one.txt", "two.txt"))
+        assertEquals(4, server.keys.toSet().size)
+    }
+
+    /** The key of a file of a new task follows from the task and where the file is: what is picked later has another. */
+    @Test fun `the same file picked again for the task that was made with it is another attachment`() {
+        server.knowsKeys = true
+        val run = Run()
+        val file = file()
+        run.compose(TITLE, file)
+        assertEquals(attached, has())
+        val again = Pick.list(file[Pick.FIELD]).single()
+        runBlocking { AttachmentsFeature.add(app, run.repo, run.named(TITLE)!!.id, listOf(Pick(again.uri))) }
+        assertEquals("people [], triggers [], files [manual.txt, manual.txt]", has())
+    }
 
     @Test fun `ended at the second of two files that look the same`() =
         ended(file("one/manual.txt", "two/manual.txt"), "people [], triggers [], files [manual.txt, manual.txt]") {
@@ -387,6 +415,28 @@ class LaterChoicesTest {
             assertEquals(emptyList<LaterChoice>(), run.left())
             assertEquals(emptyList<String>(), copies)
         }
+    }
+
+    @Test fun `what is added later stands in its own block, what the task was made with in the card`() {
+        val (run, id) = waiting(alex + file("one.txt"))
+        server.inner.offline = true
+        runBlocking { AttachmentsFeature.add(app, run.repo, id, listOf(Pick(Picked.file(app, "two.txt", ByteArray(2)).toString()))) }
+        panel(run) {
+            val at = listOf(heading, "one.txt", s(R.string.detail_description).uppercase(), s(R.string.att_title).uppercase(), "two.txt", s(R.string.att_add)).map { all().indexOf(it) }
+            assertEquals("${all()}", at.sorted().filter { it >= 0 }, at)
+            assertEquals("each once: ${all()}", listOf(1, 1), listOf("one.txt", "two.txt").map { name -> all().count { it == name } })
+            click(cross("two.txt"))
+            assertTrue("${all()}", has("one.txt") && !has("two.txt"))
+        }
+        // Without the block nothing waits unseen.
+        runBlocking { AttachmentsFeature.add(app, run.repo, id, listOf(Pick(Picked.file(app, "three.txt", ByteArray(3)).toString()))) }
+        val off = MemoryUserSwitches().also { it.set(AttachmentsFeature.id, false) }
+        panel(run, features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), off)) {
+            assertTrue("${all()}", has(heading) && has("one.txt") && has("three.txt") && !has(s(R.string.att_title).uppercase()))
+        }
+        server.inner.offline = false
+        run.later()
+        assertEquals("people [u2], triggers [], files [one.txt, three.txt]", has())
     }
 
     @Test fun `it is seen with the features switched off, and large text is not cut off`() {

@@ -137,6 +137,21 @@ class AttachmentsTest {
         assertEquals(listOf("att-1", "att-2"), rig.of("a").map { it.id })
     }
 
+    /** `&key=`: the same file once more. A server that knows it gives what it has (200), or says that it is still storing it (409). */
+    @Test fun `an upload carries its key, and what the server has already counts as arrived`() = runBlocking {
+        val rig = rig("a", meta("att-1", "first.txt"))
+        var line = ""
+        var answer = json("""{"error":"Busy","key":"err.whatever","vars":{}}""", 409)
+        rig.server.intercept = { r -> if (r.method == "POST") answer.also { line = r.line() } else null }
+        suspend fun send() = rig.repo.attachments.upload("a", file("first.txt"), "first.txt", "text/plain", key = "0b1c2d3e-0000-4000-8000-000000000001")
+        val busy = send() as AttachResult.Refused
+        assertEquals("POST /api/tasks/a/attachments?name=first.txt&key=0b1c2d3e-0000-4000-8000-000000000001", line)
+        assertTrue("not a no", busy.storing && busy.passing)
+        answer = json(meta("att-1", "first.txt").toString(), 200)
+        assertTrue(send() is AttachResult.Ok)
+        assertEquals("once", listOf("att-1"), rig.of("a").map { it.id })
+    }
+
     /** The server's refusals (src/attachments.ts): too big 413, the account's room 413, 20 per task 400; each with its key and number. */
     @Test fun `a refused upload gives the server's key and numbers, and the task stays as it was`() = runBlocking {
         val rig = rig("a", meta("att-1", "first.txt"))
@@ -235,20 +250,6 @@ class AttachmentsTest {
         rig.server.offline = true
         assertEquals(AttachResult.Offline, rig.repo.attachments.download("att-9", gone))
         assertEquals(emptyList<String>(), gone.parentFile!!.list()!!.toList())
-    }
-
-    // ---------- when a task can take one ----------
-
-    /** `afterCreate` in composer.js: a task that still waits to be sent cannot take an attachment; one round is tried. */
-    @Test fun `a task made offline is not ready until it has been sent`() = runBlocking {
-        val rig = rig("a")
-        assertTrue("a task of the server is ready", rig.repo.attachments.ready("a"))
-        rig.server.offline = true
-        val made = rig.repo.addTask("Made without a connection")!!
-        assertFalse(rig.repo.attachments.ready(made))
-        rig.server.offline = false
-        assertTrue("the round sends it", rig.repo.attachments.ready(made))
-        assertEquals("Made without a connection", rig.server.title(made))
     }
 
     /** `load()` after an upload or a delete: the server has the last word. */

@@ -27,6 +27,9 @@ import nl.detussenpartij.tick.core.sync.SyncResult
  * (`LocalTimelineScope.current.put("@hatrigger", ids)`). Such a field is **not** sent with the task: Save puts it in the
  * phone's store together with the task ([LaterChoices]), and [AfterCreates] hands it to the feature that names it here,
  * once the task is on the server. The feature's object implements this next to `Feature`.
+ *
+ * What is added to a task that is there already goes the same way ([AfterCreates.add]): files, which may take long and
+ * must not be lost.
  */
 interface AfterCreate {
     /** The name of the draft field this feature reads, with the `@` in front. */
@@ -35,7 +38,7 @@ interface AfterCreate {
     /**
      * The task [taskId] was made on the phone; the server may not have it for a long time. What can be done without the
      * server so that [value] still works then. Gives what is to be kept, or null when there is nothing (more) to do. The
-     * app can be ended half-way: then it is asked again with the same value.
+     * app can be ended half-way: then it is asked again with the same value. Of parts that were added later, only those.
      */
     suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? = value
 
@@ -73,6 +76,12 @@ interface AfterCreate {
     @Composable
     fun waiting(task: Task, part: JsonElement): Waiting? = null
 
+    /**
+     * [part] is shown by the feature itself, in its own block of the task, because it was added there. Everything else that
+     * waits stands together; so does this while the feature is off, and has no block.
+     */
+    fun inOwnBlock(part: JsonElement): Boolean = false
+
     /** Does the server have something that was taken back? */
     enum class There { YES, NO, MAYBE }
 
@@ -86,6 +95,9 @@ interface AfterCreate {
 
         /** The server failed (not: said no): once more later, but not for ever ([Later.last]). */
         TROUBLE,
+
+        /** The server got it before and is still busy with it: once more later, however often. It is never a no. */
+        BUSY,
 
         /** The server said no and nobody is there to hear it: once more when somebody is. */
         REFUSED,
@@ -134,9 +146,9 @@ class Later(
     /** Nothing is left to do for [part]: it [arrived], or it cannot be done and the person knows. */
     suspend fun done(part: JsonElement, arrived: Boolean) { steps?.done(part, arrived) }
 
-    /** It cannot be done: [say] why, once. For a task that is gone nobody has to know. */
-    fun refused(say: () -> Unit): AfterCreate.Sent = when {
-        !known -> AfterCreate.Sent.DONE
+    /** It cannot be done: [say] why, once. For a new task that is gone nobody has to know; unless [always]. */
+    fun refused(always: Boolean = false, say: () -> Unit): AfterCreate.Sent = when {
+        !known && !always -> AfterCreate.Sent.DONE
         !seen -> AfterCreate.Sent.REFUSED
         else -> {
             say()
@@ -173,6 +185,25 @@ object AfterCreates {
         val fields = features.map { it.draftField }
         suspend fun left() = repo.later.all().filter { it.task == taskId && it.field in fields }
         if (left().isEmpty()) return@work
+        now(context, repo, taskId, features, mark)
+        // A task the server did not want is told as such.
+        if (mark.live && left().isNotEmpty() && !repo.later.setAside(taskId)) onWaits()
+    }
+
+    /**
+     * [parts] were added to the task [taskId], that is there already: written down first, so they get there however soon
+     * the app ends, and then as [run]. What was waiting for the task gets another try with them.
+     */
+    suspend fun add(context: Context, repo: TickRepository, taskId: String, feature: AfterCreate, parts: List<JsonElement>, onWaits: () -> Unit) = repo.sessions.work { mark ->
+        if (parts.isEmpty() || !repo.later.add(mark, taskId, feature.draftField, parts, feature::key)) return@work
+        now(context, repo, taskId, listOf(feature), mark)
+        val added = parts.map(feature::key)
+        val waits = repo.later.all().filter { it.task == taskId && it.field == feature.draftField }.any { c -> c.parts.any { feature.key(it).let { key -> key in added && key !in c.withdrawn } } }
+        if (mark.live && waits && !repo.later.setAside(taskId)) onWaits()
+    }
+
+    // Somebody is there and has just chosen something for the task: a round with the server, and then that.
+    private suspend fun now(context: Context, repo: TickRepository, taskId: String, features: List<AfterCreate>, mark: SessionMark) {
         repo.later.justMade(mark, taskId)
         awake(context, repo) {
             ready(context, repo, features, mark)
@@ -183,8 +214,6 @@ object AfterCreates {
             }
             carryOutIfAsked(context, repo, features, mark)
         }
-        // A task the server did not want is told as such.
-        if (mark.live && left().isNotEmpty() && !repo.later.setAside(taskId)) onWaits()
     }
 
     /** A round went well: does what waits and is due, in [scope]. Costs one look at the store when nothing waits. */
@@ -216,6 +245,11 @@ object AfterCreates {
         if (repo.later.all().any { it.task == taskId && it.field == feature.draftField && key in it.withdrawn }) repo.refresh()
     }
 
+    /** The server has [part] after all, as was found out in the task itself: it does not wait any more, and nobody has to hear so. */
+    suspend fun settled(context: Context, repo: TickRepository, taskId: String, feature: AfterCreate, part: JsonElement) = repo.sessions.work { mark ->
+        remove(context, repo, feature, taskId, part, mark)
+    }
+
     /** "Send again" for everything that waits for [taskId]. */
     suspend fun again(repo: TickRepository, taskId: String) = repo.sessions.work { mark ->
         repo.later.hurry(mark, taskId)
@@ -228,15 +262,15 @@ object AfterCreates {
             val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
             for (part in choice.parts) {
                 val key = feature.key(part)
-                if (key in choice.withdrawn && key !in choice.begun) remove(context, repo, feature, choice, part, mark)
+                if (key in choice.withdrawn && key !in choice.begun) remove(context, repo, feature, choice.task, part, mark)
             }
         }
     }
 
-    private suspend fun remove(context: Context, repo: TickRepository, feature: AfterCreate, choice: LaterChoice, part: JsonElement, mark: SessionMark) {
-        quietly(Unit) { feature.forget(context, repo, choice.task, part) }
+    private suspend fun remove(context: Context, repo: TickRepository, feature: AfterCreate, taskId: String, part: JsonElement, mark: SessionMark) {
+        quietly(Unit) { feature.forget(context, repo, taskId, part) }
         val key = feature.key(part)
-        repo.later.change(mark, choice.task, choice.field) { c -> c.only({ feature.key(it) != key }, feature::key) }
+        repo.later.change(mark, taskId, feature.draftField) { c -> c.only({ feature.key(it) != key }, feature::key) }
     }
 
     // What was taken back after it went. [looked]: once in a turn is enough. Nothing is under way meanwhile: the turn is held.
@@ -267,7 +301,7 @@ object AfterCreates {
                 // Kept until somebody is there to hear it.
                 if (!Tell.heard && !repo.later.isJustMade(choice.task)) continue
                 late += feature.tooLate(context, repo, part, if (there) AfterCreate.There.YES else AfterCreate.There.MAYBE)
-                remove(context, repo, feature, choice, part, mark)
+                remove(context, repo, feature, choice.task, part, mark)
             }
         }
         if (late.isNotEmpty() && mark.live) Tell.show(context, late.joinToString("\n"))
@@ -319,10 +353,22 @@ object AfterCreates {
     }
 
     private suspend fun ready(context: Context, repo: TickRepository, features: List<AfterCreate>, mark: SessionMark) = repo.later.turn(mark).readying.withLock {
-        for (choice in repo.later.all().filterNot { it.ready }) {
+        for (choice in repo.later.all().filter { !it.ready || it.fresh.isNotEmpty() }) {
             val feature = features.firstOrNull { it.draftField == choice.field } ?: continue
-            val value = quietly(choice.value) { feature.made(context, repo, choice.task, choice.value) }
-            repo.later.change(mark, choice.task, choice.field) { if (value == null) null else it.copy(value = value, ready = true) }
+            if (choice.value !is JsonArray) {
+                val value = quietly(choice.value) { feature.made(context, repo, choice.task, choice.value) }
+                repo.later.change(mark, choice.task, choice.field) { if (value == null) null else it.copy(value = value, ready = true) }
+                continue
+            }
+            val todo = JsonArray(if (choice.ready) choice.parts.filter { feature.key(it) in choice.fresh } else choice.parts)
+            val keys = todo.map(feature::key).toSet()
+            val made = (quietly(todo) { feature.made(context, repo, choice.task, todo) } as? JsonArray).orEmpty().associateBy(feature::key)
+            // Part by part: others can have been added, sent or taken back meanwhile.
+            repo.later.change(mark, choice.task, choice.field) { c ->
+                val parts = c.parts.mapNotNull { part -> feature.key(part).let { if (it in keys) made[it] else part } }
+                val fresh = if (c.ready) c.fresh - keys else c.parts.map(feature::key).toSet() - keys
+                if (parts.isEmpty()) null else c.copy(value = JsonArray(parts), ready = true, fresh = fresh)
+            }
         }
     }
 
@@ -337,12 +383,13 @@ object AfterCreates {
         // Written before it is sent: the app can be ended while it is on its way. What was taken back is not in it.
         var value: JsonElement? = null
         val now = repo.later.change(mark, choice.task, choice.field) { c ->
-            val go = c.only({ feature.key(it) !in c.withdrawn }, feature::key)
+            val go = c.only({ part -> feature.key(part).let { it !in c.withdrawn && it !in c.fresh } }, feature::key)
             value = go?.value
             if (go == null) c else c.copy(tried = repo.now(), tries = c.tries + 1, begun = if (feature.oneByOne) c.begun else c.begun + go.parts.map(feature::key))
         }
         val send = value
         if (now == null || send == null) return false
+        val sentKeys = ((send as? JsonArray) ?: listOf(send)).map(feature::key).toSet()
         val later = Later(choice.task, send, again = choice.tries > 0, seen = seen, known = task != null, last = choice.failed + 1 >= MOST_FAILS, steps = steps(repo, feature, choice, mark))
         repo.later.sending(mark, choice, true)
         val sent = try {
@@ -352,10 +399,14 @@ object AfterCreates {
         }
         repo.later.change(mark, choice.task, choice.field) { c ->
             when (sent) {
-                // What was taken back meanwhile stays until it is known whether the server has it.
-                AfterCreate.Sent.DONE -> c.only({ feature.key(it) in c.withdrawn }, feature::key)
+                // What was taken back meanwhile stays until it is known whether the server has it, what was added until it
+                // went: at once, because it was not tried yet.
+                AfterCreate.Sent.DONE -> c.only({ part -> feature.key(part).let { it in c.withdrawn || it !in sentKeys } }, feature::key)
+                    ?.let { left -> if (left.parts.any { feature.key(it) !in left.withdrawn }) left.copy(tried = 0, tries = 0, failed = 0) else left }
                 AfterCreate.Sent.OFFLINE -> c
                 AfterCreate.Sent.TROUBLE -> c.copy(failed = c.failed + 1)
+                // It is there and it works: whatever failed before says nothing any more.
+                AfterCreate.Sent.BUSY -> c.copy(failed = 0)
                 AfterCreate.Sent.REFUSED -> c.copy(refused = true)
             }
         }

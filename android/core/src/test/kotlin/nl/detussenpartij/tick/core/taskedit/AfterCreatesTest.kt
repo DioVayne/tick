@@ -8,10 +8,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.testing.Rig
@@ -114,6 +116,41 @@ class AfterCreatesTest {
     private suspend fun Rig.chosen(vararg fields: String) = repo.addTask("Plan the trip", later = fields.associateWith { JsonPrimitive("x") })!!
     private suspend fun Rig.rest(vararg features: AfterCreate) = AfterCreates.rest(context, repo, features.toList())
 
+    @Test fun `a server that is still busy with it is asked again and again, and that is never the end of it`() = runBlocking {
+        val rig = Rig()
+        rig.chosen("@share")
+        val rounds = 2 * AfterCreates.MOST_FAILS
+        val share = Seen("@share", rig).apply {
+            repeat(AfterCreates.MOST_FAILS - 1) { ends += AfterCreate.Sent.TROUBLE }
+            repeat(rounds) { ends += AfterCreate.Sent.BUSY }
+        }
+        repeat(AfterCreates.MOST_FAILS - 1 + rounds) {
+            rig.rest(share)
+            rig.now += LaterChoice.MOST_MS
+        }
+        assertEquals("waits, and longer each time", AfterCreates.MOST_FAILS - 1 + rounds, rig.repo.later.all().single().tries)
+        assertEquals("what failed before does not count any more", 0, rig.repo.later.all().single().failed)
+        rig.rest(share)
+        assertFalse(share.tries.last().last)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    /** The server keeps a file that is still being stored for two minutes; the try after that gets it there (Q-125). */
+    @Test fun `the waits after a busy server are past two minutes at the fifth try, each asked for by the app itself`() = runBlocking {
+        val rig = Rig()
+        rig.chosen("@share")
+        val start = rig.now
+        val share = Seen("@share", rig).apply { repeat(4) { ends += AfterCreate.Sent.BUSY } }
+        val at = ArrayList<Long>()
+        while (rig.repo.later.all().isNotEmpty()) {
+            at += (rig.now - start) / 1000
+            rig.rest(share)
+            rig.repo.later.all().firstOrNull()?.let { rig.now = it.due }
+        }
+        assertEquals(listOf(0L, 10L, 30L, 70L, 150L), at)
+        assertEquals(listOf(10_000L, 20_000L, 40_000L, 80_000L), rig.soon)
+    }
+
     @Test fun `ended after the task was made - the next run of the app does it, also what was on its way`() = runBlocking {
         val rig = Rig()
         val id = rig.chosen("@share")
@@ -153,7 +190,7 @@ class AfterCreatesTest {
         assertEquals(List(AfterCreates.MOST_FAILS - 1) { false } + true, share.tries.map { it.last })
     }
 
-    @Test fun `a try that is due within a minute gets a round of its own, a longer wait is for the usual rounds`() = runBlocking {
+    @Test fun `a try that is due within three minutes gets a round of its own, a longer wait is for the usual rounds`() = runBlocking {
         val rig = Rig()
         rig.chosen("@share")
         val share = Seen("@share", rig).apply { repeat(6) { ends += AfterCreate.Sent.TROUBLE } }
@@ -161,9 +198,9 @@ class AfterCreatesTest {
             rig.rest(share)
             rig.now += rig.repo.later.all().single().due - rig.now
         }
-        assertEquals("10, 20 and 40 s, not 80 and more", listOf(10_000L, 20_000L, 40_000L), rig.soon)
+        assertEquals("up to 160 s, not 320 and more", listOf(10_000L, 20_000L, 40_000L, 80_000L, 160_000L), rig.soon)
         rig.rest(share)
-        assertEquals("done: nothing to ask for", 3, rig.soon.size)
+        assertEquals("done: nothing to ask for", 5, rig.soon.size)
 
         // Ended while it was on its way, and started again at once: the first round is too early for it.
         rig.chosen("@share")
@@ -428,5 +465,111 @@ class AfterCreatesTest {
         back.join()
         assertEquals(listOf("x"), went)
         assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    // ---------- added to a task that is there ----------
+
+    private fun parts(vararg names: String) = names.map(::JsonPrimitive)
+    private fun LaterChoice.names() = parts.map { (it as JsonPrimitive).content }
+
+    /** Sends one by one, and says what happened. [on] runs when a part goes. */
+    private open class Files(val on: suspend (String) -> Unit = {}) : AfterCreate {
+        override val draftField = "@parts"
+        override val oneByOne = true
+        val made = mutableListOf<List<String>>()
+        val went = mutableListOf<String>()
+        override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? = value.also { made += (it as JsonArray).map(::key) }
+        override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent {
+            for (part in later.value as JsonArray) {
+                if (!later.begin(part)) continue
+                on(key(part))
+                went += key(part)
+                later.done(part, arrived = true)
+            }
+            return AfterCreate.Sent.DONE
+        }
+    }
+
+    @Test fun `what is added to a task is stored before anything else, and the next run does it when the app ends`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        rig.transport.clear()
+        assertTrue(rig.repo.later.add(mark, id, "@parts", parts("x", "y")) { (it as JsonPrimitive).content })
+        assertEquals(emptyList<String>(), rig.transport.lines())
+        val next = rig.again()
+        next.repo.load()
+        val files = Files()
+        next.rest(files)
+        assertEquals(listOf("x", "y"), files.went)
+        assertEquals(emptyList<LaterChoice>(), next.repo.later.all())
+    }
+
+    @Test fun `without a connection it waits, with what waited already, and each is made ready once`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        rig.server.offline = true
+        val files = Files()
+        var waits = 0
+        AfterCreates.add(context, rig.repo, id, files, parts("x")) { waits++ }
+        AfterCreates.add(context, rig.repo, id, files, parts("y", "z")) { waits++ }
+        // The same part again is still one part.
+        AfterCreates.add(context, rig.repo, id, files, parts("y")) { waits++ }
+        assertEquals(3, waits)
+        assertEquals(listOf("x", "y", "z"), rig.repo.later.all().single().names())
+        assertEquals(listOf(listOf("x"), listOf("y", "z")), files.made)
+        rig.server.offline = false
+        AfterCreates.add(context, rig.repo, id, files, parts("w")) { waits++ }
+        assertEquals("all of it went, so nobody hears that it follows", 3, waits)
+        assertEquals(listOf("x", "y", "z", "w"), files.went)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `what is added while the others go is not lost with them, and goes only when it is made ready`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip")!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        val files = Files { if (it == "x") rig.repo.later.add(mark, id, "@parts", parts("y")) { p -> (p as JsonPrimitive).content } }
+        AfterCreates.add(context, rig.repo, id, files, parts("x")) { }
+        assertEquals(listOf("x"), files.went)
+        assertEquals(listOf("y"), rig.repo.later.all().single().names())
+        assertEquals(setOf("y"), rig.repo.later.all().single().fresh)
+        rig.rest(files)
+        assertEquals(listOf("x", "y"), files.went)
+        assertEquals(listOf(listOf("x"), listOf("y")), files.made)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `what is added meanwhile and what is taken back meanwhile both keep their place while others are made ready`() = runBlocking {
+        val rig = Rig()
+        val id = rig.repo.addTask("Plan the trip", later = mapOf("@parts" to JsonArray(parts("x", "y"))))!!
+        rig.repo.refresh()
+        val mark = rig.repo.sessions.peek()!!
+        var first = true
+        val files = object : Files() {
+            override suspend fun made(context: Context, repo: TickRepository, taskId: String, value: JsonElement): JsonElement? {
+                if (first) {
+                    first = false
+                    repo.later.add(mark, id, "@parts", parts("z"), ::key)
+                    repo.later.withdraw(mark, id, "@parts", "y", ::key)
+                }
+                return super.made(context, repo, taskId, value)
+            }
+        }
+        rig.rest(files)
+        rig.rest(files)
+        assertEquals(listOf("x", "z"), files.went)
+        assertEquals(listOf(listOf("x", "y"), listOf("z")), files.made)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
+    @Test fun `a choice is read back as it was written, also one of an older version`() {
+        val c = LaterChoice("t", "@parts", JsonArray(parts("x", "y")), ready = true, fresh = setOf("y"))
+        assertEquals(c, LaterChoice.of(c.toJson()))
+        val old = LaterChoice.of(Json.parseToJsonElement("""{"task":"t","field":"@parts","value":["x"],"ready":true,"tried":5,"tries":1,"begun":["x"]}""").jsonObject)!!
+        assertEquals(emptySet<String>() to setOf("x"), old.fresh to old.begun)
     }
 }

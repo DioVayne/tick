@@ -1,158 +1,27 @@
 package nl.detussenpartij.tick.feature.detail
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
-import nl.detussenpartij.tick.ConfirmRemove
-import nl.detussenpartij.tick.FileButton
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.WaitingRows
 import nl.detussenpartij.tick.core.design.CardHeading
-import nl.detussenpartij.tick.core.design.Tell
-import nl.detussenpartij.tick.core.design.TickIcons
-import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.design.largeText
 import nl.detussenpartij.tick.core.model.Task
-import nl.detussenpartij.tick.core.store.OpType
-import nl.detussenpartij.tick.core.sync.SyncState
-import nl.detussenpartij.tick.core.taskedit.AfterCreate
-import nl.detussenpartij.tick.core.taskedit.AfterCreates
-import nl.detussenpartij.tick.core.taskedit.LaterChoice
-import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.PanelCard
-import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
-import nl.detussenpartij.tick.core.taskedit.Waiting
-import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
-
-/** One thing that waits: [part] of the [choice] for [feature]. */
-private class WaitingPart(val feature: AfterCreate, val choice: LaterChoice, val part: JsonElement) {
-    val key: String = feature.key(part)
-    val id: String get() = choice.field + " " + key
-    val withdrawn: Boolean get() = key in choice.withdrawn
-}
+import nl.detussenpartij.tick.waitingFor
 
 /**
  * "Not sent yet": everything that was chosen when the task was made and that the server does not have yet (people, Home
- * Assistant triggers, files), each with why it waits and a cross that takes that one thing back ([AfterCreates]). It asks
- * every feature, also one that is switched off or not on this Tick (any more): what waits is sent all the same. So it does
- * not stand in the lines of those features, which may not be there. It follows the phone's store: what was sent leaves it.
+ * Assistant triggers, files), each with why it waits and a cross that takes that one thing back. It asks every feature,
+ * also one that is switched off or not on this Tick (any more): what waits is sent all the same. So it does not stand in
+ * the lines of those features, which may not be there. It follows the phone's store: what was sent leaves it.
+ *
+ * Files that were added to the task later are not here but in its block Attachments, where they were added; unless that
+ * block is not there ([waitingFor]).
  */
 @Composable
 internal fun WaitingCard(task: Task) {
-    val repo = LocalRepository.current
-    val work = LocalWorkDispatcher.current
-    val context = LocalContext.current
-    val edit = LocalEditScope.current
-    val parts by remember(repo, task.id, work) { repo.later.flow.map { all -> parts(all, task.id) }.flowOn(work) }.collectAsStateWithLifecycle(emptyList())
-    val sending by repo.later.sending.collectAsState()
-    val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
-    var asking by rememberSaveable(task.id) { mutableStateOf<String?>(null) }
-    val shown = parts.mapNotNull { p -> key(p.id) { p.feature.waiting(task, p.part)?.let { p to it } } }
+    val shown = waitingFor(task)
     if (shown.isEmpty()) return
-
-    fun withdraw(p: WaitingPart, w: Waiting) {
-        edit.launch { AfterCreates.withdraw(context.applicationContext, repo, task.id, p.feature, p.part) { Tell.show(context, context.getString(R.string.nat_later_gone, w.name)) } }
-    }
-
-    val aside = sync.aside.any { it.taskId == task.id && it.type == OpType.CREATE }
     CardHeading(stringResource(R.string.nat_att_not_sent))
-    PanelCard {
-        shown.forEachIndexed { i, (p, w) ->
-            key(p.id) {
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
-                val state = when {
-                    p.withdrawn -> R.string.nat_later_withdrawing
-                    w.progress != null || (p.choice.task to p.choice.field) in sending && !p.feature.oneByOne -> R.string.nat_later_sending
-                    p.choice.failed > 0 || p.choice.refused -> R.string.nat_later_trouble
-                    sync.offline -> R.string.nat_later_wait_connection
-                    aside -> R.string.nat_later_wait_task
-                    p.choice.tries > 0 -> R.string.nat_later_trouble
-                    else -> R.string.nat_later_sending
-                }
-                WaitingRow(w, stringResource(state), onWithdraw = if (p.withdrawn) null else ({ if (w.only) asking = p.id else withdraw(p, w) }))
-            }
-        }
-        // It goes by itself, but after a few failures not soon.
-        if (!sync.offline && parts.any { it.choice.tries > 0 && !it.withdrawn }) AgainRow { edit.launch { AfterCreates.again(repo, task.id) } }
-    }
-    val asked = shown.firstOrNull { it.first.id == asking }
-    if (asked != null) {
-        TimelineOverlay {
-            ConfirmRemove(asked.second.name, onCancel = { asking = null }) {
-                asking = null
-                withdraw(asked.first, asked.second)
-            }
-        }
-    }
-}
-
-private fun parts(all: List<LaterChoice>, task: String): List<WaitingPart> = all.filter { it.task == task }.flatMap { choice ->
-    val feature = TickCore.setup.afterCreates().firstOrNull { it.draftField == choice.field } ?: return@flatMap emptyList()
-    // Taken back before it ever went: gone, also while its file is still being cleared away.
-    choice.parts.map { WaitingPart(feature, choice, it) }.filterNot { it.withdrawn && it.key !in choice.begun }
-}
-
-@Composable
-private fun WaitingRow(waiting: Waiting, state: String, onWithdraw: (() -> Unit)?) {
-    val colors = TickTheme.colors
-    val lines = if (largeText()) 4 else 2
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 3.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            waiting.picture?.invoke() ?: Icon(waiting.icon, contentDescription = null, tint = waiting.tint, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp).semantics(mergeDescendants = true) {}) {
-            Text(waiting.name, style = TickTheme.type.row, color = colors.text, maxLines = lines, overflow = TextOverflow.Ellipsis)
-            Text(state, style = TickTheme.type.meta, color = colors.muted)
-            if (waiting.progress != null) {
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent.copy(alpha = 0.22f))) {
-                    Box(Modifier.fillMaxWidth(waiting.progress!!.coerceIn(0f, 1f)).height(4.dp).background(colors.accent))
-                }
-            }
-        }
-        if (onWithdraw != null) FileButton(TickIcons.Close, stringResource(R.string.nat_later_withdraw, waiting.name), 14.dp, onWithdraw)
-    }
-}
-
-/** "Send again", as under a photo that was not sent. */
-@Composable
-private fun AgainRow(onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
-    Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-        Text(stringResource(R.string.nat_att_retry), style = TickTheme.type.label, color = colors.link, fontWeight = FontWeight.SemiBold)
-    }
+    PanelCard { WaitingRows(task, shown) }
 }

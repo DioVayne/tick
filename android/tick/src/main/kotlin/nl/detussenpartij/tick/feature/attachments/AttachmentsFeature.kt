@@ -25,24 +25,26 @@ import nl.detussenpartij.tick.core.feature.TimelineOrder
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.EditIcons
 import nl.detussenpartij.tick.core.taskedit.Later
 import nl.detussenpartij.tick.core.taskedit.StepColors
 import nl.detussenpartij.tick.core.taskedit.Waiting
 import nl.detussenpartij.tick.core.tasklist.RowMark
+import java.util.UUID
 
 /**
  * Photos and files with a task (public/attachments.js; the server keeps them: src/attachments.ts).
  *
  * - The detail panel shows the block Attachments under the subtasks: photos as thumbnails, other files as lines,
- *   uploads with a bar, and "Add photo or file". A tap on a photo shows it large; another file opens in an app that
- *   can show it.
+ *   and "Add photo or file". A tap on a photo shows it large; another file opens in an app that can show it.
  * - The composer has the line "Photo or file" behind "Description, subtasks or attachment"; what was picked is sent
  *   once the server has the new task ([AfterCreate]).
  * - A task row shows a clip with the number of attachments.
  *
- * Exists only on a Tick whose server keeps files (`attachments` in its settings). Adding, deleting and fetching a
- * file need a connection; what a task has is in the app's own copy of the task, so the block is there at once.
+ * Exists only on a Tick whose server keeps files (`attachments` in its settings). What is added waits on the phone until
+ * the server has it ([add]). Deleting and fetching a file need a connection; what a task has is in the app's own copy of
+ * the task, so the block is there at once.
  * Photos, files and the camera come through the system's own screens: the app asks no permission for them.
  */
 object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
@@ -86,8 +88,18 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
     override val draftField = Pick.FIELD
 
     /**
-     * The new task is on the server: what was picked in the composer goes to it (`afterCreate` in
-     * public/composer.js). A failure is a message per file, as when adding from the task itself.
+     * [picks] are for the task [taskId], that is there already (`addFiles` in public/attachments.js). They are written
+     * down before anything else and stay until the server has them, as what was picked for a new task; without a connection
+     * the app says that they follow.
+     */
+    internal suspend fun add(context: Context, repo: TickRepository, taskId: String, picks: List<Pick>) {
+        val app = context.applicationContext
+        AfterCreates.add(app, repo, taskId, this, picks.map { it.copy(added = UUID.randomUUID().toString()).toJson() }) { app.say(Say(R.string.nat_att_follows), ok = true) }
+    }
+
+    /**
+     * The task is on the server: what was picked for it goes to it (`afterCreate` in public/composer.js). What cannot be
+     * done is a message per file.
      */
     override suspend fun send(context: Context, repo: TickRepository, later: Later): AfterCreate.Sent = AttachHub.of(context, repo).uploads.send(later)
 
@@ -108,7 +120,7 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
         val pick = pick(part) ?: return
         val hub = AttachHub.of(context, repo)
         hub.kept.forget(taskId, pick)
-        hub.uris.giveBack(pick)
+        hub.giveBack(pick)
         repo.attachments.batch { mine -> hub.kept.look(mine) }
     }
 
@@ -134,6 +146,9 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
         val progress = uploading[task.id]?.firstOrNull { it.pick == pick.id }?.progress
         return Waiting(name, EditIcons.Clip, StepColors.attachment, progress, only = pick.camera) { PickPicture(hub, pick) }
     }
+
+    /** What was added to a task that was there already stands above "Add photo or file", where it was added. */
+    override fun inOwnBlock(part: JsonElement): Boolean = pick(part)?.added != null
 
     /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {

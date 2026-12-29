@@ -1391,8 +1391,6 @@
     <string name="att_add">Foto of bestand toevoegen</string>
     <!-- {n} -->
     <string name="att_count">%1$s bijlage(n)</string>
-    <!-- {name} -->
-    <string name="att_uploading">%1$s uploaden…</string>
     <!-- {name}, {reason} -->
     <string name="att_failed">%1$s is niet toegevoegd: %2$s</string>
     <string name="att_offline">Bijlagen werken alleen online.</string>
@@ -1428,7 +1426,7 @@
     <string name="nat_att_not_saved">Deze telefoon kon het bestand niet bewaren. Is de opslag vol?</string>
     <string name="nat_att_no_app">Deze telefoon heeft hier geen app voor.</string>
     <string name="nat_att_no_camera">Deze telefoon heeft geen camera-app.</string>
-    <string name="nat_att_photo_kept">Geen verbinding. Je foto blijft bij de taak bewaard; je kunt hem daar later versturen.</string>
+    <string name="nat_att_follows">Bijlagen volgen vanzelf zodra Tick bereikbaar is.</string>
     <string name="nat_att_not_sent">Nog niet verstuurd</string>
     <string name="nat_att_retry">Opnieuw versturen</string>
     <!-- {name} -->
