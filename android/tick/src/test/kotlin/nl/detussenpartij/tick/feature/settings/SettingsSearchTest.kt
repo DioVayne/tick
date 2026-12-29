@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.feature.settings
 
 import nl.detussenpartij.tick.BuildConfig
+import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ui.FeatureList
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
@@ -33,7 +34,7 @@ class SettingsSearchTest {
         return SettingsSearch.entries(SettingsBlocks.of(features, server), emptyList(), context::getString, SettingsSearch.everyLanguage(context))
     }
 
-    private fun List<SettingsEntry>.ids(query: String) = SettingsSearch.find(query, this).map { it.id }
+    private fun List<SettingsEntry>.ids(query: String) = SettingsSearch.find(query, this).map { it.entry.id }
 
     @Test fun `everything is found by the name it has, in either language, whatever language the app is in`() {
         val names = listOf("en", "nl").associateWith { lang -> entries(lang).associate { it.id to it.name } }
@@ -58,10 +59,10 @@ class SettingsSearchTest {
     private val words = listOf(
         "dark" to "display.theme", "donker" to "display.theme", "nachtmodus" to "display.theme", "retro" to "display.palette",
         "bigger" to "display.font", "bril" to "display.font", "lettergrootte" to "display.font", "dutch" to "display.language", "vertalen" to "display.language",
-        "geluid" to "reminders", "test notification" to "reminders", "te laat" to "overdue", "standaard tijd" to "remindertime",
+        "geluid" to "reminders", "test notification" to "reminders.test", "testmelding" to "reminders.test", "te laat" to "overdue", "standaard tijd" to "remindertime",
         "gps" to "places", "aankomen" to "places", "car" to "drive", "fiets" to "road", "werkt niet" to "nonotice", "missing" to "nonotice",
-        "confetti" to "celebrate", "microphone" to "voice", "inspreken" to "voice", "delen" to "quickadd", "beginscherm" to "widget", "tickmanager" to "manager",
-        "outlook" to "phonecal", "ics" to "web.calendar", "zondag" to "timeprefs.week", "clock" to "timeprefs.zone", "middernacht" to "timeprefs.reset",
+        "confetti" to "celebrate", "microphone" to "voice", "inspreken" to "voice", "delen" to "quickadd", "beginscherm" to "widget", "startscherm" to "widget.settings", "tickmanager" to "manager",
+        "outlook" to "phonecal", "ics" to "web.calendar", "blokkerend" to "web.calendar", "partner" to "web.calendar", "zondag" to "timeprefs.week", "clock" to "timeprefs.zone", "middernacht" to "timeprefs.reset",
         "wachtwoord" to "web.account", "password" to "web.account", "backup" to "web.data", "back-up" to "web.data", "verhuizen" to "web.data", "tablet" to "devices",
         "uitloggen" to "logout", "sign out" to "logout", "version" to "about", "nieuws" to "news", "handleiding" to "help",
         "permission" to "phone", "toestemming" to "phone", "accu" to "battery", "logboek" to "geolog", "synchroniseren" to "sync", "proef" to "placecheck",
@@ -100,7 +101,7 @@ class SettingsSearchTest {
 
     @Test fun `a setting that is not on this Tick, or was switched off, is not found`() {
         val plain = entries("nl", ServerConfig(flags = mapOf("webLogin" to true)))
-        for (query in listOf("beheerder", "tegoed", "outlook", "proef", "zondag", "tablet")) assertEquals(query, emptyList<String>(), plain.ids(query).filterNot { it == "help" })
+        for (query in listOf("beheerder", "tegoed", "outlook", "proef", "zondag", "tablet")) assertEquals(query, emptyList<String>(), SettingsSearch.find(query, plain).filter { it.rank < 2 }.map { it.entry.id }.filterNot { it == "help" || it == "features" })
         assertFalse("places" in entries("nl", off = setOf("places")).ids("gps"))
     }
 
@@ -110,5 +111,58 @@ class SettingsSearchTest {
         assumeFalse(BuildConfig.PLAY_STORE)
         val general = entries("nl")
         assertTrue("voice" in general.ids("inspreken") && "road" in general.ids("fiets") && "updates" in general.ids("bijwerken"))
+    }
+
+    // ---------- one typing mistake, and why something was found ----------
+
+    @Test fun `one typing mistake is forgiven in a word of five letters or more, and comes last`() {
+        val entries = entries("nl")
+        for ((typed, id) in listOf("meldignen" to "reminders", "batterj" to "battery", "wachtwoort" to "web.account", "uitlogggen" to "logout", "tijdzome" to "timeprefs.zone", "lettergroote" to "display.font")) {
+            assertTrue("\"$typed\" finds $id: ${entries.ids(typed)}", id in entries.ids(typed))
+        }
+        assertEquals("two mistakes are another word", emptyList<String>(), entries.ids("bstterj"))
+        assertEquals("and a short word is taken as it is", emptyList<String>(), entries.ids("taql"))
+        // "plekken" is spelled right in some and almost right in none: what is right comes first.
+        val hits = SettingsSearch.find("donker", entries)
+        assertEquals(hits.map { it.rank }.sorted(), hits.map { it.rank })
+        assertEquals(0, SettingsSearch.find("batterij", entries).first().rank)
+        assertEquals(2, SettingsSearch.find("batterj", entries).first { it.entry.id == "battery" }.rank)
+    }
+
+    @Test fun `what counts as one mistake`() {
+        for ((typed, word) in listOf("thmea" to "thema", "themaa" to "thema", "thma" + "s" to "themas", "tgema" to "thema", "agend" + "s" to "agenda", "batteji" to "batterij")) {
+            assertTrue("$typed ~ $word", SettingsSearch.almost(typed, word))
+        }
+        for ((typed, word) in listOf("them" to "thema", "xhemx" to "thema", "abcde" to "fghij", "amtht" to "thema")) assertFalse("$typed ~ $word", SettingsSearch.almost(typed, word))
+    }
+
+    @Test fun `it says by which word it was found, unless the name says so itself`() {
+        val entries = entries("nl")
+        fun hit(query: String, id: String) = SettingsSearch.find(query, entries).first { it.entry.id == id }
+        assertEquals("nacht", hit("nacht", "display.theme").because)
+        assertEquals("the word of the language of the app", "donker", hit("donk", "display.theme").because)
+        val name = hit("tijdz", "timeprefs.zone")
+        assertEquals(null, name.because)
+        assertEquals("the part that was typed", listOf("Tijdz"), name.marks.map { name.entry.name.substring(it) })
+        val calendars = hit("agendas", "phonecal")
+        assertEquals("with its apostrophe", listOf("Agenda's"), calendars.marks.map { calendars.entry.name.substring(it) })
+        val wrong = hit("batterj", "battery")
+        assertEquals("the word that was meant", listOf("Batterij"), wrong.marks.map { wrong.entry.name.substring(it) })
+    }
+
+    @Test fun `nothing is found twice, also when the switch of a page is off`() {
+        for (off in listOf(emptySet(), setOf("reminders", "places", "widget", "quickadd"))) for (lang in listOf("en", "nl")) {
+            RuntimeEnvironment.setQualifiers("+$lang")
+            val context = RuntimeEnvironment.getApplication()
+            val registry = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(BuildConfig.PLAY_STORE), MemoryUserSwitches(off)).also { it.setServerConfig(everything) }
+            val hidden = registry.switchedOff().map { feature -> SwitchedOff(feature.id, feature.id, listOf(feature.id), feature.settings(everything).filter { !it.stays }.flatMap { listOf(it.title, it.words) }) }
+            val entries = SettingsSearch.entries(SettingsBlocks.of(registry.enabled(), everything, registry.switchedOff()), hidden, context::getString, SettingsSearch.everyLanguage(context))
+            assertEquals(entries.map { it.id }.distinct(), entries.map { it.id })
+            assertEquals("$lang: two rows with the same name", emptyMap<String, Int>(), entries.groupingBy { it.name to it.under }.eachCount().filter { it.value > 1 })
+            if (off.isEmpty()) continue
+            val test = SettingsSearch.find(context.getString(R.string.set_push_test), entries).map { it.entry.id }
+            assertTrue("the test notification leads to the switch that hides it: $test", "reminders" in test && "reminders.test" !in test)
+            assertTrue("quickadd has only its switch among the features", SettingsBlocks.featureArg("quickadd") in entries.map { it.id })
+        }
     }
 }

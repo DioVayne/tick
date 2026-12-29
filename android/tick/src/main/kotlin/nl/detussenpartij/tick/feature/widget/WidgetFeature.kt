@@ -8,6 +8,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsMaster
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -32,14 +33,21 @@ object WidgetFeature : Feature {
 
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
-            id = "widget",
-            title = R.string.nat_name_widget,
-            group = SettingsGroup.Tasks,
-            order = 50,
+            id = "widget.settings",
+            title = R.string.nat_widget_settings,
+            group = SettingsGroup.Widget,
+            order = 10,
             words = R.string.nat_find_widget,
-            line = { stringResource(R.string.nat_now_widget) },
+            line = { widgetLine() },
             content = { WidgetSettings() },
         ),
+    )
+
+    override val master = SettingsMaster(
+        group = SettingsGroup.Widget,
+        title = R.string.nat_use_widget,
+        words = R.string.nat_find_widget,
+        off = R.string.nat_now_off,
     )
 
     override fun start(ctx: FeatureContext) = LegacyWidget.start()

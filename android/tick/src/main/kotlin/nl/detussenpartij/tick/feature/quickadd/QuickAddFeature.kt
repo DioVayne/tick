@@ -12,6 +12,8 @@ import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.Unsent
 
@@ -33,13 +35,15 @@ object QuickAddFeature : Feature, KeepsUnsent {
             id = "quickadd",
             title = R.string.nat_quick_title,
             group = SettingsGroup.Tasks,
-            order = 10,
+            order = 30,
             words = R.string.nat_find_quickadd,
+            heading = SettingsHeading.Adding,
+            place = SettingsPlace.Page,
+            subtitle = { stringResource(R.string.nat_quick_from) },
             finds = listOf(
                 SettingsFind("quickadd", R.string.nat_quick_title, R.string.nat_find_quickadd),
                 SettingsFind(KEEP_OPEN, R.string.nat_quick_keep_open, R.string.nat_find_keep_open),
             ),
-            line = { stringResource(R.string.nat_now_quickadd) },
             content = { QuickAddSettings() },
         ),
     )

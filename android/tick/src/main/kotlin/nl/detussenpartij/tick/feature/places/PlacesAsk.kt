@@ -34,6 +34,8 @@ private enum class Explain { NONE, LOCATION, BACKGROUND }
 internal class PlacesAsk(
     /** Does the next step, from what is there now: an explanation and a question, the phone's settings, or nothing. */
     val start: () -> Unit,
+    /** [start] for who was just told why: the phone's question at once. What comes after it is explained as always. */
+    val allow: () -> Unit,
 )
 
 /**
@@ -120,7 +122,19 @@ internal fun rememberPlacesAsk(settings: Boolean = true, onChanged: () -> Unit =
         Explain.NONE -> Unit
     }
 
-    return remember { PlacesAsk(start = { go.value(PlacesFlow.next(LegacyLocation.permissions(context))) }) }
+    return remember {
+        val next = { PlacesFlow.next(LegacyLocation.permissions(context)) }
+        PlacesAsk(
+            start = { go.value(next()) },
+            allow = {
+                when (val step = next()) {
+                    PlacesStep.EXPLAIN_LOCATION -> askForeground.launch(FOREGROUND)
+                    PlacesStep.EXPLAIN_BACKGROUND -> askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    else -> go.value(step)
+                }
+            },
+        )
+    }
 }
 
 /** Notifications (a permission since Android 13) and location go in one question of the phone. */

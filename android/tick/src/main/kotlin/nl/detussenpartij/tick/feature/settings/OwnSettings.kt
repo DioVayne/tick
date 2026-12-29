@@ -30,13 +30,14 @@ import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TextSize
-import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.Unsent
@@ -74,18 +75,18 @@ internal object OwnSettings {
                 SettingsFind(DENSITY, R.string.set_density, R.string.nat_find_density),
                 SettingsFind(LANGUAGE, R.string.set_language, R.string.nat_find_language),
             ),
-            line = { lookLine() },
-            card = false,
+            // The language the app is in now, also when it follows the phone: this text is itself in that language.
+            line = { SettingsLine.Says(stringResource(R.string.nat_now_language)) },
             content = { DisplayBlock() },
         ),
         // With the notifications, as in the web app.
         SettingsSection(
             id = COUNTER,
-            title = R.string.set_badge,
+            title = R.string.nat_counter,
             group = SettingsGroup.Notify,
-            order = 35,
+            order = 30,
             words = R.string.nat_find_counter,
-            heading = SettingsHeading.Notifications,
+            heading = SettingsHeading.InTick,
             content = { CounterBlock() },
         ),
         SettingsSection(
@@ -94,7 +95,6 @@ internal object OwnSettings {
             group = SettingsGroup.Account,
             order = 10,
             words = R.string.nat_find_account,
-            line = { accountLine() },
             content = { AccountBlock() },
         ),
         SettingsSection(
@@ -114,20 +114,17 @@ internal object OwnSettings {
             place = SettingsPlace.Page,
             icon = TickIcons.Info,
             subtitle = { stringResource(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()) },
-            line = { stringResource(R.string.nat_now_version) },
             content = { AboutBlock() },
         ),
         SettingsSection(
             id = FEATURES,
             title = R.string.nat_features,
             group = SettingsGroup.Advanced,
-            order = 90,
+            order = 30,
             words = R.string.nat_find_features,
-            heading = SettingsHeading.App,
             place = SettingsPlace.Page,
             icon = TickIcons.Sliders,
             subtitle = { stringResource(R.string.nat_features_sub) },
-            line = { stringResource(R.string.nat_now_features) },
             card = false,
             content = { FeaturesBlock() },
         ),
@@ -138,56 +135,24 @@ internal object OwnSettings {
         id = NO_NOTICE,
         title = R.string.nat_no_notice,
         group = SettingsGroup.Notify,
-        order = 90,
+        order = 50,
         words = R.string.nat_find_no_notice,
-        place = SettingsPlace.Screen(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Advanced)),
-        icon = TickIcons.Info,
+        heading = SettingsHeading.Check,
+        place = SettingsPlace.Screen(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Phone)),
         subtitle = { stringResource(R.string.nat_no_notice_note) },
     )
 
-    /** The sections for what the features bring ([theirs]): the way to "This phone" only where there are notifications, and something to look at. */
-    fun sections(theirs: List<SettingsSection>): List<SettingsSection> {
-        val notices = theirs.any { it.heading == SettingsHeading.Notifications || it.heading == SettingsHeading.Places }
-        return if (notices && theirs.any { it.heading == SettingsHeading.Phone }) always + noNotice else always
-    }
-}
-
-/** "automatically light or dark, text normal": the look in a few words. */
-@Composable
-private fun lookLine(): String {
-    val look by LocalLookStore.current.look.collectAsState()
-    val theme = when (look.mode) {
-        ThemeMode.Auto -> R.string.nat_now_theme_auto
-        ThemeMode.Light -> R.string.nat_now_theme_light
-        ThemeMode.Dark -> R.string.nat_now_theme_dark
-    }
-    val size = when (look.textSize) {
-        TextSize.S -> R.string.set_font_s
-        TextSize.M -> R.string.set_font_m
-        TextSize.L -> R.string.set_font_l
-        TextSize.XL -> R.string.set_font_xl
-    }
-    return stringResource(R.string.nat_now_look, stringResource(theme), stringResource(size).lowercase())
+    /** The sections for what the features bring ([theirs]): the way to "This phone" only where there is something to look at. */
+    fun sections(theirs: List<SettingsSection>): List<SettingsSection> = if (theirs.any { it.group == SettingsGroup.Phone }) always + noNotice else always
 }
 
 /** Who is logged in (null while the server has not said it yet) and the address of the Tick. */
 @Composable
-private fun whoAndWhere(): Pair<String?, String> {
+internal fun whoAndWhere(): Pair<String?, String> {
     val repo = LocalRepository.current
     val account by repo.account.collectAsStateWithLifecycle()
     val userName by repo.userName.collectAsStateWithLifecycle(null)
     return userName?.takeIf { it.isNotBlank() } to (account as? AccountState.LoggedIn)?.base.orEmpty().substringAfter("://")
-}
-
-/** "Sam on tick.example.com". */
-@Composable
-private fun accountLine(): String? {
-    val (name, address) = whoAndWhere()
-    return when {
-        address.isEmpty() -> name
-        name == null -> address
-        else -> stringResource(R.string.nat_now_account, name, address)
-    }
 }
 
 /** The account on this phone: who is logged in, and where. */
@@ -201,14 +166,14 @@ private fun AccountBlock() {
 }
 
 /**
- * "Counter on the icon" (`badgeRow` in public/settingsview.js). In the web app on a phone that is the number at Today in
+ * "Counter at Today" (`badgeRow`, "Counter on the icon", in public/settingsview.js). In the web app on a phone that is the number at Today in
  * the bottom bar, and so it is here: Android has no number of an app's own on its icon on the home screen.
  */
 @Composable
 private fun CounterBlock() {
     val store = LocalLookStore.current
     val look by store.look.collectAsState()
-    BlockSwitch(stringResource(R.string.set_badge), look.counter) { on -> store.change { it.copy(counter = on) } }
+    BlockSwitch(stringResource(R.string.nat_counter), look.counter) { on -> store.change { it.copy(counter = on) } }
     BlockText(stringResource(R.string.nat_counter_note), quiet = true)
 }
 

@@ -32,7 +32,6 @@ object NewsFeature : Feature {
             place = SettingsPlace.Page,
             icon = TickIcons.Sparkle,
             subtitle = { newestDay() },
-            line = { stringResource(R.string.nat_now_news) },
             dot = { hasUnseenNews() },
             content = { NewsBlock() },
         ),

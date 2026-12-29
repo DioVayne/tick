@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,11 +35,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -50,8 +50,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -63,16 +65,23 @@ import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LoginNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.design.CardRow
+import nl.detussenpartij.tick.core.design.BOX_GAP
 import nl.detussenpartij.tick.core.design.FieldHint
-import nl.detussenpartij.tick.core.design.GroupHeading
 import nl.detussenpartij.tick.core.design.LocalSettingTarget
-import nl.detussenpartij.tick.core.design.RowCard
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.ROW_GAP
+import nl.detussenpartij.tick.core.design.RowBox
 import nl.detussenpartij.tick.core.design.RowDivider
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
+import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.RowTint
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
@@ -89,8 +98,8 @@ import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.why
 
 /**
- * Settings. On a phone the start screen ([arg] is null: the search field and the groups), or what [arg] names as a
- * screen of its own: a group, a setting (its group, opened at it) or the page of a section (see
+ * Settings. On a phone the start screen ([arg] is null: the search field and a row per subject), or what [arg] names as
+ * a page of its own: a group, a setting (its group, opened at it) or the page of a section (see
  * [SettingsBlocks.find]); the top bar has its name and the way back. In a wide window both next to each other: the
  * start screen on the left, what is chosen on the right (Display to begin with), so going back leaves Settings.
  *
@@ -109,18 +118,18 @@ internal fun SettingsScreen(arg: String? = null) {
         val open: (String, String?) -> Unit = { dest, to -> if (dest == Dest.SETTINGS && to != null) chosen = to else nav.open(dest, to) }
         // Back from the page of a section leads to its group, as on a phone.
         BackHandler(enabled = spot.page && chosen != arg) { chosen = SettingsBlocks.arg(spot.group) }
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().background(TickTheme.settingsPage)) {
             StartPage(sections, selected = spot.group, modifier = Modifier.width(LIST_WIDTH).fillMaxHeight(), onOpen = open)
             Box(Modifier.width(1.dp).fillMaxHeight().background(TickTheme.colors.line))
             // Every screen keeps its own place on the page.
             key(chosen) { SpotPage(spot, sections, title = true, modifier = Modifier.weight(1f).fillMaxHeight(), onOpen = open) }
         }
     } else if (arg == null) {
-        StartPage(sections, selected = null, modifier = Modifier.fillMaxSize(), onOpen = nav::open)
+        StartPage(sections, selected = null, modifier = Modifier.fillMaxSize().background(TickTheme.settingsPage), onOpen = nav::open)
     } else {
         val spot = SettingsBlocks.find(arg, sections)
         // What its feature took along when it was switched off: back to where it was opened from.
-        if (spot == null) LaunchedEffect(arg) { close() } else SpotPage(spot, sections, title = false, modifier = Modifier.fillMaxSize(), onOpen = nav::open)
+        if (spot == null) LaunchedEffect(arg) { close() } else SpotPage(spot, sections, title = false, modifier = Modifier.fillMaxSize().background(TickTheme.settingsPage), onOpen = nav::open)
     }
 }
 
@@ -140,8 +149,9 @@ private val PAGE_WIDTH = 640.dp
 // ---------- the start screen ----------
 
 /**
- * The search field, what needs attention (changes that were not saved, what does not work and can be solved:
- * [SettingsSection.notice]) and a row per group with how it stands. While something is typed only what the search finds.
+ * The search field, what needs attention (what does not work and can be solved: [SettingsSection.notice]; changes that
+ * were not saved) and a row per group with how it stands, in the boxes of [SettingsBlocks.boxes]. While
+ * something is typed only what the search finds.
  *
  * @param onOpen opens a screen: the id of a destination and its argument.
  */
@@ -157,27 +167,22 @@ private fun StartPage(sections: List<SettingsSection>, selected: SettingsGroup?,
     // Back first ends the search.
     BackHandler(enabled = query.text.isNotEmpty()) { query = TextFieldValue("") }
     Column(modifier) {
-        SearchField(query, onChange = { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.hair, bottom = sp.pad))
+        SearchField(query, onChange = { query = it }, Modifier.padding(horizontal = sp.page).padding(top = sp.pad, bottom = sp.gap))
         // The results start at the top, and the groups are where they were when the search ends.
         key(searching) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = sp.page).padding(top = sp.gap, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(sp.page),
+                verticalArrangement = Arrangement.spacedBy(BOX_GAP),
             ) {
                 if (searching) {
                     Results(query.text, sections, onOpen)
                 } else {
+                    for (section in sections) section.notice?.let { key(section.id) { it() } }
                     if (sync.aside.isNotEmpty()) {
                         AsideCard(sync.aside, onRetry = { scope.launch { repo.retryAside(it.seq) } }, onDrop = { scope.launch { repo.dropAside(it.seq) } })
                     }
-                    for (section in sections) section.notice?.let { key(section.id) { it() } }
-                    val groups = SettingsBlocks.groups(sections)
-                    // What few people need stands apart, under the rest.
-                    for (card in listOf(groups - SettingsGroup.Advanced, groups.filter { it == SettingsGroup.Advanced })) if (card.isNotEmpty()) RowCard {
-                        card.forEachIndexed { at, group ->
-                            if (at > 0) RowDivider()
-                            key(group) { GroupRow(group, sections.filter { it.group == group }, selected == group) { onOpen(Dest.SETTINGS, SettingsBlocks.arg(group)) } }
-                        }
+                    for (box in SettingsBlocks.boxes(sections)) RowGroup {
+                        for (group in box) key(group) { GroupRow(group, sections, selected == group) { onOpen(Dest.SETTINGS, SettingsBlocks.arg(group)) } }
                     }
                 }
             }
@@ -185,38 +190,53 @@ private fun StartPage(sections: List<SettingsSection>, selected: SettingsGroup?,
     }
 }
 
-/** How a group stands: what its sections say of themselves, and when none does what they are called. */
+/**
+ * How [group] stands, in one line: what the first of its sections says that says anything ([SettingsSection.line]), or
+ * else what is in it. That is also there while the phone does not know how it stands, but not in the first moment: what
+ * comes from the phone itself is there within a few frames, and a line that changes at once is restless. Until then the
+ * line is empty and has its height. It is a warning when the section says so.
+ */
 @Composable
-internal fun groupLine(sections: List<SettingsSection>): String {
-    val says = sections.mapNotNull { section -> key(section.id) { section.line?.invoke() } }.distinct()
-    return says.ifEmpty { sections.take(3).map { stringResource(it.title) } }.joinToString(", ").replaceFirstChar { it.uppercase() }
+internal fun groupLine(group: SettingsGroup, sections: List<SettingsSection>): SettingsLine.Says {
+    var line: SettingsLine = SettingsLine.None
+    for (section in sections) if (line == SettingsLine.None && section.group == group) key(section.id) { line = section.line?.invoke() ?: SettingsLine.None }
+    val unknown = line == SettingsLine.Unknown
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(unknown) {
+        if (!unknown) return@LaunchedEffect
+        val from = withFrameNanos { it }
+        while (withFrameNanos { it } - from < WAIT_NS) Unit
+        waited = true
+    }
+    return when (val now = line) {
+        is SettingsLine.Says -> now
+        SettingsLine.None -> SettingsLine.Says(stringResource(SettingsBlocks.look(group).about))
+        SettingsLine.Unknown -> SettingsLine.Says(if (waited) stringResource(SettingsBlocks.look(group).about) else "")
+    }
 }
 
+private const val WAIT_NS = 300_000_000L
+
+/** The row of [group]: its icon, its name and how it stands. The account has the name of who is logged in. */
 @Composable
-private fun GroupRow(group: SettingsGroup, sections: List<SettingsSection>, selected: Boolean, onClick: () -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    val new = sections.map { key(it.id) { it.dot?.invoke() == true } }.any { it }
-    Row(
-        modifier = Modifier.fillMaxWidth().background(if (selected) colors.sel else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected }
-            .heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = sp.pad),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected) colors.card else colors.sel), contentAlignment = Alignment.Center) {
-            Icon(SettingsBlocks.icon(group), contentDescription = null, tint = colors.link, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
-            Text(stringResource(SettingsBlocks.title(group)), style = TickTheme.type.body, fontWeight = FontWeight.SemiBold, color = colors.text)
-            Text(groupLine(sections), style = TickTheme.type.meta, color = colors.muted)
-        }
-        if (new) {
-            val says = stringResource(R.string.nat_news_new)
-            Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent).semantics { contentDescription = says })
-        }
-        Icon(TickIcons.Chevron, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+private fun GroupRow(group: SettingsGroup, sections: List<SettingsSection>, selected: Boolean = false, onClick: () -> Unit) {
+    val look = SettingsBlocks.look(group)
+    if (group == SettingsGroup.Account) {
+        val (name, address) = whoAndWhere()
+        OpenRow(name ?: stringResource(look.title), address, RowIcon.Letter(name ?: address), selected = selected, onClick = onClick)
+        return
     }
+    val new = sections.filter { it.group == group }.map { key(it.id) { it.dot?.invoke() == true } }.any { it }
+    val line = groupLine(group, sections)
+    OpenRow(
+        title = stringResource(look.title),
+        state = line.text,
+        warning = line.text.takeIf { line.warning },
+        icon = RowIcon.Circle(look.icon, if (line.warning) RowTint.Amber else look.tint),
+        selected = selected,
+        dot = if (new) stringResource(R.string.nat_news_new) else null,
+        onClick = onClick,
+    )
 }
 
 // ---------- the search ----------
@@ -225,13 +245,13 @@ private fun GroupRow(group: SettingsGroup, sections: List<SettingsSection>, sele
 private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier) {
     val colors = TickTheme.colors
     val type = TickTheme.type
-    val shape = TickTheme.shapes.control
+    val shape = CircleShape
     val focus = LocalFocusManager.current
     val label = stringResource(R.string.nat_set_search)
     val underneath = LocalUnderneath.current
     val typed = value.text.isNotEmpty()
     Row(
-        modifier = modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, if (typed) colors.accent else colors.line, shape).heightIn(min = 48.dp).padding(start = 14.dp),
+        modifier = modifier.fillMaxWidth().clip(shape).background(colors.card).then(if (typed) Modifier.border(2.dp, colors.accent, shape) else Modifier).heightIn(min = 52.dp).padding(start = 18.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(TickIcons.Search, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
@@ -257,7 +277,11 @@ private fun SearchField(value: TextFieldValue, onChange: (TextFieldValue) -> Uni
     }
 }
 
-/** What the search finds: the setting, with the group it is in, or the switch of a feature that is off. A tap opens the screen at it. */
+/**
+ * What the search finds, each setting once: its name with the part that was found pointed out, and under it the group
+ * it is in, with the word it was found by when the name does not say it ("Display · night"). A group itself says how it
+ * stands. A tap opens the page at it.
+ */
 @Composable
 private fun Results(query: String, sections: List<SettingsSection>, onOpen: (String, String?) -> Unit) {
     val context = LocalContext.current
@@ -265,40 +289,58 @@ private fun Results(query: String, sections: List<SettingsSection>, onOpen: (Str
     val off = switchedOff()
     val entries = remember(sections, off, configuration) { SettingsSearch.entries(sections, off, context::getString, SettingsSearch.everyLanguage(context)) }
     val found = remember(entries, query) { SettingsSearch.find(query, entries) }
+    val focus = LocalFocusManager.current
     if (found.isEmpty()) {
         Text(
             stringResource(R.string.nat_set_search_none),
             style = TickTheme.type.body,
             color = TickTheme.colors.muted,
-            modifier = Modifier.padding(horizontal = TickTheme.spacing.tight).semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = TickTheme.spacing.pad).semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (SettingsGroup.Help in SettingsBlocks.groups(sections)) RowGroup {
+            GroupRow(SettingsGroup.Help, sections) {
+                focus.clearFocus()
+                onOpen(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Help))
+            }
+        }
         return
     }
-    val focus = LocalFocusManager.current
-    RowCard {
-        found.forEachIndexed { at, entry ->
-            if (at > 0) RowDivider()
-            key(entry.id) {
-                CardRow(
-                    title = entry.name,
-                    icon = SettingsBlocks.icon(entry.group),
-                    subtitle = stringResource(entry.under),
-                    onClick = {
-                        focus.clearFocus()
-                        // A row that opens a screen of its own: that screen. Anything else opens where it stands.
-                        val screen = entry.section?.place as? SettingsPlace.Screen
-                        if (screen != null) onOpen(screen.dest, screen.arg) else onOpen(Dest.SETTINGS, entry.id)
-                    },
-                )
+    RowGroup {
+        for (hit in found) key(hit.entry.id) {
+            val entry = hit.entry
+            val look = SettingsBlocks.look(entry.group)
+            val line = if (entry.section == null) groupLine(entry.group, sections) else SettingsLine.Says(stringResource(entry.under))
+            val under = hit.because?.let { "${line.text} · $it" } ?: line.text
+            OpenRow(
+                title = entry.name,
+                state = under,
+                warning = under.takeIf { line.warning },
+                icon = RowIcon.Circle(look.icon, look.tint),
+                marked = pointedOut(entry.name, hit.marks),
+            ) {
+                focus.clearFocus()
+                // A row that opens a screen of its own: that screen. Anything else opens where it stands.
+                val screen = entry.section?.place as? SettingsPlace.Screen
+                if (screen != null) onOpen(screen.dest, screen.arg) else onOpen(Dest.SETTINGS, entry.id)
             }
         }
     }
 }
 
-// ---------- the screens of the groups ----------
+/** [name] with [marks] in the colour of a search hit. */
+@Composable
+private fun pointedOut(name: String, marks: List<IntRange>): AnnotatedString {
+    val style = SpanStyle(background = TickTheme.colors.mark)
+    return buildAnnotatedString {
+        append(name)
+        for (mark in marks) addStyle(style, mark.first, mark.last + 1)
+    }
+}
+
+// ---------- the pages of the groups ----------
 
 /**
- * The screen [spot] leads to: a group with all its settings, or the page of one section.
+ * The page [spot] leads to: a group with all its settings, its large switch on top or an ordinary one at the end, or the page of one section.
  *
  * @param title with its name above it (next to the start screen; on a phone the top bar has it).
  */
@@ -308,8 +350,8 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
     val scroll = rememberScrollState()
     val target = rememberSettingTarget(spot, scroll)
     CompositionLocalProvider(LocalSettingTarget provides target) {
-        Column(modifier.verticalScroll(scroll).then(target.page).padding(horizontal = sp.page).padding(top = sp.hair, bottom = 32.dp)) {
-            Column(Modifier.widthIn(max = PAGE_WIDTH), verticalArrangement = Arrangement.spacedBy(sp.page)) {
+        Column(modifier.verticalScroll(scroll).then(target.page).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 32.dp)) {
+            Column(Modifier.widthIn(max = PAGE_WIDTH), verticalArrangement = Arrangement.spacedBy(BOX_GAP)) {
                 val section = spot.section?.takeIf { spot.page }
                 if (title) {
                     Text(
@@ -320,34 +362,46 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
                     )
                 }
                 if (section != null) {
-                    if (section.card) SettingsCard { SettingSpot(section.id) { section.content() } } else section.content()
+                    if (section.card) RowGroup { RowBox { SettingSpot(section.id) { section.content() } } } else section.content()
                 } else {
+                    for (other in sections) if (other.group == spot.group) other.pageNotice?.let { key(other.id) { it() } }
+                    SettingsBlocks.top(spot.group, sections)?.let { SettingSpot(it.id) { it.content() } }
                     for (block in SettingsBlocks.blocks(spot.group, sections)) key(block.sections.first().id) { Block(block, onOpen) }
+                    SettingsBlocks.foot(spot.group, sections)?.let { RowGroup { SettingSpot(it.id) { it.content() } } }
                 }
             }
         }
     }
 }
 
-/** What stands under one heading: the settings themselves in a card, the rows that open something in another. */
+/** What stands under one heading, in its order: rows that follow each other share a box, and so do older blocks. */
 @Composable
 private fun Block(block: SettingsBlock, onOpen: (String, String?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        block.title?.let { GroupHeading(stringResource(it)) }
-        val (here, rows) = block.sections.partition { it.place == SettingsPlace.Here }
-        val (cards, bare) = here.partition { it.card }
-        if (cards.isNotEmpty()) SettingsCard { Settings(cards) }
-        for (section in bare) key(section.id) { SettingSpot(section.id) { section.content() } }
-        if (rows.isNotEmpty()) RowCard {
-            rows.forEachIndexed { at, section ->
-                if (at > 0) RowDivider()
-                key(section.id) { SettingSpot(section.id) { SectionRow(section, onOpen) } }
+    Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+        block.title?.let { RowHeading(stringResource(it)) }
+        for (run in runs(block.sections)) key(run.first().id) {
+            when {
+                run.first().place != SettingsPlace.Here -> RowGroup {
+                    for (section in run) key(section.id) {
+                        SettingSpot(section.id, arrangement = Arrangement.spacedBy(ROW_GAP)) { if (section.place == SettingsPlace.Rows) section.content() else SectionRow(section, onOpen) }
+                    }
+                }
+                run.first().card -> RowGroup { RowBox { Settings(run) } }
+                else -> for (section in run) key(section.id) { SettingSpot(section.id) { section.content() } }
             }
         }
     }
 }
 
-/** Sections in one card. Those that are saved on the account stand under "On all your devices", apart from what is of this phone. */
+/** [sections] cut where the way they are drawn changes: rows, blocks in a box, and what draws its own boxes. */
+private fun runs(sections: List<SettingsSection>): List<List<SettingsSection>> {
+    fun kind(section: SettingsSection) = if (section.place != SettingsPlace.Here) 0 else if (section.card) 1 else 2
+    val out = ArrayList<MutableList<SettingsSection>>()
+    for (section in sections) if (out.isNotEmpty() && kind(out.last().first()) == kind(section)) out.last() += section else out += mutableListOf(section)
+    return out
+}
+
+/** Older blocks in one box. Those that are saved on the account stand under "On all your devices", apart from what is of this phone. */
 @Composable
 private fun Settings(sections: List<SettingsSection>) {
     var every = false
@@ -370,29 +424,19 @@ private fun EveryDevice() {
     if (gate == SettingsGate.NEEDS_LOGIN) LoginNote(rememberRelogin())
 }
 
-@Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    val colors = TickTheme.colors
-    val shape = TickTheme.shapes.card
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(colors.card).border(1.dp, colors.line, shape).padding(horizontal = 14.dp, vertical = TickTheme.spacing.block),
-        verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block),
-        content = content,
-    )
-}
-
+/** The row of a section that opens something: a page of its own, a screen, or what [SettingsPlace.Action] does. */
 @Composable
 private fun SectionRow(section: SettingsSection, onOpen: (String, String?) -> Unit) {
     val click: () -> Unit = when (val place = section.place) {
         is SettingsPlace.Screen -> ({ onOpen(place.dest, place.arg) })
         is SettingsPlace.Action -> place.run()
-        SettingsPlace.Page, SettingsPlace.Here -> ({ onOpen(Dest.SETTINGS, section.id) })
+        else -> ({ onOpen(Dest.SETTINGS, section.id) })
     }
-    CardRow(
+    OpenRow(
         title = stringResource(section.title),
-        icon = section.icon ?: TickIcons.Settings,
-        subtitle = section.subtitle?.invoke(),
-        mark = stringResource(R.string.nat_news_new).takeIf { section.dot?.invoke() == true },
+        state = section.subtitle?.invoke(),
+        icon = section.icon?.let(RowIcon::Plain),
+        dot = stringResource(R.string.nat_news_new).takeIf { section.dot?.invoke() == true },
         onClick = click,
     )
 }
@@ -413,7 +457,7 @@ private fun AsideCard(changes: List<AsideChange>, onRetry: (AsideChange) -> Unit
             modifier = Modifier.padding(horizontal = sp.tight).semantics { heading() },
         )
         Column(
-            modifier = Modifier.fillMaxWidth().clip(TickTheme.shapes.card).background(colors.fill).padding(sp.block),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.card).padding(horizontal = sp.page, vertical = sp.block),
             verticalArrangement = Arrangement.spacedBy(sp.pad),
         ) {
             Text(stringResource(R.string.nat_aside_note), style = type.meta, color = colors.muted)

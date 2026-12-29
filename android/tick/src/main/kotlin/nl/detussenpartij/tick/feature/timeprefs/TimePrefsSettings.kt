@@ -44,6 +44,7 @@ import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.net.WebConfig
 import nl.detussenpartij.tick.core.settings.AccountPrefs
 import nl.detussenpartij.tick.core.settings.SettingsAccess
@@ -76,12 +77,20 @@ internal class TimePrefsActions(
 /** Which of the settings: the time a reminder gets stands with the notifications, the rest with the calendars. */
 internal enum class TimePrefsPart { REMINDER, TIME }
 
-/** "week starts on Monday", for the start screen of Settings; null until the server said how this account has it. */
+/** "Without a time at 09:00", for the start screen of Settings; unknown until the server said how this account has it. */
 @Composable
-internal fun weekLine(): String? {
+internal fun withoutTimeLine(): SettingsLine {
     val prefs by LocalRepository.current.settings.prefs.collectAsStateWithLifecycle(null)
-    val known = prefs?.takeIf { it.timeZone != null } ?: return null
-    return stringResource(if (known.weekStart == WeekStart.SUN) R.string.nat_now_week_sun else R.string.nat_now_week_mon)
+    val known = prefs?.takeIf { it.timeZone != null } ?: return SettingsLine.Unknown
+    return SettingsLine.Says(stringResource(R.string.nat_now_without_time, clock(known.reminderTime)))
+}
+
+/** "Week starts on Monday", for the start screen of Settings; unknown until the server said how this account has it. */
+@Composable
+internal fun weekLine(): SettingsLine {
+    val prefs by LocalRepository.current.settings.prefs.collectAsStateWithLifecycle(null)
+    val known = prefs?.takeIf { it.timeZone != null } ?: return SettingsLine.Unknown
+    return SettingsLine.Says(stringResource(if (known.weekStart == WeekStart.SUN) R.string.nat_now_week_sun else R.string.nat_now_week_mon))
 }
 
 /**

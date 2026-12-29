@@ -49,7 +49,7 @@ class WebPagesScreenshotTest {
                 tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "calendarFeeds" to true, "isAdmin" to true)))
             }
         }
-        for (group in listOf(SettingsGroup.Account, SettingsGroup.Time)) app.everyLook { lang, night ->
+        for (group in listOf(SettingsGroup.Account, SettingsGroup.Calendars)) app.everyLook { lang, night ->
             app.shell("settings-webpages-${group.name.lowercase()}", lang, night, Screen.Destination(Dest.TODAY), Screen.Destination(Dest.SETTINGS), Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(group)), sample = everything)
         }
     }

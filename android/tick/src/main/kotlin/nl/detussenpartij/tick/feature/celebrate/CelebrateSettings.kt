@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.design.Segments
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.settings.SettingsAccess
@@ -93,4 +94,19 @@ internal fun CelebrateContent(view: CelebrateView, onChoose: (Celebration) -> Un
             gateNote(view.gate, stringResource(R.string.nat_celebrate_note))?.let { BlockText(it, quiet = true, live = view.gate == SettingsGate.OFFLINE) }
         }
     }
+}
+
+/** "Confetti when you tick off", for the start screen of Settings. */
+@Composable
+internal fun celebrateLine(): SettingsLine {
+    val party by LocalRepository.current.celebration.collectAsStateWithLifecycle(null)
+    val text = when (party ?: return SettingsLine.Unknown) {
+        Celebration.CONFETTI.key -> R.string.nat_now_confetti
+        Celebration.ANIMALS.key -> R.string.nat_now_animals
+        Celebration.PIXEL.key -> R.string.nat_now_pixel
+        Celebration.OFF.key -> R.string.nat_now_no_party
+        // A party this version of the app does not know.
+        else -> return SettingsLine.Unknown
+    }
+    return SettingsLine.Says(stringResource(text))
 }

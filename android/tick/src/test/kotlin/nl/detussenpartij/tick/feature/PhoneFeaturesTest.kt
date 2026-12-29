@@ -54,7 +54,7 @@ class PhoneFeaturesTest {
         assertFalse(PhoneFeature.userSwitchable)
         // In Settings it is a row under Advanced that opens the screen itself, and the warning on the start screen.
         val row = PhoneFeature.settings(ServerConfig.NONE).first()
-        assertEquals(SettingsGroup.Advanced, row.group)
+        assertEquals(SettingsGroup.Phone, row.group)
         assertEquals(SettingsPlace.Screen(LegacyPhone.SCREEN), row.place)
         assertNotNull(row.notice)
     }

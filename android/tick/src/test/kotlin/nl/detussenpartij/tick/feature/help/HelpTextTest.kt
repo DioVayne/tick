@@ -40,7 +40,7 @@ class HelpTextTest {
         has(cards.getValue(R.string.help_menu_h), R.string.bb_more, R.string.set_title, R.string.ui_completed)
         has(cards.getValue(R.string.help_bar_h), R.string.bb_more, R.string.today_title, R.string.mgr_title)
         has(cards.getValue(R.string.help_theme_h), R.string.set_title, R.string.set_display)
-        has(R.string.nat_widget_off_hint, R.string.set_title, R.string.set_advanced, R.string.nat_features)
-        has(CalendarText.explain(BusyChoice.FEED), R.string.set_title, R.string.nat_group_time)
+        has(R.string.nat_widget_off_hint, R.string.set_title, R.string.nat_name_widget)
+        has(CalendarText.explain(BusyChoice.FEED), R.string.set_title, R.string.nat_head_calendars)
     }
 }

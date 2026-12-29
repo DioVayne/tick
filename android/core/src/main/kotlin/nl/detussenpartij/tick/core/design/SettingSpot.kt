@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -29,6 +31,9 @@ interface SettingTarget {
 
 val LocalSettingTarget = staticCompositionLocalOf<SettingTarget?> { null }
 
+/** The setting something is drawn in: the innermost [SettingSpot] around it. A row with a surface of its own shows with it that it is pointed out. */
+internal val LocalSpot = compositionLocalOf<String?> { null }
+
 /**
  * The place of one setting on a screen of Settings, by the id its `SettingsFind` has: a screen that is opened at this
  * setting scrolls to it and points it out for a moment. It draws nothing itself.
@@ -44,5 +49,5 @@ fun SettingSpot(id: String, modifier: Modifier = Modifier, arrangement: Arrangem
             val out = 8.dp.toPx()
             drawRoundRect(color, Offset(-out, -out / 2), Size(size.width + 2 * out, size.height + out), CornerRadius(out))
         }
-    Column(modifier.fillMaxWidth().then(mark), verticalArrangement = arrangement, content = content)
+    CompositionLocalProvider(LocalSpot provides id) { Column(modifier.fillMaxWidth().then(mark), verticalArrangement = arrangement, content = content) }
 }

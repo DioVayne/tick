@@ -342,35 +342,35 @@ class AccountSettingsFlowTest {
             assertTrue("nothing of a group itself on the start screen", "Week starts on" !in all() && "Daily reminder for overdue tasks" !in all())
             assertEquals("the line about overdue tasks asks once: a sync does not bring that", 1, s.server.reads)
 
-            click("Calendar and time")
+            click("Date and time")
             assertTrue(all().toString(), has("Week starts on") && isSelected("Monday") && has("When does a task expire?") && has("Time zone"))
             assertFalse("that is with the notifications", has("Reminder without a time"))
             back()
 
-            click("Notifications and places")
+            click("Overdue tasks at 09:00")
             assertTrue(all().toString(), has("Daily reminder for overdue tasks") && has("Reminder without a time"))
             back()
             assertEquals("the screens did not ask again", 1, s.server.reads)
 
             // The row of Devices opens the screen itself.
-            click("Account and devices")
+            click("tick.example.com")
             click("Devices")
             assertTrue(all().toString(), has("Android phones"))
             assertTrue(has("This phone"))
             back()
             back()
-            assertTrue(has("Account and devices"))
+            assertTrue(has("Date and time"))
         }
     }
 
     @Test fun `Settings on a Tick from before the app could change settings has none of it`() {
         val s = SettingsTick(setup = { appSettings = false })
         appStage(s.tick, dialogs = true, content = { Settings(s) }) {
-            assertFalse("nothing under Calendar and time, so it is not there: ${all()}", has("Calendar and time"))
-            click("Account and devices")
+            assertFalse("nothing under Date and time, so it is not there: ${all()}", has("Date and time"))
+            click("tick.example.com")
             assertFalse("no row for Devices", has("Devices"))
             back()
-            click("Notifications and places")
+            click("Reminders and counter")
             assertFalse(all().toString(), has("Daily reminder for overdue tasks") || has("Reminder without a time"))
             assertEquals(0, s.server.reads)
         }

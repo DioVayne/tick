@@ -37,7 +37,6 @@ object HelpFeature : Feature {
             place = SettingsPlace.Screen(HELP),
             icon = TickIcons.Book,
             subtitle = { stringResource(R.string.help_intro) },
-            line = { stringResource(R.string.nat_now_help) },
         ),
     )
 

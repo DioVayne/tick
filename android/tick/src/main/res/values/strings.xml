@@ -462,6 +462,7 @@
     <!-- {title}, {reason} -->
     <string name="nat_geolog_skipped">No notification for %1$s: %2$s</string>
     <string name="nat_geolog_title">Location notification log</string>
+    <string name="nat_geolog_page">Log</string>
     <string name="nat_geolog_untitled">(task not found)</string>
     <string name="nat_geolog_why_daily">daily check</string>
     <string name="nat_geolog_why_lost">Android had stopped Tick</string>
@@ -782,7 +783,7 @@
     <string name="nat_widget_more">%1$s more in Tick</string>
     <string name="nat_widget_about">Your tasks, with a circle to complete them and a plus for a new one.</string>
     <string name="nat_widget_off">The widget is switched off</string>
-    <string name="nat_widget_off_hint">Turn it on in Tick: Settings › Advanced › Turn features on or off.</string>
+    <string name="nat_widget_off_hint">Turn it on in Tick: Settings › Widget.</string>
     <string name="nat_widget_help">Tick on your home screen: your tasks, a circle to complete them and a plus for a new one. Long-press the home screen, choose Widgets and then Tick.</string>
     <!-- {n} -->
     <string name="nat_widget_count_one">%1$s widget on your home screen</string>
@@ -961,7 +962,7 @@
     <string name="cal_marked_free">\"%1$s\" no longer counts as busy</string>
     <!-- {title} -->
     <string name="cal_marked_busy">\"%1$s\" counts as busy again</string>
-    <string name="nat_cal_feed_text">This appointment comes from a calendar you set to Informational: Tick shows it, but it doesn\'t make you busy. You can change that per calendar in Settings › Calendar and time.</string>
+    <string name="nat_cal_feed_text">This appointment comes from a calendar you set to Informational: Tick shows it, but it doesn\'t make you busy. You can change that per calendar in Settings › Calendars.</string>
     <string name="cal_from_calendar">From your calendar</string>
     <!-- {name} -->
     <string name="cal_from_calendar_name">From your calendar %1$s</string>
@@ -1104,7 +1105,7 @@
     <!-- {host} -->
     <string name="nat_pair_relink_text">The Tick app will use the account you are signed in with on %1$s right now. Only continue if you started this yourself, in Tick on this phone.</string>
     <string name="nat_phone_user">Signed in as</string>
-    <string name="nat_phone_perms_title">What the phone must allow</string>
+    <string name="nat_phone_perms_title">Permissions</string>
     <string name="nat_phone_perms_ok">Everything the features you use need is allowed.</string>
     <string name="nat_phone_perms_note">Only what the features that are on need. Switch a feature off in Settings and its line goes away.</string>
     <string name="nat_phone_perm_ok">Allowed</string>
@@ -1397,6 +1398,9 @@
     <string name="map_new_place">New place</string>
     <string name="map_edit_place">Edit place</string>
     <string name="set_places">Places</string>
+    <string name="set_places_one">1 place</string>
+    <!-- {count} -->
+    <string name="set_places_count">%1$s places</string>
     <string name="set_no_places">No places yet. Add one to pick it quickly for a task.</string>
     <string name="set_place_edit">Edit</string>
     <string name="set_place_add">+ Add place</string>
@@ -1611,14 +1615,8 @@
     <string name="nat_line_timeprefs">Time zone, the time of a reminder without a time, and the first day of the week.</string>
     <string name="nat_line_devices">The phones and browsers of your account.</string>
     <string name="hatrigger_settings">Home Assistant</string>
-    <string name="nat_web_calendars">Colors, and Blocking or Info</string>
-    <string name="nat_web_calendars_note">For each calendar you linked</string>
-    <string name="nat_find_web_calendars">calendar calendars color colour blocking info busy free partner name</string>
     <string name="nat_counter_note">The number at Today in the bottom bar: tasks due today, overdue included; red when something is overdue. On this device.</string>
-    <string name="nat_find_counter">number badge counter today red icon bar</string>
-    <string name="set_badge">Counter on the icon</string>
-    <string name="nat_web_calendar">Link a calendar with its address</string>
-    <string name="nat_web_calendar_note">So your appointments show up in Tick</string>
+    <string name="nat_find_counter">number badge counter today red icon bar on the</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
     <string name="nat_web_hatrigger_note">The link with Home Assistant, and who may use your triggers</string>
     <string name="nat_web_advanced">Keys and webhook</string>
@@ -1725,7 +1723,6 @@
     <string name="set_celebrate_pixel">Pixel party</string>
     <string name="set_celebrate_off">Nothing</string>
     <string name="set_celebrate_try">Try it</string>
-    <string name="set_tickmanager">Show Tickmanager</string>
     <string name="drive_off_done">Driving mode is off. You can turn it back on in Settings.</string>
     <!-- {reason} -->
     <string name="drive_off_failed">Turning driving mode off failed: %1$s</string>
@@ -1739,50 +1736,77 @@
     <string name="nat_welcome_step">Step %1$s of %2$s</string>
     <string name="nat_welcome_skip">Skip</string>
     <string name="nat_welcome_later">Skip all</string>
-    <string name="nat_welcome_end">That was all. You can change this later in Settings, under What the phone must allow.</string>
+    <string name="nat_welcome_end">That was all. You can change this later in Settings, under This phone › Permissions.</string>
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
     <string name="nat_set_search">Find a setting</string>
     <string name="nat_set_search_none">No setting found. Try another word.</string>
-    <string name="nat_group_notify">Notifications and places</string>
-    <string name="nat_group_tasks">Tasks and widget</string>
-    <string name="nat_group_time">Calendar and time</string>
-    <string name="nat_group_account">Account and devices</string>
-    <string name="nat_group_help">Help and news</string>
-    <string name="nat_head_places">Places</string>
+    <string name="nat_group_tasks">Tasks</string>
+    <string name="nat_group_time">Date and time</string>
+    <string name="nat_old_notify">Notifications and places</string>
+    <string name="nat_old_tasks">Tasks and widget</string>
+    <string name="nat_old_time">Calendar and time</string>
+    <string name="nat_old_account">Account and devices</string>
+    <string name="nat_old_help">Help and news</string>
+    <string name="nat_head_in_tick">In Tick</string>
+    <string name="nat_head_check">Check</string>
+    <string name="nat_head_your_places">Your places</string>
+    <string name="nat_head_on_phone">On this phone</string>
+    <string name="nat_head_adding">Adding</string>
+    <string name="nat_head_smart">Smart</string>
+    <string name="nat_head_placecheck">Check location notifications</string>
+    <string name="nat_use_notify">Use notifications</string>
+    <string name="nat_use_places">Use location notifications</string>
+    <string name="nat_use_widget">Use the widget</string>
+    <string name="nat_master_off">Turn off</string>
+    <string name="nat_notify_refused">Your phone does not allow them</string>
+    <string name="nat_notify_refused_text">Tick can only remind you when your phone allows its notifications.</string>
+    <string name="nat_places_refused_text">Location notifications only come when your phone allows this.</string>
+    <string name="nat_places_off">Off. You get no notification at your places.</string>
+    <string name="nat_counter">Counter at Today</string>
+    <string name="nat_linked_cal">Linked calendars</string>
+    <string name="nat_linked_cal_note">Colors, busy or free, add new ones</string>
+    <string name="nat_quick_from">Without opening Tick</string>
+    <string name="nat_voice_from">With the microphone at a new task</string>
+    <string name="nat_now_off">Off</string>
+    <string name="nat_now_notify_off">Off on this phone</string>
+    <string name="nat_now_language">Language: English</string>
+    <!-- {time} -->
+    <string name="nat_now_without_time">Without a time at %1$s</string>
+    <string name="nat_now_no_places">No places yet</string>
+    <!-- {places} -->
+    <string name="nat_now_places_on">%1$s, notifications on</string>
+    <!-- {places} -->
+    <string name="nat_now_places_off">%1$s, notifications off</string>
+    <string name="nat_now_confetti">Confetti when you tick off</string>
+    <string name="nat_now_animals">Critters when you tick off</string>
+    <string name="nat_now_pixel">Pixel party when you tick off</string>
+    <string name="nat_now_no_party">Nothing when you tick off</string>
+    <!-- {n} -->
+    <string name="nat_now_widget_count">%1$s on your home screen</string>
+    <string name="nat_now_widget_none">No widget yet</string>
+    <string name="nat_about_account">Name, devices and logging out</string>
+    <string name="nat_about_display">Colors and text</string>
+    <string name="nat_about_notify">Reminders and counter</string>
+    <string name="nat_about_places">Your places and notifications there</string>
+    <string name="nat_about_calendars">Your appointments in Tick</string>
+    <string name="nat_about_tasks">Adding and ticking off</string>
+    <string name="nat_about_widget">Your tasks on your home screen</string>
+    <string name="nat_about_time">Week, day and time zone</string>
+    <string name="nat_about_phone">Permissions and battery</string>
+    <string name="nat_about_advanced">Links and features</string>
+    <string name="nat_about_help">Guide and what\'s new</string>
     <string name="nat_head_road">On the road</string>
     <string name="nat_head_calendars">Calendars</string>
     <string name="nat_head_phone">This phone</string>
-    <string name="nat_head_links">Links with other apps</string>
     <string name="nat_head_app">The app</string>
-    <!-- {theme}, {size} -->
-    <string name="nat_now_look">%1$s, text %2$s</string>
-    <string name="nat_now_theme_auto">automatically light or dark</string>
-    <string name="nat_now_theme_light">always light</string>
-    <string name="nat_now_theme_dark">always dark</string>
-    <string name="nat_now_notify_on">on</string>
-    <string name="nat_now_notify_off">notifications are off</string>
     <!-- {time} -->
-    <string name="nat_now_overdue">overdue tasks every day at %1$s</string>
-    <string name="nat_now_quickadd">quick add</string>
-    <string name="nat_now_voice">speaking tasks</string>
-    <string name="nat_now_celebrate">a party when you tick off</string>
-    <string name="nat_now_manager">tidy up</string>
-    <string name="nat_now_widget">widget</string>
-    <string name="nat_now_cal_none">no calendar linked</string>
-    <string name="nat_now_cal_one">1 calendar linked</string>
+    <string name="nat_now_overdue">Overdue tasks at %1$s</string>
+    <string name="nat_now_cal_none">None linked</string>
+    <string name="nat_now_cal_one">1 linked</string>
     <!-- {n} -->
-    <string name="nat_now_cal_many">%1$s calendars linked</string>
-    <string name="nat_now_week_mon">week starts on Monday</string>
-    <string name="nat_now_week_sun">week starts on Sunday</string>
-    <!-- {name}, {address} -->
-    <string name="nat_now_account">%1$s on %2$s</string>
-    <string name="nat_now_news">what\'s new</string>
-    <string name="nat_now_help">help</string>
-    <string name="nat_now_version">version</string>
-    <string name="nat_now_permissions">permissions</string>
-    <string name="nat_now_battery">battery</string>
-    <string name="nat_now_links">links with other apps</string>
-    <string name="nat_now_features">features on or off</string>
+    <string name="nat_now_cal_many">%1$s linked</string>
+    <string name="nat_now_week_mon">Week starts on Monday</string>
+    <string name="nat_now_week_sun">Week starts on Sunday</string>
     <string name="nat_notify_on">Notifications are on</string>
     <string name="nat_notify_off">Notifications are off</string>
     <string name="nat_notify_test">Test</string>
@@ -1790,7 +1814,7 @@
     <string name="nat_loc_off">Location notifications do not work yet</string>
     <string name="nat_drive_note">A big, simple screen while you drive. Uses your location only on this phone and only while Tick is open.</string>
     <string name="nat_no_notice">Is a notification not coming?</string>
-    <string name="nat_no_notice_note">See what the phone allows and what Tick did.</string>
+    <string name="nat_no_notice_note">See what your phone allows</string>
     <string name="nat_celebrate_note">With animations off on your phone it stays calm.</string>
     <string name="nat_phone_perms_all">Everything is allowed</string>
     <string name="nat_battery_title">Battery</string>
@@ -1802,22 +1826,22 @@
     <string name="nat_find_font">font size letters bigger larger smaller reading glasses</string>
     <string name="nat_find_density">compact roomy distance rows line spacing</string>
     <string name="nat_find_language">dutch english translate</string>
-    <string name="nat_find_notify">notifications test notification push reminders alarm sound ring turn on</string>
+    <string name="nat_find_notify">notifications test notification push reminders alarm sound ring turn on use on this device</string>
     <string name="nat_find_reminder_time">default time date only day hour</string>
     <string name="nat_find_overdue">late missed every day forgotten morning</string>
     <string name="nat_find_places">place arrive leave location gps home shop near</string>
-    <string name="nat_find_place_list">place favorite address map radius home shop add change</string>
+    <string name="nat_find_place_list">place places favorite address map radius home shop add change</string>
     <string name="nat_find_road">car bike driving cycling travel</string>
     <string name="nat_find_drive">car driving big screen navigation</string>
     <string name="nat_find_no_notice">problem trouble missing late does not work broken</string>
     <string name="nat_find_celebrate">party confetti animals critters pixel animation sound fun check off</string>
-    <string name="nat_find_manager">tidy up tickmanager old tasks clean up</string>
+    <string name="nat_find_manager">tidy up tickmanager old tasks clean up show</string>
     <string name="nat_find_quickadd">new task add share shortcut window</string>
     <string name="nat_find_keep_open">several tasks one after another stay open</string>
     <string name="nat_find_voice">microphone voice dictate speech talk record</string>
-    <string name="nat_find_widget">home screen homescreen</string>
+    <string name="nat_find_widget">home screen homescreen use tasks</string>
     <string name="nat_find_phonecal">google samsung outlook appointments busy link calendar</string>
-    <string name="nat_find_web_calendar">ical ics google outlook icloud appointments url</string>
+    <string name="nat_find_web_calendar">calendar calendars color colour blocking info busy free partner name ical ics google outlook icloud appointments url colors and or link a with its address</string>
     <string name="nat_find_week">monday sunday first day</string>
     <string name="nat_find_day_reset">new day night midnight expired</string>
     <string name="nat_find_timezone">clock country travel abroad hours</string>
@@ -1829,10 +1853,10 @@
     <string name="nat_find_news">changes update version new</string>
     <string name="nat_find_help">guide manual explanation how question</string>
     <string name="nat_find_about">version build number app</string>
-    <string name="nat_find_permissions">permission rights access allow microphone location calendar</string>
+    <string name="nat_find_permissions">permission rights access allow microphone location calendar what the phone must</string>
     <string name="nat_find_battery">saving background unrestricted sleeping slow</string>
     <string name="nat_find_placecheck">check place notifications trial</string>
-    <string name="nat_find_geolog">log history place what happened</string>
+    <string name="nat_find_geolog">log history place what happened location notification notifications</string>
     <string name="nat_find_sync">sync synchronize update now not sent waiting</string>
     <string name="nat_find_hatrigger">smart home trigger signal link</string>
     <string name="nat_find_keys">api token zapier claude mcp automation link</string>

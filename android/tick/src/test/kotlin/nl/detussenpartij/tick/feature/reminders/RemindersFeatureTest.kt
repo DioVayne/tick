@@ -52,8 +52,8 @@ class RemindersFeatureTest {
     @Test fun `it adds its settings and no screen`() {
         val registry = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
         assertTrue(registry.isEnabled(RemindersFeature.id))
-        assertEquals("an older Tick keeps the daily reminder for the browser", listOf("reminders"), RemindersFeature.settings(ServerConfig.NONE).map { it.id })
-        assertEquals(listOf("reminders", "overdue"), RemindersFeature.settings(ServerConfig(flags = mapOf("appSettings" to true))).map { it.id })
+        assertEquals("an older Tick keeps the daily reminder for the browser", listOf("reminders.test"), RemindersFeature.settings(ServerConfig.NONE).map { it.id })
+        assertEquals(listOf("reminders.test", "overdue"), RemindersFeature.settings(ServerConfig(flags = mapOf("appSettings" to true))).map { it.id })
         assertEquals(emptyList<String>(), RemindersFeature.destinations().map { it.id })
         // The Play build has reminders too.
         assertTrue(FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = true), MemoryUserSwitches()).isEnabled(RemindersFeature.id))

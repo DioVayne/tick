@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.SettingsLine
 
 /**
  * The widget's block in Settings: what it is (and how to put one on the home screen), how many there are, and the
@@ -26,13 +27,26 @@ import nl.detussenpartij.tick.core.design.TickTheme
 @Composable
 internal fun WidgetSettings() {
     val context = LocalContext.current
+    WidgetSettingsContent(widgetCount()) { LegacyWidget.openSettings(context) }
+}
+
+/** How many widgets there are, looked at again on the way back from the home screen: one may have been added or removed. */
+@Composable
+private fun widgetCount(): Int {
+    val context = LocalContext.current
     var count by remember { mutableIntStateOf(LegacyWidget.count(context)) }
-    // Back from the home screen: a widget may have been added or removed.
     LifecycleResumeEffect(Unit) {
         count = LegacyWidget.count(context)
         onPauseOrDispose {}
     }
-    WidgetSettingsContent(count) { LegacyWidget.openSettings(context) }
+    return count
+}
+
+/** "1 on your home screen", for the start screen of Settings. */
+@Composable
+internal fun widgetLine(): SettingsLine {
+    val count = widgetCount()
+    return SettingsLine.Says(if (count == 0) stringResource(R.string.nat_now_widget_none) else stringResource(R.string.nat_now_widget_count, count.toString()))
 }
 
 /** The block without its wiring: drawn from [count] alone. */

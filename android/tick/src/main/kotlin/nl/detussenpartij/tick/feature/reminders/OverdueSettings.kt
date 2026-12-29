@@ -26,6 +26,7 @@ import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
@@ -84,16 +85,17 @@ internal fun OverdueSettings() {
 internal const val OVERDUE_TIME = "overdue.time"
 
 /**
- * "overdue tasks every day at 09:00" for the start screen of Settings; null while it is off. A sync does not bring
- * this one, so the line asks for it; until the server ever said, it says nothing.
+ * "Overdue tasks at 09:00" for the start screen of Settings; nothing while it is off. A sync does not bring this one,
+ * so the line asks for it; until the server ever said, it is unknown, unless this login or this Tick cannot say it.
  */
 @Composable
-internal fun overdueLine(): String? {
+internal fun overdueLine(): SettingsLine {
     val settings = LocalRepository.current.settings
     val prefs by settings.prefs.collectAsStateWithLifecycle(null)
     val access by settings.access.collectAsStateWithLifecycle(null)
     LaunchedEffect(access) { if (access == SettingsAccess.OK) settings.load() }
-    return prefs?.takeIf { it.overdueKnown }?.overdueTime?.let { stringResource(R.string.nat_now_overdue, clock(it)) }
+    if (prefs?.overdueKnown != true) return if (access == null || access == SettingsAccess.OK) SettingsLine.Unknown else SettingsLine.None
+    return prefs?.overdueTime?.let { SettingsLine.Says(stringResource(R.string.nat_now_overdue, clock(it))) } ?: SettingsLine.None
 }
 
 private class Pending(val time: LocalTime?)

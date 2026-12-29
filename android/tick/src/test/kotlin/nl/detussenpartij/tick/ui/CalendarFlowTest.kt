@@ -240,8 +240,8 @@ class CalendarFlowTest {
         val unlinked = { PlanTick(setup = { linked = false }).also { it.tick.features.setServerConfig(ServerConfig(flags = mapOf("webLogin" to true, "appSettings" to true, "calendarFeeds" to true))) } }
         calendar(unlinked()) { stack ->
             click("Link your calendar (Google, Outlook, iCloud)")
-            assertEquals(Dest.SETTINGS to "group-time", stack.top)
-            assertTrue(all().toString(), isHeading("Calendars"))
+            assertEquals(Dest.SETTINGS to "group-calendars", stack.top)
+            assertTrue(all().toString(), has("Linked calendars"))
             back()
             click("Hide this tip")
             assertFalse(has("Link your calendar (Google, Outlook, iCloud)"))

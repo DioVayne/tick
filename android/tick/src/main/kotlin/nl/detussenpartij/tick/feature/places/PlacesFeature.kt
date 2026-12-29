@@ -13,6 +13,7 @@ import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsMaster
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.TimelineLine
@@ -39,7 +40,7 @@ object PlacesFeature : Feature {
         LegacyLocation.install()
     }
 
-    /** The block in Settings that says what is missing and asks for it. */
+    /** The switch in Settings that says what is missing and asks for it. */
     const val SETTINGS = "places"
 
     /** "Location reminders are not working on this phone", above everything else in a list ([PlaceBar]). */
@@ -50,36 +51,38 @@ object PlacesFeature : Feature {
 
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
-            id = SETTINGS,
-            title = R.string.nat_loc_channel,
-            group = SettingsGroup.Notify,
-            order = 40,
-            words = R.string.nat_find_places,
-            heading = SettingsHeading.Places,
-            content = { PlacesSettings() },
-        ),
-        SettingsSection(
             id = "placelist",
-            title = R.string.set_places,
-            group = SettingsGroup.Notify,
-            order = 45,
+            title = R.string.nat_head_your_places,
+            group = SettingsGroup.Places,
+            order = 10,
             words = R.string.nat_find_place_list,
-            heading = SettingsHeading.Places,
+            heading = SettingsHeading.YourPlaces,
             everyDevice = true,
-            content = { PlaceList() },
+            // A place is also picked for a task by hand, and it counts on the other devices.
+            stays = true,
+            line = { placesLine() },
+            content = { PlacesBlock() },
         ),
         SettingsSection(
             id = "geolog",
-            title = R.string.nat_geolog_title,
-            group = SettingsGroup.Advanced,
-            order = 40,
+            title = R.string.nat_geolog_page,
+            group = SettingsGroup.Phone,
+            order = 50,
             words = R.string.nat_find_geolog,
-            heading = SettingsHeading.Phone,
+            heading = SettingsHeading.PlaceCheck,
             place = SettingsPlace.Page,
             icon = TickIcons.Place,
             subtitle = { stringResource(R.string.nat_geolog_note) },
             content = { PlacesLog() },
         ),
+    )
+
+    override val master = SettingsMaster(
+        group = SettingsGroup.Places,
+        title = R.string.nat_use_places,
+        words = R.string.nat_find_places,
+        note = { on -> if (on) null else stringResource(R.string.nat_places_off) },
+        access = { placesAccess() },
     )
 
     /** Making or changing a favourite on the map, from the list in Settings; the argument is its id, or none for a new one. */

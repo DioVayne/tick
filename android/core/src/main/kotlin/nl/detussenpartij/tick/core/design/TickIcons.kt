@@ -60,6 +60,7 @@ object TickIcons {
     // The features the AI helps with: the paths of public/makesmaller.js and public/aimanager.js.
     val Blocks by lazy { line("blocks", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z") }
     val Shrink by lazy { line("shrink", "M4 7h16M4 12h10M4 17h6") }
+    val Clock by lazy { line("clock", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2") }
     val Question by lazy { line("question", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 18h.01") }
 
     /** The star of a task for today: filled, as `.row .star` in style.css. */
@@ -75,6 +76,9 @@ object TickIcons {
     val Battery by lazy { line("battery", "M4 8h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM21 11v2") }
     val Chevron by lazy { line("chevron", "M9 6l6 6-6 6") }
     val Flag by lazy { line("flag", "M6 21V4M6 5h12l-2.5 4L18 13H6") }
+
+    /** Leaves Tick: an arrow outwards. */
+    val Outside by lazy { line("outside", "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5") }
     val Edit by lazy { line("edit", "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4") }
 
     private fun line(name: String, path: String): ImageVector =

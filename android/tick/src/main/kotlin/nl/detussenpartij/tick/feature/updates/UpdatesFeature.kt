@@ -45,8 +45,8 @@ object UpdatesFeature : Feature {
         SettingsSection(
             id = "updates",
             title = R.string.nat_update_channel,
-            group = SettingsGroup.Advanced,
-            order = 100,
+            group = SettingsGroup.Phone,
+            order = 60,
             words = R.string.nat_find_updates,
             heading = SettingsHeading.App,
             place = SettingsPlace.Page,

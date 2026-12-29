@@ -3,11 +3,11 @@ package nl.detussenpartij.tick.feature.ai
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsHeading
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
@@ -35,10 +35,10 @@ object AiFeature : Feature {
             id = "ai",
             title = R.string.nat_web_ai,
             group = SettingsGroup.Tasks,
-            order = 60,
+            order = 50,
+            heading = SettingsHeading.Smart,
             words = R.string.nat_find_ai,
             place = SettingsPlace.Page,
-            icon = TickIcons.Sparkle,
             subtitle = { stringResource(R.string.nat_web_ai_note) },
             content = { AiBlock() },
         ),

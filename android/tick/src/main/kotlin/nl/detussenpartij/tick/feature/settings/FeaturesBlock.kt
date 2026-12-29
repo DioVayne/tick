@@ -1,13 +1,6 @@
 package nl.detussenpartij.tick.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,26 +8,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withCompositionLocals
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
-import nl.detussenpartij.tick.core.design.RowCard
-import nl.detussenpartij.tick.core.design.RowDivider
+import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.SettingSpot
+import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
 
 /**
  * Features: a switch for every part of Tick the user may turn off, each with a real name (`Feature.name`), one line
  * that says what it does (`Feature.about`) and, while it is on and the phone does not allow something it needs, a
- * line that says what (`Feature.needsLine`). Only what can be switched here and now is listed: a feature the build left
+ * line that says what (`Feature.needsLine`). One that also has its switch on a page ([rememberMaster]) stands as it
+ * stands there: off while it cannot work. Only what can be switched here and now is listed: a feature the build left
  * out or the server does not offer is not shown.
  */
 @Composable
@@ -43,11 +33,13 @@ internal fun FeaturesBlock() {
     val enabled by features.enabledFlow.collectAsState()
     val switchable = remember(enabled) { FeatureOrder.sort(features.switchable()) }
     Text(stringResource(R.string.nat_features_note), style = TickTheme.type.meta, color = TickTheme.colors.muted, modifier = Modifier.padding(horizontal = TickTheme.spacing.tight))
-    RowCard {
-        switchable.forEachIndexed { at, feature ->
-            if (at > 0) RowDivider()
+    RowGroup {
+        for (feature in switchable) key(feature.id) {
             SettingSpot(SettingsBlocks.featureArg(feature.id)) {
-                FeatureSwitch(feature, on = feature in enabled, onChange = { features.context.user.set(feature.id, it) })
+                // One that also has its switch on a page stands here just as it does there.
+                val master = rememberMaster(feature, ask = false)
+                val on = master?.on ?: (feature in enabled)
+                SwitchRow(featureName(feature), on, state = feature.about?.invoke(), warning = master?.missing ?: if (on) feature.needsLine?.invoke() else null) { now -> if (master != null) master.onChange() else features.context.user.set(feature.id, now) }
             }
         }
     }
@@ -69,7 +61,9 @@ internal fun switchedOff(): List<SwitchedOff> {
     return off.map { feature ->
         key(feature.id) {
             val names = languages.map { inIt -> withCompositionLocals(LocalContext provides inIt, LocalConfiguration provides inIt.resources.configuration) { featureName(feature) } }
-            val words = remember(feature, server) { feature.settings(server).flatMap { s -> listOf(s.title, s.words) + s.finds.flatMap { listOf(it.name, it.words) } }.distinct() }
+            // Of what is there all the same nothing is hidden; of what means nothing without it everything is.
+            val hidden = remember(feature, enabled, server) { feature.settings(server).filter { !it.stays } + enabled.flatMap { it.settings(server) }.filter { it.needs == feature.id } }
+            val words = remember(hidden) { hidden.flatMap { s -> listOf(s.title, s.words) + s.finds.flatMap { listOf(it.name, it.words) } }.distinct() }
             SwitchedOff(feature.id, featureName(feature), names, words)
         }
     }
@@ -99,23 +93,3 @@ internal object FeatureOrder {
 internal fun featureName(feature: Feature): String = feature.name?.invoke()
     ?: remember(feature) { feature.destinations().firstOrNull() }?.label?.invoke()
     ?: feature.id
-
-@Composable
-private fun FeatureSwitch(feature: Feature, on: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = TickTheme.colors
-    val sp = TickTheme.spacing
-    val needs = if (on) feature.needsLine?.invoke() else null
-    Row(
-        modifier = Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp)
-            .padding(horizontal = 14.dp, vertical = sp.pad),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(sp.block),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.hair)) {
-            Text(featureName(feature), style = TickTheme.type.body, fontWeight = FontWeight.Medium, color = colors.text)
-            feature.about?.let { Text(it(), style = TickTheme.type.meta, color = colors.muted) }
-            if (needs != null) Text(needs, style = TickTheme.type.meta, color = colors.bell)
-        }
-        Switch(checked = on, onCheckedChange = null)
-    }
-}

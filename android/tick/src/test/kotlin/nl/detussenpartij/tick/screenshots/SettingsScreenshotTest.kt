@@ -3,11 +3,38 @@ package nl.detussenpartij.tick.screenshots
 import android.Manifest
 import android.app.NotificationManager
 import android.os.PowerManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import java.io.File
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.BOX_GAP
+import nl.detussenpartij.tick.core.design.ChoiceRow
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.LargeSwitch
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.RowDensity
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
+import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.RowTint
+import nl.detussenpartij.tick.core.design.SplitRow
+import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.TextSize
+import nl.detussenpartij.tick.core.design.TickIcons
+import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.WarningCard
+import nl.detussenpartij.tick.core.design.WarningGroup
+import nl.detussenpartij.tick.core.design.WarningRow
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
@@ -28,7 +55,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
 
 /**
- * Settings as a whole and how the app looks (milestone 6): the start screen, the seven groups and the pages in them,
+ * Settings as a whole and how the app looks (milestone 6): the start screen, the groups and the pages in them,
  * the search, What's new, Help, the wide window, and the colour theme Retro on the screens a person sees
  * most. Light and dark, in English and Dutch. Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`.
  *
@@ -114,14 +141,70 @@ class SettingsScreenshotTest {
         shot("set-search", "nl", false, today, settings(), fontScale = 1.5f) { type(s(R.string.nat_set_search), "melding") }
     }
 
-    @Test fun `the seven groups`() {
+    @Test fun `the groups`() {
         for (group in SettingsGroup.entries) {
             val name = "set-" + group.name.lowercase()
             shots.everyLook { lang, night -> shot(name, lang, night, today, settings(), group(group)) }
-            // The ones that are longer than this screen, further down.
-            if (group in listOf(SettingsGroup.Notify, SettingsGroup.Tasks)) shot("$name-low", "nl", false, today, settings(), group(group)) { scroll(600f) }
             shot(name, "nl", false, today, settings(), group(group), fontScale = 1.5f)
         }
+    }
+
+    @Test fun `a page of which the switch is off, or cannot be on`() {
+        for ((lang, night) in listOf("nl" to false, "en" to true)) {
+            for ((id, group) in listOf("reminders" to SettingsGroup.Notify, "places" to SettingsGroup.Places, "widget" to SettingsGroup.Widget)) {
+                shot("set-off-$id", lang, night, today, settings(), group(group), sample = { full(it).also { tick -> tick.features.context.user.set(id, false) } })
+            }
+            val refused = { it: String -> full(it, Manifest.permission.ACCESS_BACKGROUND_LOCATION).also { shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false) } }
+            // The start screen says it in the colour of a warning; places that the person switched off stay calm.
+            shot("set-start-off", lang, night, today, settings(), sample = { full(it).also { tick -> for (id in listOf("reminders", "places")) tick.features.context.user.set(id, false) } })
+            shot("set-start-refused", lang, night, today, settings(), sample = refused)
+            shot("set-refused-reminders", lang, night, today, settings(), group(SettingsGroup.Notify), sample = refused)
+            shot("set-refused-places", lang, night, today, settings(), group(SettingsGroup.Places), sample = refused)
+        }
+    }
+
+    /** Every building block of Settings (core/design/SettingRows.kt) once, for who draws a page with them. */
+    @Test fun `the building blocks`() {
+        for ((name, night, palette) in listOf(Triple("rows", false, "default"), Triple("rows", true, "default"), Triple("rows-retro", false, "retro"))) {
+            val tick = SampleTick("nl").also { it.look.change { look -> look.copy(palette = palette) } }
+            appStage(tick, "nl", night, content = { Rows() }) {
+                dir.mkdirs()
+                capture(File(dir, "set-$name-${if (night) "dark" else "light"}.png"))
+            }
+            for (font in listOf(1f, 1.5f)) appStage(tick, "nl", night, font, width = 360, content = { Warnings() }) {
+                capture(File(dir, "set-$name-warn-${if (night) "dark" else "light"}${if (font == 1f) "" else "-font150"}.png"))
+            }
+        }
+    }
+
+    /** What must not be overlooked: one thing, and several. */
+    @Composable private fun Warnings() = Column(Modifier.fillMaxSize().background(TickTheme.settingsPage).padding(16.dp), verticalArrangement = Arrangement.spacedBy(BOX_GAP)) {
+        WarningCard(TickIcons.Bell, "Meldingen staan uit", "Je krijgt geen herinneringen op deze telefoon.", RowButton("Aanzetten") {})
+        RowHeading("Dit moet nog aan")
+        WarningGroup {
+            WarningRow(TickIcons.Bell, "Je krijgt geen meldingen", "Sta meldingen toe.", RowButton("Toestaan") {}, about = "meldingen")
+            WarningRow(TickIcons.Clock, "Herinneringen kunnen te laat komen", "Sta wekkers en herinneringen toe.", RowButton("Open telefooninstellingen", outside = true) {}, filled = false)
+            WarningRow(TickIcons.Battery, "Android remt Tick af", "De widget kan achterlopen.", RowButton("Toestaan") {}, filled = false, about = "batterij", other = RowButton("Zo laten") {})
+        }
+    }
+
+    @Composable private fun Rows() = Column(Modifier.fillMaxSize().background(TickTheme.settingsPage).padding(16.dp), verticalArrangement = Arrangement.spacedBy(BOX_GAP)) {
+        LargeSwitch("Meldingen gebruiken", on = true) {}
+        LargeSwitch("Locatiemeldingen gebruiken", on = false, warning = "Nog nodig: locatie altijd toestaan") {}
+        RowHeading("Herinneringen")
+        RowGroup {
+            SplitRow("Verlopen taken", "Elke dag om 09:00", on = true, onOpen = {}) {}
+            ChoiceRow("Herinnering zonder tijd", listOf(9 to "Om 09:00"), 9, close = "Annuleren") {}
+            SwitchRow("Rijmodus", on = false, state = "Een groot, eenvoudig scherm") {}
+            OpenRow("Batterij", "Android remt Tick niet af", RowIcon.Plain(TickIcons.Battery)) {}
+        }
+        RowGroup {
+            FactRow("Sam", "tick.voorbeeld.nl", RowIcon.Letter("Sam"))
+            OpenRow("Help", "Uitleg en wat er nieuw is", RowIcon.Circle(TickIcons.Book, RowTint.Amber), dot = "Nieuw") {}
+            OpenRow("Rust", "Kan alleen online", enabled = false) {}
+            OpenRow("Uitloggen", danger = true) {}
+        }
+        InfoLine("Bij afvinken en Opruimen gelden op al je apparaten.")
     }
 
     @Test fun `opened at a setting from the search`() {

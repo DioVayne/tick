@@ -82,6 +82,9 @@ class FeatureRegistry(
      */
     fun switchable(): List<Feature> = synchronized(lock) { all.filter { it.userSwitchable && exists(it) } }
 
+    /** The features the user switched off here ([switchable] without [enabled]). */
+    fun switchedOff(): List<Feature> = enabled().toSet().let { on -> switchable().filter { it !in on } }
+
     /** The server answered (or the stored answer was read): layer 2 changes. */
     fun setServerConfig(server: ServerConfig) {
         synchronized(lock) {

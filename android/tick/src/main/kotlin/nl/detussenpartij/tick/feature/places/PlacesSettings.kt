@@ -1,10 +1,11 @@
 package nl.detussenpartij.tick.feature.places
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,58 +15,92 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BlockButton
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.StatusLine
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.MasterAccess
+import nl.detussenpartij.tick.core.feature.SettingsLine
 
 /**
- * Place alerts in Settings: whether they work, and while something is still needed what that is and the button that
- * asks for it step by step ([PlacesFlow]); and how late arrival notifications came. The log has a page of its own
- * ([PlacesLog]).
+ * What the switch "Use location notifications" needs of the phone, and the questions for it step by step, each with its
+ * explanation ([PlacesFlow]; a task that gets a place asks the same).
  */
 @Composable
-internal fun PlacesSettings() {
+internal fun placesAccess(): MasterAccess {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(LegacyLocation.permissions(context)) }
-
-    fun reload() {
-        scope.launch { state = LegacyLocation.placesState(context) }
-    }
-
     // Back on the screen (also from the phone's settings): look again, and set the places when that is possible now.
     LifecycleResumeEffect(Unit) {
         LegacyLocation.resumed(context)
-        reload()
+        state = LegacyLocation.permissions(context)
         onPauseOrDispose {}
     }
-
-    // The questions, step by step, with their explanations (PlacesAsk.kt; a task that gets a place asks the same).
-    val ask = rememberPlacesAsk(onChanged = ::reload)
-
-    PlacesSettingsContent(state, onEnable = ask.start)
+    val ask = rememberPlacesAsk(onChanged = { state = LegacyLocation.permissions(context) })
+    val (title, why) = when (PlacesFlow.next(state)) {
+        PlacesStep.EXPLAIN_LOCATION -> R.string.nat_pair_loc_title to R.string.nat_pair_loc_text
+        PlacesStep.EXPLAIN_BACKGROUND -> R.string.nat_loc_background_title to R.string.nat_loc_background_text
+        else -> R.string.nat_loc_channel to R.string.nat_places_refused_text
+    }
+    return MasterAccess(PlacesFlow.missing(context, state), stringResource(title), stringResource(why), allow = ask.allow, ask = ask.start)
 }
 
-/** The block without its wiring: drawn from [state] alone, so a test or a screenshot can show every state. */
+/**
+ * "2 places, notifications on" (or off, when the person switched them off), for the start screen of Settings. While the
+ * phone does not allow something only "2 places": the card on top of that screen says what is wrong, and "on" would be
+ * a lie.
+ */
 @Composable
-internal fun PlacesSettingsContent(state: PlacesState, onEnable: () -> Unit) {
-    val context: Context = LocalContext.current
-    val missing = PlacesFlow.missing(context, state)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        StatusLine(
-            ok = missing == null,
-            title = stringResource(if (missing == null) R.string.nat_loc_on else R.string.nat_loc_off),
-            note = missing ?: stringResource(R.string.nat_line_places),
-        )
-        if (missing != null) BlockButton(stringResource(R.string.nat_loc_button), onEnable)
-        PlacesFlow.skipped(context, state)?.let { BlockText(it) }
-        PlacesFlow.stats(context, state)?.let { BlockText(it, quiet = true) }
+internal fun placesLine(): SettingsLine {
+    val context = LocalContext.current
+    val places = LocalRepository.current.places
+    val count by places.count.collectAsStateWithLifecycle(null)
+    // Nobody opened the list on this phone yet: ask, once.
+    LaunchedEffect(places) { if (places.count.first() == null) places.load() }
+    var allowed by remember { mutableStateOf(PlacesFlow.missing(context, LegacyLocation.permissions(context)) == null) }
+    LifecycleResumeEffect(Unit) {
+        allowed = PlacesFlow.missing(context, LegacyLocation.permissions(context)) == null
+        onPauseOrDispose {}
     }
+    val on = placesOn()
+    val n = count ?: return SettingsLine.Unknown
+    if (n == 0) return SettingsLine.Says(stringResource(R.string.nat_now_no_places))
+    val many = if (n == 1) stringResource(R.string.set_places_one) else stringResource(R.string.set_places_count, n.toString())
+    return SettingsLine.Says(if (!on) stringResource(R.string.nat_now_places_off, many) else if (allowed) stringResource(R.string.nat_now_places_on, many) else many)
+}
+
+/** Did the person leave the notifications at places switched on? */
+@Composable
+private fun placesOn(): Boolean = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().any { it.id == PlacesFeature.id }
+
+/** What the phone says of the places it watches, read anew each time the screen comes back; null for the first moment. */
+@Composable
+private fun placesState(): PlacesState? {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<PlacesState?>(null) }
+    LifecycleResumeEffect(Unit) {
+        scope.launch { state = LegacyLocation.placesState(context) }
+        onPauseOrDispose {}
+    }
+    return state
+}
+
+/** Your places in Settings, and that some tasks are not watched when there are more than a phone watches. */
+@Composable
+internal fun PlacesBlock() {
+    val context = LocalContext.current
+    // Only while the notifications are on: without them nothing is watched, and that is what the switch says.
+    val on = placesOn()
+    if (on) placesState()?.let { PlacesFlow.skipped(context, it) }?.let { BlockText(it) }
+    PlaceList(change = on)
 }
 
 /** The page with the log of what Tick did with your places, and the button that copies it to send it along with a question. */
@@ -78,14 +113,15 @@ internal fun PlacesLog() {
         scope.launch { log = LegacyLocation.logText(context) }
         onPauseOrDispose {}
     }
-    PlacesLogContent(log) { LegacyLocation.copyLog(context) }
+    PlacesLogContent(log, placesState()?.let { PlacesFlow.stats(context, it) }) { LegacyLocation.copyLog(context) }
 }
 
-/** The page without its wiring. */
+/** The page without its wiring. [stats]: how late the notifications came on average ([PlacesFlow.stats]). */
 @Composable
-internal fun PlacesLogContent(log: String, onCopy: () -> Unit) {
+internal fun PlacesLogContent(log: String, stats: String? = null, onCopy: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
         BlockText(stringResource(R.string.nat_geolog_help), quiet = true)
+        stats?.let { BlockText(it) }
         BlockButton(stringResource(R.string.nat_geolog_copy), onCopy)
         BlockText(log)
     }

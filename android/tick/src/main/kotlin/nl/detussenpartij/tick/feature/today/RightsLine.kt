@@ -18,12 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -109,7 +103,7 @@ internal fun RightsLineContent(none: Boolean, onTurnOn: () -> Unit, onHide: () -
             .background(mix(colors.card, colors.bell, if (colors.isDark) 0.2f else 0.13f)),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (none) TickIcons.Bell else Clock, contentDescription = null, tint = colors.bell, modifier = Modifier.size(20.dp))
+            Icon(if (none) TickIcons.Bell else TickIcons.Clock, contentDescription = null, tint = colors.bell, modifier = Modifier.size(20.dp))
             Text(
                 stringResource(if (none) R.string.nat_need_reminders else R.string.nat_need_exact),
                 style = TickTheme.type.label,
@@ -145,17 +139,4 @@ private fun TurnOn(onClick: () -> Unit, modifier: Modifier = Modifier) {
             textDecoration = TextDecoration.Underline,
         )
     }
-}
-
-/** `clock` of public/icons.js, drawn as the others of TickIcons; only this line has it. */
-private val Clock: ImageVector by lazy {
-    ImageVector.Builder(name = "clock", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-        .addPath(
-            pathData = addPathNodes("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"),
-            stroke = SolidColor(Color.Black), // replaced by the tint of Icon()
-            strokeLineWidth = 1.8f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        .build()
 }
