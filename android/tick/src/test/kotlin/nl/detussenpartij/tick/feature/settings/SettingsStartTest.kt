@@ -55,6 +55,7 @@ class SettingsStartTest {
 
     private fun app(tick: SampleTick, lang: String, vararg screens: Screen, width: Int = 411, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
+        tick.phone = null // the phone itself is asked: these tests change what it allows
         appStage(tick, lang, width = width, dialogs = true, content = { Shell(tick.features, stack) }) { act(stack) }
     }
 

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import nl.detussenpartij.tick.AskedRights
 import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
@@ -53,12 +54,14 @@ internal fun rememberPlacesAsk(settings: Boolean = true, onChanged: () -> Unit =
 
     // What a step does needs the questions below, and their answers lead to a next step.
     val go = remember { mutableStateOf<(PlacesStep) -> Unit>({}) }
-    val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        AskedRights.answered(context, answers)
         val now = LegacyLocation.permissions(context)
         changed()
         go.value(PlacesFlow.afterForeground(now, canAskAgain = activity?.let(::canAskAgain) ?: true))
     }
-    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AskedRights.answered(context, mapOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION to granted))
         val now = LegacyLocation.permissions(context)
         changed()
         val wouldExplain = activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ?: true

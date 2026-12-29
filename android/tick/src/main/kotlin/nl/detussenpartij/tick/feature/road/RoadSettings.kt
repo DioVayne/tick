@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.AskedRights
 import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyLocation
@@ -66,6 +67,7 @@ internal fun RoadSettings() {
     }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AskedRights.answered(context, mapOf(Manifest.permission.ACTIVITY_RECOGNITION to granted))
         if (granted) turnOn()
         // Refused before: Android does not ask again, so the app's page in the phone's settings.
         else if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION) == false) {

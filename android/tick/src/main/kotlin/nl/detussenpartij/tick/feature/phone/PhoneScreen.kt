@@ -1,6 +1,5 @@
 package nl.detussenpartij.tick.feature.phone
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +44,7 @@ import nl.detussenpartij.tick.core.design.RowDivider
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.rememberPhoneAsk
+import nl.detussenpartij.tick.rememberPlacesInUse
 
 /**
  * What the phone must allow for the features that are on, each with what it is for, how it stands and the button that
@@ -106,18 +106,18 @@ private fun CheckRow(row: PhoneCheckRow, onAllow: () -> Unit) {
     }
 }
 
-/** What the phone does not allow, as the row and the warning in Settings name it ([PhoneChecks.named]); read again when the app comes back. */
+/** What the phone does not allow, as the row and the warning in Settings name it; read again when the app comes back. */
 private data class Missing(
     /** What does not work now because of it ([PhoneChecks.needed]). */
     val needed: List<PhoneCheck>,
-    /** Everything that is not allowed. */
+    /** Everything that is not allowed ([PhoneChecks.named]). */
     val all: List<PhoneCheck>,
 )
 
-private fun missing(context: Context, enabled: Set<String>, facts: PhoneFacts): Missing {
-    val rows = PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts)
-    val needed = PhoneChecks.needed(rows, calendars = LegacyPhone.tickedCalendars(context) > 0, batteryLeft = BatteryChoice.left(context))
-    return Missing(PhoneChecks.named(needed), PhoneChecks.named(rows.filter { !it.ok }.map { it.check }))
+@Composable
+private fun missing(enabled: Set<String>, facts: PhoneFacts): Missing {
+    val needed = PhoneChecks.needed(enabled, facts, placesInUse = rememberPlacesInUse() == true, batteryLeft = BatteryChoice.left(LocalContext.current))
+    return Missing(needed, PhoneChecks.named(PhoneChecks.rows(enabled, BuildConfig.PLAY_STORE, facts).filter { !it.ok }.map { it.check }))
 }
 
 /** The second line of the row in Settings: what the phone does not allow yet, or that everything is fine. */
@@ -131,7 +131,7 @@ internal fun phoneSubtitle(): String {
         BatteryChoice.saw(context, facts.battery)
         onPauseOrDispose {}
     }
-    val missing = missing(context, enabled, facts)
+    val missing = missing(enabled, facts)
     return when {
         missing.needed.isNotEmpty() -> missingTitle(missing.needed.size)
         // Not used yet or left as it is on purpose, so nothing is wrong: named all the same.
@@ -157,7 +157,7 @@ internal fun PhoneNotice() {
     val nav = LocalNavigator.current
     val enabled = enabledIds()
     val ask = rememberPhoneAsk(enabled)
-    PhoneNoticeContent(missing(context, enabled, ask.facts).needed, onAllow = ask.go, onLeave = { BatteryChoice.leave(context) }) { nav.open(LegacyPhone.SCREEN) }
+    PhoneNoticeContent(missing(enabled, ask.facts).needed, onAllow = ask.go, onLeave = { BatteryChoice.leave(context) }) { nav.open(LegacyPhone.SCREEN) }
 }
 
 /** The warning without its wiring; nothing when nothing is [missing]. */
