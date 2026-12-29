@@ -135,6 +135,8 @@ internal val SERVER_TEXTS: Map<String, ServerSentence> = mapOf(
     "err.storage_full" to ServerSentence(R.string.err_storage_full, "max"),
     "err.too_many_files" to ServerSentence(R.string.err_too_many_files, "max"),
     "err.length_required" to ServerSentence(R.string.err_length_required),
+    "err.upload_key" to ServerSentence(R.string.err_upload_key),
+    "err.upload_busy" to ServerSentence(R.string.err_upload_busy),
     "err.not_an_image" to ServerSentence(R.string.err_not_an_image),
     "err.share_mode" to ServerSentence(R.string.err_share_mode),
     "err.duration" to ServerSentence(R.string.err_duration),

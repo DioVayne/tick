@@ -232,6 +232,8 @@
     <!-- {max} -->
     <string name="err_too_many_files">Een taak kan hoogstens %1$s bijlagen hebben.</string>
     <string name="err_length_required">De grootte van het bestand ontbreekt.</string>
+    <string name="err_upload_key">De sleutel van het bestand klopt niet.</string>
+    <string name="err_upload_busy">Dit bestand wordt nog opgeslagen. Probeer het zo nog eens.</string>
     <string name="err_not_an_image">Dit is geen afbeelding die de app kan tonen.</string>
     <string name="err_share_mode">Kies gedeeld of kopie.</string>
     <string name="err_duration">Een duur is een heel aantal minuten (1 tot 1440).</string>
