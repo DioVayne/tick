@@ -422,12 +422,14 @@ class RightsTest {
             covered { }
             assertTrue("the next time: ${all()}", !has(late) && has(fix) && barSaysLocation())
         }
-        val ticked = tick(ALLOWED).phone(alarms = false, location = false)
+        // Other than what was closed above: that stays closed on this phone.
+        val ticked = tick(ALLOWED).phone(notices = false, location = false)
         app(ticked) {
+            assertTrue(all().toString(), has(none) && !has(fix))
             ticked.noReminders()
             assertEquals("the last reminder went", setOf(false), frames(40) { has(fix) }.toSet())
             covered { }
-            assertTrue(all().toString(), !has(late) && has(fix))
+            assertTrue(all().toString(), !has(none) && has(fix))
         }
         val solved = tick(ALLOWED).phone(notices = false, location = false)
         app(solved) {
