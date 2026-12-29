@@ -162,7 +162,9 @@ internal data class Upload(val key: String, val name: String, val progress: Floa
  * **Did it arrive?** An answer can be lost, and the app can be ended while a file is on its way. Before a file goes, the
  * files on the task that look like it are written down ([Before]). Afterwards one that looks like it and is new is fetched
  * and compared: only the very same bytes count as this file. Name and size do not say enough (two scans can have both), and
- * a file that is taken for another is lost; one that is sent twice is not.
+ * a file that is taken for another is lost; one that is sent twice is not. Every try has the same key
+ * ([KeptPhotos.uploadKey]), so a server that knows keys stores the file once, also when it was still storing it while the
+ * app looked.
  *
  * @param say shows a message (a toast).
  */
@@ -208,7 +210,8 @@ internal class AttachUploads(
                 if (end?.how == Sent.OFFLINE) return@batch Sent.OFFLINE
                 val how = when {
                     end == null -> Sent.DONE
-                    end.how == Sent.TROUBLE && !later.last -> Sent.TROUBLE
+                    // Not the end of it, however often: the server has the file.
+                    end.how == Sent.BUSY || end.how == Sent.TROUBLE && !later.last -> end.how
                     // Added to a task that was there: whoever did it hears so too when that task is gone by now.
                     else -> later.refused(always = pick.added != null) { if (mine.live) say(AttachText.failed(item.name, end.reason)) }
                 }
@@ -218,7 +221,7 @@ internal class AttachUploads(
                     if (pick.own) kept.look(mine) else reader.done(pick, null)
                     later.done(part, arrived = end == null)
                     over()
-                } else if (ended != Sent.TROUBLE) ended = how
+                } else if (ended != Sent.TROUBLE && (ended != Sent.BUSY || how == Sent.TROUBLE)) ended = how
             }
         } finally {
             change(mine, taskId) { list -> list.filter { up -> items.none { it.second.key == up.key } } }
@@ -285,7 +288,7 @@ internal class AttachUploads(
                 before = Before(data.like(taskId, out.name, out.file.length()))
                 if (pick.own) kept.trying(mine, pick, before) else tried(before, out.name, out.file.length())
             }
-            val result = data.upload(taskId, out.file, out.name, out.mime, out.width, out.height) { p ->
+            val result = data.upload(taskId, out.file, out.name, out.mime, out.width, out.height, kept.uploadKey(taskId, pick)) { p ->
                 change(mine, taskId) { list -> list.map { if (it.key == item.key) it.copy(progress = p) else it } }
             }
             val reason = AttachText.reason(result)
@@ -295,6 +298,7 @@ internal class AttachUploads(
             }
             val how = when {
                 result == AttachResult.Offline -> Sent.OFFLINE
+                result is AttachResult.Refused && result.storing -> Sent.BUSY
                 result is AttachResult.Refused && result.passing -> Sent.TROUBLE
                 else -> Sent.REFUSED
             }

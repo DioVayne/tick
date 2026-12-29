@@ -161,6 +161,17 @@ internal class KeptPhotos(
     // Each pick of a task has an id of its own.
     private fun copyKey(task: String, pick: Pick) = UUID.nameUUIDFromBytes("$task ${pick.id}".toByteArray()).toString()
 
+    /**
+     * The id the server knows [pick] for [task] by, the same for as long as it waits: before and after the app made its
+     * copy, in every run of the app, for each try, and when a photo that was refused is sent again. It is the name of the
+     * app's own file, or the one that would get: that comes from what is stored of the pick, also by an older version of
+     * the app, so it is known before the first try. Picking the same file again for a task is another pick, with another id.
+     */
+    fun uploadKey(task: String, pick: Pick): String {
+        val name = key(pick) ?: copyKey(task, pick)
+        return if (UUID_TEXT.matches(name)) name else UUID.nameUUIDFromBytes(name.toByteArray()).toString()
+    }
+
     /** [pick] is not to be sent to [task] any more: the app's own file goes, also a copy that was made just before the app ended. */
     suspend fun forget(task: String, pick: Pick) {
         forget(pick)
@@ -319,6 +330,7 @@ internal class KeptPhotos(
 
     companion object {
         const val FOLDER = "photos"
+        private val UUID_TEXT = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
         private const val NOTE = ".json"
         private const val PHOTO = ".jpg"
 

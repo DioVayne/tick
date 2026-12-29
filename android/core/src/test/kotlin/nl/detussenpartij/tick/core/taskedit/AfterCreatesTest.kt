@@ -116,6 +116,25 @@ class AfterCreatesTest {
     private suspend fun Rig.chosen(vararg fields: String) = repo.addTask("Plan the trip", later = fields.associateWith { JsonPrimitive("x") })!!
     private suspend fun Rig.rest(vararg features: AfterCreate) = AfterCreates.rest(context, repo, features.toList())
 
+    @Test fun `a server that is still busy with it is asked again and again, and that is never the end of it`() = runBlocking {
+        val rig = Rig()
+        rig.chosen("@share")
+        val rounds = 2 * AfterCreates.MOST_FAILS
+        val share = Seen("@share", rig).apply {
+            repeat(AfterCreates.MOST_FAILS - 1) { ends += AfterCreate.Sent.TROUBLE }
+            repeat(rounds) { ends += AfterCreate.Sent.BUSY }
+        }
+        repeat(AfterCreates.MOST_FAILS - 1 + rounds) {
+            rig.rest(share)
+            rig.now += LaterChoice.MOST_MS
+        }
+        assertEquals("waits, and longer each time", AfterCreates.MOST_FAILS - 1 + rounds, rig.repo.later.all().single().tries)
+        assertEquals("what failed before does not count any more", 0, rig.repo.later.all().single().failed)
+        rig.rest(share)
+        assertFalse(share.tries.last().last)
+        assertEquals(emptyList<LaterChoice>(), rig.repo.later.all())
+    }
+
     @Test fun `ended after the task was made - the next run of the app does it, also what was on its way`() = runBlocking {
         val rig = Rig()
         val id = rig.chosen("@share")

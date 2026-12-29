@@ -18,6 +18,7 @@ import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.MemoryStore
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.sync.SyncHooks
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.LaterChoice
 import nl.detussenpartij.tick.feature.later.Life
 import nl.detussenpartij.tick.screenshots.AttachServer
@@ -199,8 +200,9 @@ class AddedFilesTest {
 
     @Test fun `ended at any moment after the pick - each file arrives once`() {
         var ended = 0
-        for (writes in 1..40) {
+        for (knows in listOf(false, true)) for (writes in 1..40) {
             fresh()
+            server.knowsKeys = knows
             val run = Run()
             run.life.writesLeft = writes
             run.panel { pick(run, "one.txt", "two.txt") }
@@ -211,7 +213,7 @@ class AddedFilesTest {
             assertTrue("write $writes: $on, $waits", waits.size + on.count { it !in waits } != 1)
             arrives("one.txt", "two.txt", how = "ended at write $writes")
         }
-        assertTrue("$ended", ended in 6..39)
+        assertTrue("$ended", ended in 12..78)
     }
 
     // ---------- the answer is lost ----------
@@ -267,6 +269,136 @@ class AddedFilesTest {
         server.onUpload = {}
         arrives("a.txt", "a.txt")
         assertEquals("no more was sent than that", 2, n)
+    }
+
+    // ---------- a key that stays with the file ----------
+
+    private val keys get() = server.keys.toList()
+
+    /** Every upload of one pick has the same key, of another pick another one. */
+    private fun assertKeys(picks: Int, uploads: Int? = null) {
+        assertEquals("$keys", picks, keys.toSet().size)
+        assertFalse(null in keys)
+        if (uploads != null) assertEquals("$keys", uploads, keys.size)
+    }
+
+    @Test fun `the answer is lost - once on the server, whether it knows keys or not`() {
+        for (knows in listOf(false, true)) for (camera in listOf(false, true)) {
+            fresh()
+            clock = NOW
+            server.knowsKeys = knows
+            server.losesAnswer = nth(1) { true }
+            val run = Run()
+            run.panel {
+                if (camera) shoot(run) else pick(run, "one.txt")
+                assertNull("knows $knows", saidLast())
+            }
+            arrives(if (camera) photoName(NOW) else "one.txt", how = "knows $knows, camera $camera")
+            assertKeys(1)
+        }
+    }
+
+    /** The look finds nothing, because the server lists the file only when it is there. */
+    @Test fun `the server is still storing it - nothing untrue is said however long that takes, and it is there once`() {
+        server.knowsKeys = true
+        server.staysStoring = nth(1) { true }
+        val run = Run()
+        run.panel {
+            pick(run, "one.txt")
+            assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
+            nothingSaid()
+            waitsInBlock("one.txt")
+            // Longer than a server may fail; one of the tries by hand, and now and then in another run of the app.
+            click(s(R.string.nat_att_retry))
+            repeat(AfterCreates.MOST_FAILS + 5) { run.later() }
+            repeat(3) { Run().later() }
+            settle()
+            waitsInBlock("one.txt")
+        }
+        // Then it fails for a moment: that is not the end of it either.
+        server.refuse = refusal(503, "err.server")
+        Run().later()
+        server.refuse = null
+        assertNull(saidLast())
+        assertEquals(emptyList<String>(), onServer)
+        assertEquals(listOf("one.txt"), Run().waits())
+        assertTrue("it was asked each time: ${keys.size}", keys.size > AfterCreates.MOST_FAILS)
+        server.stored()
+        arrives("one.txt")
+        assertNull(saidLast())
+        assertKeys(1)
+    }
+
+    /** It was not listed when the app looked, and is there a moment later: the next try gets 200. */
+    @Test fun `it was stored between the look and the next try - that try stores nothing`() {
+        server.knowsKeys = true
+        server.staysStoring = nth(1) { true }
+        Run().add(Picked.file(app, "one.txt", "1".toByteArray()))
+        server.onUpload = { server.stored() }
+        arrives("one.txt")
+        assertKeys(1, uploads = 2)
+    }
+
+    /** What keys are for: an older server stores what it was still busy with, and what came after it. Twice, not lost. */
+    @Test fun `an older server that is still storing it has it twice, never not`() {
+        val run = Run()
+        server.staysStoring = nth(1) { true }
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        run.later()
+        server.stored()
+        arrives("one.txt", "one.txt")
+    }
+
+    @Test fun `while one is still being stored the others go`() {
+        server.knowsKeys = true
+        server.staysStoring = nth(1) { true }
+        val run = Run()
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()), Picked.file(app, "two.txt", "2".toByteArray()))
+        Run().later()
+        assertEquals(listOf("two.txt"), onServer)
+        assertEquals(listOf("one.txt"), Run().waits())
+        server.stored()
+        arrives("two.txt", "one.txt")
+        assertKeys(2)
+    }
+
+    @Test fun `the same file picked again, or taken back and picked again, is another file`() {
+        val file = Picked.file(app, "one.txt", "1".toByteArray())
+        val run = Run()
+        server.knowsKeys = true
+        run.add(file)
+        run.add(file)
+        assertEquals(listOf("one.txt", "one.txt"), onServer)
+        // Taken back before the server had it, and picked once more.
+        server.refuse = refusal(503, "err.server")
+        run.panel {
+            pick(run, "two.txt")
+            click(s(R.string.nat_later_withdraw, "two.txt"))
+            settle()
+            assertFalse("${all()}", has("two.txt"))
+            server.refuse = null
+            pick(run, "two.txt")
+        }
+        arrives("one.txt", "one.txt", "two.txt")
+        assertKeys(4)
+    }
+
+    @Test fun `every try has the same key - a server that fails, another run, a photo that was refused and is sent again`() {
+        server.knowsKeys = true
+        server.refuse = refusal(503, "err.server")
+        val run = Run()
+        run.panel { shoot(run) }
+        repeat(3) { Run().later() }
+        server.refuse = refusal(413, "err.storage_full")
+        // Where it was taken somebody hears why; the photo stays with the task.
+        run.panel {
+            click(s(R.string.nat_att_retry))
+            assertEquals(notAdded(photoName(NOW), R.string.err_storage_full, 20), saidLast())
+            server.refuse = null
+            click(s(R.string.nat_att_retry_named, photoName(NOW)))
+        }
+        arrives(photoName(NOW))
+        assertKeys(1, uploads = 6)
     }
 
     // ---------- without a connection, or with a server that fails ----------
@@ -527,6 +659,7 @@ class AddedFilesTest {
         for (arrived in listOf(false, true)) {
             fresh()
             clock = NOW
+            server.knowsKeys = true
             val run = Run()
             val photo = SamplePictures.jpeg(64, 48)
             val dir = File(app.filesDir, KeptPhotos.FOLDER + "/" + runBlocking { run.repo.attachments.owner() }).apply { mkdirs() }
@@ -542,6 +675,8 @@ class AddedFilesTest {
                 assertFalse("${all()}", has(s(R.string.nat_att_not_sent)))
             }
             arrives("photo.jpg", how = "arrived $arrived")
+            // That version gave it no key; its file was called "shot".
+            assertKeys(if (arrived) 0 else 1)
         }
     }
 
@@ -554,8 +689,16 @@ class AddedFilesTest {
             val row = """[{"task":"$TASK","field":"@attachments","value":[{"uri":"$uri","name":"old.txt","had":0,"went":["old.txt",3]}],"ready":true,"tried":1,"tries":1,"begun":["$uri"]}]"""
             runBlocking { store.write(Run().repo.sessions.peek()!!) { it.setMeta(Meta.LATER, row) } }
             if (arrived) server.put(TASK, "old.txt", "text/plain", "old".toByteArray())
+            else {
+                server.knowsKeys = true
+                server.refuse = refusal(503, "err.server")
+                repeat(3) { Run().later() }
+                assertKeys(1)
+                server.refuse = null
+            }
             Run().add(Picked.file(app, "new.txt", "new".toByteArray()))
             arrives("old.txt", "new.txt", how = "arrived $arrived")
+            assertKeys(if (arrived) 1 else 2)
         }
     }
 

@@ -94,7 +94,10 @@ sealed interface AttachResult {
     /** The server said no, or failed: [error] has its i18n key (`err.file_too_big`, …), its numbers and its own text. */
     data class Refused(val status: Int, val error: ServerError) : AttachResult {
         /** It says nothing about the file: the same may work later. A 413 of a server before Tick does: too big is too big. */
-        val passing: Boolean get() = ApiResult.passing(status) || (error.key == null && status != 413)
+        val passing: Boolean get() = storing || ApiResult.passing(status) || (error.key == null && status != 413)
+
+        /** Only after an upload with a key: this very file came before, and the server is still busy with it. */
+        val storing: Boolean get() = status == 409
     }
 }
 
@@ -141,6 +144,10 @@ class Attachments internal constructor(
      * Sends [file] as a new attachment of the task (`POST /api/tasks/:id/attachments`: the body is the file itself,
      * `?name=` its name, `Content-Type` its type, `?w=&h=` the size of a picture). [onProgress] hears 0 to 1 while it
      * goes. The task on the phone has the new attachment when this returns [AttachResult.Ok].
+     *
+     * @param key an id (a UUID) that stays with this file however often it is sent (`&key=`). A server that knows it stores
+     *   the file once: a second time it gives the attachment that is there, or says that it is still storing it
+     *   ([AttachResult.Refused.storing]). An older server does not look at it.
      */
     suspend fun upload(
         taskId: String,
@@ -149,6 +156,7 @@ class Attachments internal constructor(
         mime: String,
         width: Int? = null,
         height: Int? = null,
+        key: String? = null,
         onProgress: (Float) -> Unit = {},
     ): AttachResult = withContext(io) {
         val mark = sessions.mark() ?: return@withContext AttachResult.Offline
@@ -156,6 +164,7 @@ class Attachments internal constructor(
             append("?name=").append(enc(name))
             if (width != null && width > 0) append("&w=").append(width)
             if (height != null && height > 0) append("&h=").append(height)
+            if (key != null) append("&key=").append(enc(key))
         }
         val res = engine.api.uploadFile(
             mark, "/api/tasks/" + enc(taskId) + "/attachments" + query, mime.ifBlank { "application/octet-stream" }, file,

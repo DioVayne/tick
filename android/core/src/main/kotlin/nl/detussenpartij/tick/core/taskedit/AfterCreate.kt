@@ -96,6 +96,9 @@ interface AfterCreate {
         /** The server failed (not: said no): once more later, but not for ever ([Later.last]). */
         TROUBLE,
 
+        /** The server got it before and is still busy with it: once more later, however often. It is never a no. */
+        BUSY,
+
         /** The server said no and nobody is there to hear it: once more when somebody is. */
         REFUSED,
     }
@@ -397,6 +400,8 @@ object AfterCreates {
                     ?.let { left -> if (left.parts.any { feature.key(it) !in left.withdrawn }) left.copy(tried = 0, tries = 0, failed = 0) else left }
                 AfterCreate.Sent.OFFLINE -> c
                 AfterCreate.Sent.TROUBLE -> c.copy(failed = c.failed + 1)
+                // It is there and it works: whatever failed before says nothing any more.
+                AfterCreate.Sent.BUSY -> c.copy(failed = 0)
                 AfterCreate.Sent.REFUSED -> c.copy(refused = true)
             }
         }

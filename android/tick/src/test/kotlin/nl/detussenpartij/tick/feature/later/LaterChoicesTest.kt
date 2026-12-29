@@ -185,6 +185,21 @@ class LaterChoicesTest {
     @Test fun `ended while the file went - the server does not have it`() = ended(file(), attached) { endsBefore = posts("/attachments") }
     @Test fun `ended while the file went - the server has it`() = ended(file(), attached) { endsAfter = posts("/attachments") }
 
+    @Test fun `a file of a new task keeps its key, from the first try to the last and over every run`() {
+        server.refuse = { if (posts("/attachments")(it)) HttpResponse(503, "busy") else null }
+        val run = Run()
+        run.compose(TITLE, file("one.txt", "two.txt"))
+        repeat(2) { Run().later() }
+        server.refuse = { null }
+        Run().later()
+        assertEquals("people [], triggers [], files [one.txt, two.txt]", has())
+        assertEquals("${server.keys}", listOf(8, 2), listOf(server.keys.size, server.keys.toSet().size))
+        for (key in server.keys) assertEquals(key, java.util.UUID.fromString(key).toString())
+        // The same files for another task are other files.
+        Run().compose("$TITLE too", file("one.txt", "two.txt"))
+        assertEquals(4, server.keys.toSet().size)
+    }
+
     @Test fun `ended at the second of two files that look the same`() =
         ended(file("one/manual.txt", "two/manual.txt"), "people [], triggers [], files [manual.txt, manual.txt]") {
             var n = 0

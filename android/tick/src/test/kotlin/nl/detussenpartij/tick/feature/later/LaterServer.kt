@@ -33,6 +33,9 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
     val links = LinkedHashMap<String, List<String>>()
     val files = ArrayList<Stored>()
 
+    /** The keys the files came with, in order. */
+    val keys = ArrayList<String?>()
+
     /** Every change it was asked for besides those of tasks, as "POST /api/shares". */
     val asked = ArrayList<String>()
 
@@ -58,6 +61,7 @@ internal class LaterServer(val inner: SampleServer) : HttpTransport {
         val get = request.method == "GET"
         val own = path.startsWith("/api/shares") || path.startsWith("/api/hatrigger") || path.endsWith("/attachments")
         if (own && !get) asked += "${request.method} $path"
+        if (path.endsWith("/attachments") && !get) keys += query["key"]
         refuse(request)?.let { return it }
         val body by lazy { TickJson.parseToJsonElement(request.body ?: "{}") as JsonObject }
         return when {
