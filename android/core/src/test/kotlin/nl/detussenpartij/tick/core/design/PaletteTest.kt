@@ -160,4 +160,17 @@ class PaletteTest {
             }
         }
     }
+
+    /** What must not be overlooked: another colour than the page and the cards around it in every look, and its words and icon are read well. */
+    @Test fun `a warning stands out and is readable in every look`() {
+        for (palette in TickPalettes.all) for (c in listOf(palette.light, palette.dark)) {
+            val name = palette.id + if (c.isDark) " dark" else " light"
+            // Retro was 1.05 to 1 on its own page: the card seemed to be a part of it.
+            val least = if (palette == TickPalettes.Retro) 1.4 else 1.08
+            for ((what, back) in mapOf("page of Settings" to c.fill, "page" to c.bg, "card" to c.card)) assertTrue("$name: ${contrast(c.warning, back)} against the $what", contrast(c.warning, back) >= least)
+            assertTrue("$name: the text is ${contrast(c.text, c.warning)}", contrast(c.text, c.warning) >= 4.5)
+            assertTrue("$name: the icon is ${contrast(c.bell, c.warning)}", contrast(c.bell, c.warning) >= 3.0)
+            assertTrue("$name: the quiet button is ${contrast(c.link, c.card)}", contrast(c.link, c.card) >= 4.5)
+        }
+    }
 }

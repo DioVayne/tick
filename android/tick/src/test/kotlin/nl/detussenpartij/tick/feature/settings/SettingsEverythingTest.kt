@@ -48,15 +48,17 @@ class SettingsEverythingTest {
      * @property was the names it had before, in English and in Dutch, when they were different.
      * @property own it is a page of its own; its row is on the page of its group.
      * @property screen the row and the search open a screen of its feature.
+     * @property window what is to choose from in the window its row opens.
+     * @property tap what on its row opens that window; null: its name (which is its switch where the row has both).
      * @property shows what is there once it is open: its controls (by what a screen reader hears), and values.
      */
-    private inner class Setting(val id: String, val name: Int, val was: List<Pair<String, String>> = emptyList(), val own: Boolean = false, val screen: String? = null, val shows: () -> List<String> = { emptyList() })
+    private inner class Setting(val id: String, val name: Int, val was: List<Pair<String, String>> = emptyList(), val own: Boolean = false, val screen: String? = null, val window: List<Int> = emptyList(), val tap: (() -> String)? = null, val shows: () -> List<String> = { emptyList() })
 
     private fun choices(setting: Int, vararg values: Int) = values.map { s(R.string.nat_choice, s(setting), s(it)) }
 
     private val settings: Map<SettingsGroup, List<Setting>> = mapOf(
         SettingsGroup.Account to listOf(
-            Setting("account", R.string.set_account) { listOf(s(R.string.nat_phone_user), s(R.string.set_address), "Sam", "tick.example.com") },
+            Setting("account", R.string.set_account) { listOf("Sam", "tick.example.com") },
             Setting("web.account", R.string.nat_web_account, screen = WebPagesFeature.WEB),
             Setting("devices", R.string.set_devices, screen = DevicesFeature.SCREEN) { listOf(s(R.string.nat_dev_browsers)) },
             Setting("web.data", R.string.nat_web_data, screen = WebPagesFeature.WEB),
@@ -64,24 +66,24 @@ class SettingsEverythingTest {
         ),
         SettingsGroup.Display to listOf(
             Setting("display.theme", R.string.set_theme) { choices(R.string.set_theme, R.string.set_theme_auto, R.string.set_theme_light, R.string.set_theme_dark) },
-            Setting("display.palette", R.string.set_palette) { listOf(s(R.string.set_palette), s(R.string.set_palette_default)) },
-            Setting("display.font", R.string.set_font) { listOf(s(R.string.set_font), s(R.string.set_font_m)) },
-            Setting("display.density", R.string.set_density) { listOf(s(R.string.set_density), s(R.string.set_density_normal)) },
+            Setting("display.palette", R.string.set_palette, window = listOf(R.string.set_palette_default, R.string.set_palette_retro)) { listOf(s(R.string.set_palette), s(R.string.set_palette_default)) },
+            Setting("display.font", R.string.set_font, window = listOf(R.string.set_font_s, R.string.set_font_m, R.string.set_font_l, R.string.set_font_xl)) { listOf(s(R.string.set_font), s(R.string.set_font_m)) },
+            Setting("display.density", R.string.set_density, window = listOf(R.string.set_density_compact, R.string.set_density_normal, R.string.set_density_roomy)) { listOf(s(R.string.set_density), s(R.string.set_density_normal)) },
             Setting("display.language", R.string.set_language) { listOf(s(R.string.set_language)) },
             // The background photo needs a Tick that keeps files; WebPagesFeatureTest has it.
         ),
         SettingsGroup.Notify to listOf(
             Setting("reminders", R.string.nat_use_notify, listOf("Notifications" to "Meldingen")) { listOf(s(R.string.nat_use_notify), s(R.string.nat_notify_refused)) },
-            Setting("overdue", R.string.set_overdue) { listOf(s(R.string.set_overdue)) },
-            Setting("overdue.time", R.string.set_overdue_time) { listOf(s(R.string.set_overdue_time)) },
+            Setting("overdue", R.string.nat_overdue, listOf("Daily reminder for overdue tasks" to "Dagelijks herinneren aan verlopen taken"), window = listOf(R.string.set_overdue_note, R.string.set_overdue_time), tap = { s(R.string.nat_every_day_at, "09:00") }) { listOf(s(R.string.nat_overdue)) },
+            Setting("overdue.time", R.string.set_overdue_time) { listOf(s(R.string.nat_every_day_at, "09:00")) },
             Setting("remindertime", R.string.set_reminder_time) { listOf(s(R.string.set_reminder_time)) },
             Setting("counter", R.string.nat_counter, listOf("Counter on the icon" to "Teller op het icoon")) { listOf(s(R.string.nat_counter)) },
-            Setting("reminders.test", R.string.set_push_test) { listOf(s(R.string.set_push_on_and_test), s(R.string.reminders_exact_open)) },
+            Setting("reminders.test", R.string.set_push_test) { listOf(s(R.string.set_push_test), s(R.string.nat_test_off)) },
             Setting("nonotice", R.string.nat_no_notice, screen = Dest.SETTINGS),
         ),
         SettingsGroup.Places to listOf(
             Setting("places", R.string.nat_use_places, listOf("Location notifications" to "Locatiemeldingen")) { listOf(s(R.string.nat_use_places)) },
-            Setting("placelist", R.string.nat_head_your_places, listOf("Places" to "Locaties")) { listOf(s(R.string.set_place_add)) },
+            Setting("placelist", R.string.nat_head_your_places, listOf("Places" to "Locaties")) { listOf(s(R.string.nat_place_add)) },
             Setting("road", R.string.nat_road_dialog_title) { listOf(s(R.string.nat_road_dialog_title)) },
             Setting("drive", R.string.set_drive) { listOf(s(R.string.set_drive)) },
         ),
@@ -94,36 +96,37 @@ class SettingsEverythingTest {
             ),
         ),
         SettingsGroup.Tasks to listOf(
-            Setting("celebrate", R.string.set_celebrate) {
-                choices(R.string.set_celebrate, R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off) + s(R.string.set_celebrate_try)
-            },
-            Setting("manager", R.string.bb_manager, listOf("Show Tickmanager" to "Tickmanager tonen")) { listOf(s(R.string.nat_line_manager)) },
+            Setting(
+                "celebrate", R.string.set_celebrate,
+                window = listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off, R.string.set_celebrate_try, R.string.nat_celebrate_note),
+            ) { listOf(s(R.string.set_celebrate)) },
+            Setting("manager", R.string.bb_manager, listOf("Show Tickmanager" to "Tickmanager tonen")) { listOf(s(R.string.nat_tidy_row)) },
             Setting("quickadd", R.string.nat_quick_title, own = true) { listOf(s(R.string.nat_quick_open)) },
             Setting("quickadd.keepopen", R.string.nat_quick_keep_open) { listOf(s(R.string.nat_quick_keep_open)) },
             Setting("voice", R.string.voice_button, own = true) { listOf(s(R.string.nat_voice_help)) },
-            Setting("ai", R.string.nat_web_ai, own = true) { listOf(s(R.string.nat_ai_phone), s(R.string.voice_button)) },
+            Setting("ai", R.string.nat_web_ai, own = true) { listOf(s(R.string.voice_button), s(R.string.nat_info_ai)) },
         ),
         SettingsGroup.Widget to listOf(
             Setting("widget", R.string.nat_use_widget, listOf("Widget" to "Widget")) { listOf(s(R.string.nat_use_widget)) },
-            Setting("widget.settings", R.string.nat_widget_settings) { listOf(s(R.string.nat_widget_help)) },
+            Setting("widget.settings", R.string.nat_widget_settings) { listOf(s(R.string.nat_widget_settings)) },
         ),
         SettingsGroup.Time to listOf(
-            Setting("timeprefs.week", R.string.set_week_start) { listOf(s(R.string.set_week_mon), s(R.string.set_week_sun)) },
-            Setting("timeprefs.reset", R.string.set_day_reset) { listOf(s(R.string.set_day_reset)) },
-            Setting("timeprefs.zone", R.string.set_timezone) { listOf(s(R.string.set_timezone)) },
+            Setting("timeprefs.week", R.string.set_week_start, window = listOf(R.string.set_week_mon, R.string.set_week_sun)) { listOf(s(R.string.set_week_start)) },
+            Setting("timeprefs.reset", R.string.set_day_reset, window = listOf(R.string.set_day_reset_note)) { listOf(s(R.string.set_day_reset)) },
+            Setting("timeprefs.zone", R.string.set_timezone, window = listOf(R.string.set_timezone_device, R.string.nat_tz_search)) { listOf(s(R.string.set_timezone)) },
         ),
         SettingsGroup.Phone to listOf(
             Setting("phone", R.string.nat_phone_perms_title, listOf("What the phone must allow" to "Wat de telefoon moet toestaan"), screen = LegacyPhone.SCREEN) { listOf(s(R.string.nat_phone_perm_allow), s(R.string.nat_phone_perm_location)) },
             Setting("battery", R.string.nat_battery_title, own = true) { listOf(s(R.string.nat_battery_button), s(R.string.nat_battery_open_settings)) },
             Setting("sync", R.string.nat_phone_sync_title, own = true) { listOf(s(R.string.nat_phone_refresh)) },
             Setting("placecheck", R.string.nat_placecheck_title, own = true) { listOf(s(R.string.nat_placecheck_button)) },
-            Setting("geolog", R.string.nat_geolog_page, listOf("Location notification log" to "Logboek locatiemeldingen"), own = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_geolog_help)) },
+            Setting("geolog", R.string.nat_geolog_page, listOf("Location notification log" to "Logboek locatiemeldingen"), own = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_info_geolog)) },
             // "App updates" is not in Tick Next itself.
         ),
         SettingsGroup.Advanced to listOf(
             Setting("web.hatrigger", R.string.nat_web_hatrigger, screen = WebPagesFeature.WEB),
             Setting("web.advanced", R.string.nat_web_advanced, screen = WebPagesFeature.WEB),
-            Setting("features", R.string.nat_features, own = true) { listOf(s(R.string.nat_features_note), s(R.string.nat_line_drive)) },
+            Setting("features", R.string.nat_features, own = true) { listOf(s(R.string.nat_line_drive), s(R.string.nat_info_phone) + " " + s(R.string.nat_features_note)) },
             // This row leaves the app; WebPagesFlowTest taps it.
             Setting("web.admin", R.string.nat_web_admin) { listOf(s(R.string.nat_web_admin)) },
         ),
@@ -153,7 +156,7 @@ class SettingsEverythingTest {
     private fun app(lang: String, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
         // A phone that allows nothing yet, so every button that asks for something is there.
         shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
-        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(everything) }
+        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(everything); it.phone = null }
         val stack = BackStack(screens.toList())
         appStage(tick, lang, dialogs = true, content = { Shell(tick.features, stack) }) { act(stack) }
     }
@@ -182,6 +185,11 @@ class SettingsEverythingTest {
                     }
                     // Some blocks read how the phone stands on a thread of their own first.
                     for (thing in it.shows()) until("$lang: ${it.id} shows \"$thing\": ${all()}") { has(thing) }
+                    if (it.window.isNotEmpty()) {
+                        click(it.tap?.invoke() ?: s(it.name))
+                        for (thing in it.window) assertTrue("$lang: the window of ${it.id} has \"${s(thing)}\": ${all()}", has(s(thing)))
+                        click(s(R.string.dialog_cancel))
+                    }
                     if (stack.current != at) back()
                     assertEquals(at, stack.current)
                 }

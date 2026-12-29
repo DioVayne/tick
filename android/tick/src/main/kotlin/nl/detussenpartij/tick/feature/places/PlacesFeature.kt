@@ -17,6 +17,7 @@ import nl.detussenpartij.tick.core.feature.SettingsMaster
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.feature.settings.featureOn
 import nl.detussenpartij.tick.phoneNeeds
 
 /**
@@ -57,7 +58,7 @@ object PlacesFeature : Feature {
             order = 10,
             words = R.string.nat_find_place_list,
             heading = SettingsHeading.YourPlaces,
-            everyDevice = true,
+            info = { stringResource(R.string.nat_info_location) + " " + stringResource(if (featureOn("drive")) R.string.nat_info_places_drive else R.string.nat_info_places) },
             // A place is also picked for a task by hand, and it counts on the other devices.
             stays = true,
             line = { placesLine() },
@@ -83,6 +84,7 @@ object PlacesFeature : Feature {
         words = R.string.nat_find_places,
         note = { on -> if (on) null else stringResource(R.string.nat_places_off) },
         access = { placesAccess() },
+        notice = { PlacesWarning() },
     )
 
     /** Making or changing a favourite on the map, from the list in Settings; the argument is its id, or none for a new one. */

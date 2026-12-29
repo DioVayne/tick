@@ -36,7 +36,6 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.largeText
-import nl.detussenpartij.tick.core.design.mix
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.tasklist.TaskView
@@ -100,7 +99,7 @@ internal fun RightsLineContent(none: Boolean, onTurnOn: () -> Unit, onHide: () -
             .fillMaxWidth()
             .padding(start = sp.pad, end = sp.pad, bottom = sp.pad)
             .clip(RoundedCornerShape(12.dp))
-            .background(mix(colors.card, colors.bell, if (colors.isDark) 0.2f else 0.13f)),
+            .background(colors.warning),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (none) TickIcons.Bell else TickIcons.Clock, contentDescription = null, tint = colors.bell, modifier = Modifier.size(20.dp))

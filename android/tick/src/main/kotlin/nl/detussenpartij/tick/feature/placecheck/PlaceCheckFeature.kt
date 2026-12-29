@@ -41,7 +41,7 @@ object PlaceCheckFeature : Feature {
             heading = SettingsHeading.PlaceCheck,
             place = SettingsPlace.Page,
             icon = TickIcons.Bell,
-            subtitle = { stringResource(R.string.nat_line_placecheck) },
+            subtitle = { stringResource(R.string.nat_placecheck_row) },
             content = { PlaceCheckSettings() },
         ),
     )

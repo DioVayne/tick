@@ -139,7 +139,7 @@ internal fun DriveSettings() {
     val context = LocalContext.current.applicationContext
     AccountSwitch(
         name = stringResource(R.string.set_drive),
-        note = stringResource(R.string.nat_drive_note),
+        note = stringResource(R.string.nat_drive_row),
         read = { it.driveMode },
         save = { settings, on -> settings.setDriveMode(on) },
         after = { on, res ->

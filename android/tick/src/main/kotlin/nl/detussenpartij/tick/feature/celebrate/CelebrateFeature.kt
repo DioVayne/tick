@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.async
@@ -49,7 +50,7 @@ import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.core.sharing.TaskShare
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.tasklist.LocalTaskActions
-import java.io.File
+import nl.detussenpartij.tick.feature.settings.featureOn
 
 /**
  * The small party when a task is ticked off (public/celebrate.js), on every tick of an open task (a row, the task
@@ -92,6 +93,7 @@ object CelebrateFeature : Feature {
             words = R.string.nat_find_celebrate,
             everyDevice = true,
             line = { celebrateLine() },
+            info = { stringResource(if (featureOn("manager")) R.string.nat_info_celebrate_tidy else R.string.nat_info_celebrate) },
             content = { CelebrateSettings() },
         ),
     )

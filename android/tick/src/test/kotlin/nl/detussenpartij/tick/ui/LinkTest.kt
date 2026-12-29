@@ -192,7 +192,7 @@ class LinkTest {
             OpenRequests.accept(Intent().putExtra(Notices.EXTRA_SCREEN, Dest.SETTINGS).putExtra(OpenRequests.EXTRA_ARG, TickLinks.PHONECAL))
             settle()
             assertEquals(Screen.Destination(Dest.SETTINGS, TickLinks.PHONECAL), stack.current)
-            val text = RuntimeEnvironment.getApplication().getString(R.string.nat_phonecal_help)
+            val text = RuntimeEnvironment.getApplication().getString(R.string.nat_phonecal_button)
             // Settings scrolls there once its blocks are drawn: on a busy machine that is not within one [settle].
             until("Settings at the calendars") { inView(text) }
         }

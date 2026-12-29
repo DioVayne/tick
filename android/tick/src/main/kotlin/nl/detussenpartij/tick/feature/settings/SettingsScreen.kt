@@ -63,8 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import nl.detussenpartij.tick.BlockText
-import nl.detussenpartij.tick.LoginNote
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.BOX_GAP
@@ -72,8 +70,6 @@ import nl.detussenpartij.tick.core.design.FieldHint
 import nl.detussenpartij.tick.core.design.LocalSettingTarget
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.ROW_GAP
-import nl.detussenpartij.tick.core.design.RowBox
-import nl.detussenpartij.tick.core.design.RowDivider
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.RowIcon
@@ -94,11 +90,9 @@ import nl.detussenpartij.tick.core.nav.LocalUnderneath
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.nav.screenWidth
 import nl.detussenpartij.tick.core.pickers.isWideWindow
-import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
-import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.why
 
 /**
@@ -160,9 +154,6 @@ internal fun settingsTitle(arg: String?): String {
 
 private val LIST_WIDTH = 340.dp
 private val TWO_PANES = 600.dp
-
-/** The widest a page is drawn: in a very wide window the text does not run from edge to edge. */
-private val PAGE_WIDTH = 640.dp
 
 // ---------- the start screen ----------
 
@@ -387,66 +378,45 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
                     )
                 }
                 if (section != null) {
-                    if (section.card) RowGroup { RowBox { SettingSpot(section.id) { section.content() } } } else section.content()
+                    section.content()
                 } else {
                     for (other in sections) if (other.group == spot.group) other.pageNotice?.let { key(other.id) { it() } }
                     SettingsBlocks.top(spot.group, sections)?.let { SettingSpot(it.id) { it.content() } }
-                    for (block in SettingsBlocks.blocks(spot.group, sections)) key(block.sections.first().id) { Block(block, onOpen) }
+                    val blocks = SettingsBlocks.blocks(spot.group, sections)
+                    val account = blocks.firstOrNull { block -> block.sections.any { it.everyDevice } }
+                    for (block in blocks) key(block.sections.first().id) {
+                        if (block == account) AccountNote()
+                        Block(block, onOpen)
+                    }
                     SettingsBlocks.foot(spot.group, sections)?.let { RowGroup { SettingSpot(it.id) { it.content() } } }
+                    PageInfo(sections.filter { it.group == spot.group })
                 }
             }
         }
     }
 }
 
-/** What stands under one heading, in its order: rows that follow each other share a box, and so do older blocks. */
+/** What stands under one heading, in its order: rows that follow each other share a box. */
 @Composable
 private fun Block(block: SettingsBlock, onOpen: (String, String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
         block.title?.let { RowHeading(stringResource(it)) }
         for (run in runs(block.sections)) key(run.first().id) {
-            when {
-                run.first().place != SettingsPlace.Here -> RowGroup {
-                    for (section in run) key(section.id) {
-                        SettingSpot(section.id, arrangement = Arrangement.spacedBy(ROW_GAP)) { if (section.place == SettingsPlace.Rows) section.content() else SectionRow(section, onOpen) }
-                    }
+            if (run.first().place == SettingsPlace.Boxes) SettingSpot(run.first().id, arrangement = Arrangement.spacedBy(BOX_GAP)) { run.first().content() }
+            else RowGroup {
+                for (section in run) key(section.id) {
+                    SettingSpot(section.id, arrangement = Arrangement.spacedBy(ROW_GAP)) { if (section.place == SettingsPlace.Rows) section.content() else SectionRow(section, onOpen) }
                 }
-                run.first().card -> RowGroup { RowBox { Settings(run) } }
-                else -> for (section in run) key(section.id) { SettingSpot(section.id) { section.content() } }
             }
         }
     }
 }
 
-/** [sections] cut where the way they are drawn changes: rows, blocks in a box, and what draws its own boxes. */
+/** [sections] cut into what shares a box: rows that follow each other, and by itself what draws its own. */
 private fun runs(sections: List<SettingsSection>): List<List<SettingsSection>> {
-    fun kind(section: SettingsSection) = if (section.place != SettingsPlace.Here) 0 else if (section.card) 1 else 2
     val out = ArrayList<MutableList<SettingsSection>>()
-    for (section in sections) if (out.isNotEmpty() && kind(out.last().first()) == kind(section)) out.last() += section else out += mutableListOf(section)
+    for (section in sections) if (section.place != SettingsPlace.Boxes && out.isNotEmpty() && out.last().first().place != SettingsPlace.Boxes) out.last() += section else out += mutableListOf(section)
     return out
-}
-
-/** Older blocks in one box. Those that are saved on the account stand under "On all your devices", apart from what is of this phone. */
-@Composable
-private fun Settings(sections: List<SettingsSection>) {
-    var every = false
-    sections.forEachIndexed { at, section ->
-        if (section.everyDevice != every) {
-            if (at > 0) RowDivider()
-            if (section.everyDevice) EveryDevice() else BlockText(stringResource(R.string.set_this_device), quiet = true)
-        }
-        every = section.everyDevice
-        key(section.id) { SettingSpot(section.id) { section.content() } }
-    }
-}
-
-/** What stands above the settings of the account: that they count everywhere, and why they cannot be changed now if so. */
-@Composable
-private fun EveryDevice() {
-    val gate by LocalRepository.current.settings.gate.collectAsStateWithLifecycle(null)
-    BlockText(stringResource(R.string.nat_display_account), quiet = true)
-    // Without a connection, and on a Tick that does not let the app change them, each setting says so itself.
-    if (gate == SettingsGate.NEEDS_LOGIN) LoginNote(rememberRelogin())
 }
 
 /** The row of a section that opens something: a page of its own, a screen, or what [SettingsPlace.Action] does. */

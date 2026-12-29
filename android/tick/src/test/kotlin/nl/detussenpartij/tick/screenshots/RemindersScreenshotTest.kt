@@ -1,16 +1,20 @@
 package nl.detussenpartij.tick.screenshots
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.notify.PushState
 import nl.detussenpartij.tick.feature.reminders.RemindersSettingsContent
 import nl.detussenpartij.tick.feature.reminders.RemindersStatus
@@ -20,10 +24,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
- * The Notifications block of Settings in its states, light and dark, in English and Dutch (see ShellScreenshotTest).
+ * The test notification in Settings in its states, light and dark, in English and Dutch (see ShellScreenshotTest).
  * Run with `./gradlew :tick:testDebugUnitTest -Pscreenshots`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -32,11 +35,11 @@ import java.io.File
 class RemindersScreenshotTest {
     private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
 
-    @Test fun `all is well`() = shots("reminders-on", RemindersStatus(allowed = true, exact = true, push = PushState.ON, said = R.string.set_push_test_sent))
+    @Test fun `all is well`() = shots("reminders-on", RemindersStatus(on = true, sent = true))
 
-    @Test fun `notifications are off`() = shots("reminders-off", RemindersStatus(allowed = false, exact = false, push = PushState.NOT_CONFIGURED))
+    @Test fun `notifications are off`() = shots("reminders-off", RemindersStatus(on = false, push = PushState.NOT_CONFIGURED))
 
-    @Test fun `the phone blocks notifications`() = shots("reminders-blocked", RemindersStatus(allowed = false, exact = true, push = PushState.NOT_IN_BUILD, blocked = true))
+    @Test fun `nothing comes from the server`() = shots("reminders-push", RemindersStatus(on = true, push = PushState.NOT_IN_BUILD))
 
     private fun shots(name: String, status: RemindersStatus) {
         dir.mkdirs()
@@ -52,9 +55,9 @@ class RemindersScreenshotTest {
 
     @Composable
     private fun Block(status: RemindersStatus) {
-        Column(Modifier.fillMaxSize().background(TickTheme.colors.bg).padding(TickTheme.spacing.page)) {
-            Text(stringResource(R.string.set_notifications), style = TickTheme.type.heading, color = TickTheme.colors.text, modifier = Modifier.padding(bottom = TickTheme.spacing.pad))
-            RemindersSettingsContent(status, onTest = {}, onOpenNotificationSettings = {}, onOpenExactSetting = {})
+        Column(Modifier.fillMaxSize().background(TickTheme.settingsPage).padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+            RowHeading(stringResource(R.string.nat_head_check))
+            RowGroup { RemindersSettingsContent(status, onTest = {}) }
         }
     }
 }

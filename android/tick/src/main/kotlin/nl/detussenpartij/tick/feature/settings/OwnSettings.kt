@@ -1,9 +1,5 @@
 package nl.detussenpartij.tick.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,27 +8,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import nl.detussenpartij.tick.BlockSwitch
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.BuildConfig
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.UnsentText
-import nl.detussenpartij.tick.ValueLine
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
+import nl.detussenpartij.tick.core.design.FactRow
+import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.LocalLookStore
+import nl.detussenpartij.tick.core.design.OpenRow
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.Tell
-import nl.detussenpartij.tick.core.design.TextSize
 import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
-import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.SettingsFind
 import nl.detussenpartij.tick.core.feature.SettingsGroup
@@ -76,7 +71,8 @@ internal object OwnSettings {
             ),
             // The language the app is in now, also when it follows the phone: this text is itself in that language.
             line = { SettingsLine.Says(stringResource(R.string.nat_now_language)) },
-            card = false,
+            place = SettingsPlace.Boxes,
+            info = { stringResource(R.string.nat_info_phone) },
             content = { DisplayBlock() },
         ),
         // Under the background photo, in a box of its own.
@@ -86,7 +82,7 @@ internal object OwnSettings {
             group = SettingsGroup.Display,
             order = 30,
             words = R.string.nat_find_language,
-            card = false,
+            place = SettingsPlace.Boxes,
             content = { LanguageBlock() },
         ),
         // With the notifications, as in the web app.
@@ -105,6 +101,7 @@ internal object OwnSettings {
             group = SettingsGroup.Account,
             order = 10,
             words = R.string.nat_find_account,
+            place = SettingsPlace.Boxes,
             content = { AccountBlock() },
         ),
         SettingsSection(
@@ -113,6 +110,8 @@ internal object OwnSettings {
             group = SettingsGroup.Account,
             order = 90,
             words = R.string.nat_find_logout,
+            place = SettingsPlace.Boxes,
+            info = { stringResource(R.string.nat_logout_note) },
             content = { LogoutBlock() },
         ),
         SettingsSection(
@@ -135,7 +134,6 @@ internal object OwnSettings {
             place = SettingsPlace.Page,
             icon = TickIcons.Sliders,
             subtitle = { stringResource(R.string.nat_features_sub) },
-            card = false,
             content = { FeaturesBlock() },
         ),
     )
@@ -165,14 +163,11 @@ internal fun whoAndWhere(): Pair<String?, String> {
     return userName?.takeIf { it.isNotBlank() } to (account as? AccountState.LoggedIn)?.base.orEmpty().substringAfter("://")
 }
 
-/** The account on this phone: who is logged in, and where. */
+/** The account on this phone: who is logged in, and where. As its row on the start screen, but nothing to tap. */
 @Composable
 private fun AccountBlock() {
     val (name, address) = whoAndWhere()
-    Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.gap)) {
-        name?.let { ValueLine(stringResource(R.string.nat_phone_user), it) }
-        ValueLine(stringResource(R.string.set_address), address)
-    }
+    RowGroup { FactRow(name ?: stringResource(R.string.set_account), address, RowIcon.Letter(name ?: address)) }
 }
 
 /**
@@ -183,14 +178,12 @@ private fun AccountBlock() {
 private fun CounterBlock() {
     val store = LocalLookStore.current
     val look by store.look.collectAsState()
-    BlockSwitch(stringResource(R.string.nat_counter), look.counter) { on -> store.change { it.copy(counter = on) } }
-    BlockText(stringResource(R.string.nat_counter_note), quiet = true)
+    SwitchRow(stringResource(R.string.nat_counter), look.counter, stringResource(R.string.nat_counter_row)) { on -> store.change { it.copy(counter = on) } }
 }
 
 /** Logging out, after a question that says what would be lost. */
 @Composable
 private fun LogoutBlock() {
-    val sp = TickTheme.spacing
     val colors = TickTheme.colors
     val type = TickTheme.type
     val repo = LocalRepository.current
@@ -200,10 +193,7 @@ private fun LogoutBlock() {
     var confirm by question
     val errand = rememberLoginErrand("logout") { question }
 
-    BlockText(stringResource(R.string.nat_logout_note), quiet = true)
-    OutlinedButton(onClick = { confirm = true }, shape = TickTheme.shapes.control, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.ui_logout), style = type.label, color = colors.danger)
-    }
+    RowGroup { OpenRow(stringResource(R.string.ui_logout), danger = true) { confirm = true } }
 
     if (confirm) {
         val besides by produceState(emptyList<Unsent>(), repo) { value = repo.unsentBesides() }
@@ -228,9 +218,13 @@ private fun LogoutBlock() {
 /** About the app: the version, which build it is and how fast it started. */
 @Composable
 private fun AboutBlock() {
-    BlockText(stringResource(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()))
-    BlockText(stringResource(if (BuildConfig.PLAY_STORE) R.string.nat_phone_build_play else R.string.nat_phone_build_general), quiet = true)
     val first = StartTimer.toFirstFrameMs
     val full = StartTimer.toFullyDrawnMs
-    if (first != null && full != null) BlockText(stringResource(R.string.nat_start_times, first.toString(), full.toString()), quiet = true)
+    RowGroup {
+        FactRow(
+            stringResource(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()),
+            stringResource(if (BuildConfig.PLAY_STORE) R.string.nat_phone_build_play else R.string.nat_phone_build_general),
+        )
+    }
+    if (first != null && full != null) InfoLine(stringResource(R.string.nat_start_times, first.toString(), full.toString()))
 }

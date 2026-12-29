@@ -32,6 +32,8 @@ import nl.detussenpartij.tick.core.web.WebMap
  * @property title the name in Settings and in the top bar; [note] says what is in it and [words] are other words the
  *   search of Settings finds it by.
  * @property group and [order]: its place in Settings.
+ * @property icon in front of its row; null where the other rows of its page have none.
+ * @property info what the explanation at the foot of its page says of it.
  * @property shows does this block exist for this person on this Tick? The same condition as the web app's own
  *   Settings (public/settingsview.js), from the same answers of the server.
  * @property ready how to see that the page shows what it was opened for (`WebPage`).
@@ -44,7 +46,8 @@ internal class WebPageEntry(
     @param:StringRes val words: Int,
     val group: SettingsGroup,
     val order: Int,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    @param:StringRes val info: Int? = null,
     val ready: String = WebHost.SETTINGS_READY,
     val shows: (ServerConfig) -> Boolean = { true },
 )
@@ -87,10 +90,10 @@ object WebPagesFeature : Feature {
 
     internal val PAGES = listOf(
         // The photo behind the lists, for the whole account. The row stands in a block that is no page by itself: see BACKGROUND_READY.
-        WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, TickIcons.Palette, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
+        WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, info = R.string.nat_info_background, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
         WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
         WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
-        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_linked_cal, R.string.nat_linked_cal_note, R.string.nat_find_web_calendar, SettingsGroup.Calendars, 20, TickIcons.Calendar) { it.flag(CALENDAR_FLAG) },
+        WebPageEntry("calendar", "/?settings=calendar", R.string.nat_linked_cal, R.string.nat_linked_cal_note, R.string.nat_find_web_calendar, SettingsGroup.Calendars, 20) { it.flag(CALENDAR_FLAG) },
         WebPageEntry("hatrigger", "/?settings=hatrigger", R.string.nat_web_hatrigger, R.string.nat_web_hatrigger_note, R.string.nat_find_hatrigger, SettingsGroup.Advanced, 10, TickIcons.Bolt),
         WebPageEntry("advanced", "/?settings=advanced", R.string.nat_web_advanced, R.string.nat_web_advanced_note, R.string.nat_find_keys, SettingsGroup.Advanced, 20, TickIcons.Data),
     )
@@ -153,6 +156,7 @@ object WebPagesFeature : Feature {
             place = SettingsPlace.Screen(WEB, page.id),
             icon = page.icon,
             subtitle = { stringResource(page.note) },
+            info = page.info?.let { sentence -> { stringResource(sentence) } },
             line = if (page.group == SettingsGroup.Calendars) ({ calendarLine() }) else null,
         )
     } + listOfNotNull(

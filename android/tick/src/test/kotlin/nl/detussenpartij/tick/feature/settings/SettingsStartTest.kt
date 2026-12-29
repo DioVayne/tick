@@ -284,7 +284,7 @@ class SettingsStartTest {
             assertTrue("a result is ${touchSize(s(R.string.set_week_start))} dp", touchSize(s(R.string.set_week_start)) >= 48f)
             click(s(R.string.set_week_start))
             assertEquals(settings("timeprefs.week"), stack.current)
-            assertTrue("the screen of its group: ${all()}", isHeading(s(R.string.nat_group_time)) && inView(s(R.string.set_week_sun)))
+            assertTrue("the screen of its group: ${all()}", isHeading(s(R.string.nat_group_time)) && inView(s(R.string.set_week_start)))
             back()
             assertEquals("the search is still there", word, text(search))
             assertTrue(canTap(s(R.string.set_week_start)))
@@ -418,7 +418,7 @@ class SettingsStartTest {
             click(s(R.string.set_week_start))
             turn()
             assertEquals(settings("timeprefs.week"), stack.current)
-            assertTrue(all().toString(), inView(s(R.string.set_week_sun)))
+            assertTrue(all().toString(), inView(s(R.string.set_week_start)))
             back()
             assertEquals("sunday", text(search))
         }
@@ -429,7 +429,7 @@ class SettingsStartTest {
         app(sample.tick, "en", today, settings(), width = 900) { stack ->
             type(s(R.string.nat_set_search), "sunday")
             click(s(R.string.set_week_start))
-            assertTrue(all().toString(), inView(s(R.string.set_week_sun)) && text(s(R.string.nat_set_search)) == "sunday")
+            assertTrue(all().toString(), inView(s(R.string.set_week_start)) && text(s(R.string.nat_set_search)) == "sunday")
             assertEquals(settings(), stack.current)
         }
     }
@@ -451,7 +451,7 @@ class SettingsStartTest {
         val server = sample.tick.features.context.server
         sample.tick.features.setServerConfig(server.copy(flags = server.flags + ("calendarFeeds" to true)))
         app(sample.tick, "en", today, settings(TickLinks.PHONECAL)) {
-            assertTrue(all().toString(), isHeading(s(R.string.nat_head_calendars)) && inView(s(R.string.nat_phonecal_help)))
+            assertTrue(all().toString(), isHeading(s(R.string.nat_head_calendars)) && inView(s(R.string.nat_phonecal_button)))
         }
         app(sample.tick, "en", today, settings("places")) {
             assertTrue(all().toString(), isHeading(s(R.string.set_places)) && inView(s(R.string.nat_use_places)))
@@ -463,23 +463,30 @@ class SettingsStartTest {
 
     // ---------- the settings of the account ----------
 
-    @Test fun `what counts for all devices says so, once in a card`() = both { lang ->
+    @Test fun `what counts for all devices, or only here, is said once at the foot of the page`() = both { lang ->
+        /** The explanation is one text of all its sentences. */
+        fun AppStage.foot(vararg says: Int) = assertEquals("${all()}", 1, all().count { it == says.joinToString(" ") { s(it) } })
         val sample = SettingsTick(lang)
         app(sample.tick, lang, today, group(SettingsGroup.Notify)) {
-            assertEquals("with the reminders: ${all()}", 1, all().count { it == s(R.string.nat_display_account) })
-            assertTrue("not above what is only of this phone: ${all()}", all().indexOf(s(R.string.nat_display_account)) in 0..<all().indexOf(s(R.string.nat_counter)))
+            foot(R.string.nat_info_times, R.string.nat_info_at_places)
         }
         app(sample.tick, lang, today, group(SettingsGroup.Places)) {
-            assertEquals("with the places and with driving mode: ${all()}", 2, all().count { it == s(R.string.nat_display_account) })
+            foot(R.string.nat_info_location, R.string.nat_info_places_drive)
+            sample.tick.features.context.user.set("drive", false)
+            settle()
+            foot(R.string.nat_info_location, R.string.nat_info_places)
         }
         app(sample.tick, lang, today, group(SettingsGroup.Tasks)) {
-            assertEquals("the party and Tidy up: ${all()}", 2, all().count { it == s(R.string.nat_display_account) })
+            foot(R.string.nat_info_celebrate_tidy)
+            sample.tick.features.context.user.set("celebrate", false)
+            settle()
+            foot(R.string.nat_info_tidy)
         }
         app(sample.tick, lang, today, group(SettingsGroup.Time)) {
-            assertEquals(all().toString(), 1, all().count { it == s(R.string.nat_display_account) })
+            foot(R.string.nat_info_everywhere)
         }
         app(sample.tick, lang, today, group(SettingsGroup.Display)) {
-            assertEquals(all().toString(), 0, all().count { it == s(R.string.nat_display_account) })
+            foot(R.string.nat_info_phone)
         }
     }
 
@@ -496,10 +503,10 @@ class SettingsStartTest {
     @Test fun `on an older Tick the app has what it always had, and says what is only in the browser`() {
         val old = SettingsTick("en") { appSettings = false }
         app(old.tick, "en", today, group(SettingsGroup.Tasks)) {
-            assertEquals("the party and Tidy up: ${all()}", 2, all().count { it == s(R.string.nat_web_only) })
+            assertEquals("once for the party and Tidy up: ${all()}", 1, all().count { it == s(R.string.nat_web_only) })
         }
         app(old.tick, "en", today, group(SettingsGroup.Notify)) {
-            assertFalse(all().toString(), has(s(R.string.set_reminder_time)) || has(s(R.string.set_overdue)))
+            assertFalse(all().toString(), has(s(R.string.set_reminder_time)) || has(s(R.string.nat_overdue)))
             assertTrue(has(s(R.string.nat_no_notice)))
         }
         app(old.tick, "en", today, group(SettingsGroup.Account)) {

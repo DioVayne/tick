@@ -351,15 +351,7 @@
     <string name="push_failed_server">Dat lukte niet: serverfout %1$s. Probeer het opnieuw.</string>
     <string name="set_notifications">Meldingen</string>
     <string name="set_push_test">Stuur testmelding</string>
-    <string name="set_push_on_and_test">Aanzetten en testmelding sturen</string>
-    <string name="set_push_off_hint">Meldingen staan uit op dit apparaat. De knop zet ze eerst aan en stuurt dan een testmelding.</string>
-    <string name="set_push_blocked_app">Je telefoon staat nog geen meldingen van Tick toe. Open de Instellingen van je telefoon › Apps › Tick › Meldingen en zet Meldingen toestaan aan, en ook alle categorieën daaronder. Kom daarna terug en tik op de knop hierboven.</string>
     <string name="set_push_test_sent">Testmelding verstuurd</string>
-    <string name="set_push_on_test">Meldingen aan. Testmelding verstuurd.</string>
-    <string name="reminders_open_settings">Open de meldingsinstellingen</string>
-    <string name="reminders_exact_on">Herinneringen komen op de minuut.</string>
-    <string name="reminders_exact_off">Je telefoon mag herinneringen een paar minuten later tonen. Sta \"Wekkers en herinneringen\" toe voor Tick om ze op de minuut te krijgen.</string>
-    <string name="reminders_exact_open">Op de minuut toestaan</string>
     <string name="reminders_push_busy">Verbinden met de meldingsdienst…</string>
     <string name="reminders_push_none">Deze Tick stuurt nog geen meldingen naar de app. Herinneringen aan je eigen taken werken wel.</string>
     <string name="reminders_push_build">Deze versie van de app kan geen meldingen van Tick ontvangen. Herinneringen aan je eigen taken werken wel.</string>
@@ -372,7 +364,6 @@
     <!-- {place} -->
     <string name="nat_loc_almost">📍 Bijna bij %1$s</string>
     <string name="nat_loc_done">Afvinken</string>
-    <string name="nat_loc_button">Locatiemeldingen aanzetten</string>
     <!-- {missing} -->
     <string name="nat_loc_status_missing">Nog nodig: %1$s</string>
     <!-- {count}, {max} -->
@@ -403,7 +394,7 @@
     <string name="nat_road_car">In de auto</string>
     <string name="nat_road_bike">Op de fiets</string>
     <string name="nat_geolog_copied">Logboek gekopieerd</string>
-    <string name="nat_geolog_copy">Kopiëren</string>
+    <string name="nat_geolog_copy">Logboek kopiëren</string>
     <string name="nat_geolog_empty">Er is nog niets gebeurd.</string>
     <!-- {n} -->
     <string name="nat_geolog_event_enter">Android meldde: aankomst (plekken: %1$s)</string>
@@ -411,7 +402,6 @@
     <string name="nat_geolog_event_error">Android meldde een fout: %1$s</string>
     <!-- {n} -->
     <string name="nat_geolog_event_exit">Android meldde: vertrek (plekken: %1$s)</string>
-    <string name="nat_geolog_help">Wat Tick met je plekken deed: aanmelden bij Android (met hoe groot elke cirkel was), wanneer je onderweg was, wat Android meldde, wat het vangnet zag en of er een melding kwam. Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
     <!-- {km} -->
     <string name="nat_geolog_km">%1$s km</string>
     <!-- {m} -->
@@ -478,8 +468,6 @@
     <string name="nat_road_status_location">Werkt pas als locatiemeldingen aan staan.</string>
     <string name="nat_road_settings_hint">Sta “Fysieke activiteit” toe onder Rechten</string>
     <string name="nat_battery_dialog_title">Batterijbesparing</string>
-    <string name="nat_battery_status_free">Batterij: Tick mag op de achtergrond verversen</string>
-    <string name="nat_battery_status_limited">Batterij: Android kan Tick op de achtergrond afremmen (widget en locatiemeldingen)</string>
     <string name="nat_battery_button">Batterijbeperking uitzetten</string>
     <string name="nat_battery_settings_hint">Kies Batterij en dan Onbeperkt.</string>
     <!-- {brand} -->
@@ -492,7 +480,6 @@
     <string name="nat_battery_steps_huawei">1. Instellingen → Batterij → App starten → Tick: zet Automatisch beheren uit.\n2. In het venster dat opent: zet Automatisch starten, Secundair starten en Op achtergrond uitvoeren aan.\nDe namen kunnen per versie iets verschillen.</string>
     <string name="nat_battery_steps_other">1. Instellingen → Apps → Tick → Batterijgebruik van app (of Batterij): kies Onbeperkt.\n2. Controleer dat meldingen van Tick aanstaan, ook Locatiemeldingen.\nDe namen kunnen per telefoon iets verschillen.</string>
     <string name="nat_placecheck_button">Proefmelding over 15 seconden</string>
-    <string name="nat_placecheck_help">Tik op de knop, vergrendel je telefoon en wacht. Na 15 seconden stuurt Tick een proefmelding, dezelfde soort als bij een plek. Zo zie je of meldingen doorkomen op een vergrendeld scherm. Je locatie wordt hiermee niet gecontroleerd.</string>
     <!-- {seconds} -->
     <string name="nat_placecheck_late">%1$s seconden te laat</string>
     <string name="nat_placecheck_notification_text">Zo komt een plekmelding binnen. Tik om de uitslag te zien.</string>
@@ -784,11 +771,6 @@
     <string name="nat_widget_about">Je taken, met een rondje om af te vinken en een plus voor een nieuwe.</string>
     <string name="nat_widget_off">De widget staat uit</string>
     <string name="nat_widget_off_hint">Zet hem aan in Tick: Instellingen › Widget.</string>
-    <string name="nat_widget_help">Tick op je startscherm: je taken, een rondje om ze af te vinken en een plus voor een nieuwe. Houd het startscherm ingedrukt, kies Widgets en dan Tick.</string>
-    <!-- {n} -->
-    <string name="nat_widget_count_one">%1$s widget op je startscherm</string>
-    <!-- {n} -->
-    <string name="nat_widget_count_many">%1$s widgets op je startscherm</string>
     <string name="nat_refresh">Vernieuwen</string>
     <!-- {time} -->
     <string name="nat_refresh_synced">Verversen (bijgewerkt %1$s)</string>
@@ -1050,22 +1032,19 @@
     <string name="ai_left_pct">Je hebt nog %1$s%% van je AI-tegoed voor vandaag.</string>
     <string name="voice_offline">Taken inspreken kan alleen met verbinding.</string>
     <string name="nat_phonecal_title">Agenda\'s van deze telefoon</string>
-    <string name="nat_phonecal_help">Tick kan de agenda\'s gebruiken die al op deze telefoon staan (Google, Samsung, Outlook-app), zonder adres. Tick weet dan wanneer je bezet bent, ook op je computer. Alleen de titel en tijden van de komende 6 weken gaan naar je Tick, ongeveer elk kwartier. Tick leest alleen: het verandert nooit iets in je agenda.</string>
     <string name="nat_phonecal_button">Agenda\'s van deze telefoon gebruiken</string>
     <string name="nat_phonecal_none">Er staan geen agenda\'s op deze telefoon.</string>
     <string name="nat_phonecal_unnamed">Agenda</string>
-    <!-- {name}, {account} -->
-    <string name="nat_phonecal_item">%1$s (%2$s)</string>
     <!-- {max} -->
     <string name="nat_phonecal_too_many">Hooguit %1$s agenda\'s per telefoon.</string>
     <string name="nat_phonecal_sending">Bezig met sturen naar Tick…</string>
-    <string name="nat_phonecal_status_off">Vink een agenda aan om hem in Tick te gebruiken.</string>
+    <string name="nat_phonecal_status_off">Zet een agenda aan om hem in Tick te gebruiken.</string>
     <string name="nat_phonecal_status_waiting">Nog niet gestuurd; dat gebeurt bij de volgende verversing.</string>
     <!-- {n}, {when} -->
     <string name="nat_phonecal_status_on_one">%1$s agenda in Tick · laatst gestuurd %2$s</string>
     <!-- {n}, {when} -->
     <string name="nat_phonecal_status_on_many">%1$s agenda\'s in Tick · laatst gestuurd %2$s</string>
-    <string name="nat_phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik op de knop om het weer toe te staan.</string>
+    <string name="nat_phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik hierboven om het weer toe te staan.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sturen lukte niet: %1$s. Tick probeert het bij de volgende verversing opnieuw.</string>
     <string name="nat_phonecal_error_read">De agenda\'s op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.</string>
@@ -1079,7 +1058,7 @@
     <string name="nat_voice_kept_text">Wat je insprak staat nog op deze telefoon. Zal Tick er taken van maken?</string>
     <string name="nat_voice_kept_go">Maak taken</string>
     <string name="nat_voice_kept_later">Later</string>
-    <string name="nat_voice_help">De microfoon in de balk “Nieuwe taak…”, in de kaart voor een nieuwe taak en in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Opslaan tikt. Hooguit een minuut, en alleen met verbinding.</string>
+    <string name="nat_voice_help">De microfoon in de balk “Nieuwe taak…”, in de kaart voor een nieuwe taak en in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Opslaan tikt.</string>
     <string name="nat_update_channel">App-updates</string>
     <!-- {version} -->
     <string name="nat_update_title">Tick %1$s is beschikbaar</string>
@@ -1104,7 +1083,6 @@
     <string name="nat_pair_relink_title">Deze telefoon opnieuw verbinden?</string>
     <!-- {host} -->
     <string name="nat_pair_relink_text">De Tick-app gaat het account gebruiken waarmee je nu bent ingelogd op %1$s. Ga alleen verder als je dit zelf deed, in Tick op deze telefoon.</string>
-    <string name="nat_phone_user">Ingelogd als</string>
     <string name="nat_phone_perms_title">Toestemmingen</string>
     <string name="nat_phone_perms_ok">Alles wat de functies die je gebruikt nodig hebben, is toegestaan.</string>
     <string name="nat_phone_perms_note">Alleen wat de functies die aan staan nodig hebben. Zet je een functie uit in Instellingen, dan verdwijnt haar regel.</string>
@@ -1114,7 +1092,7 @@
     <string name="nat_phone_perm_notifications">Meldingen</string>
     <string name="nat_phone_perm_notifications_for">Voor herinneringen en locatiemeldingen.</string>
     <string name="nat_phone_perm_exact">Wekkers en herinneringen</string>
-    <string name="nat_phone_perm_exact_for">Zodat een herinnering op de minuut afgaat, niet een paar minuten te laat.</string>
+    <string name="nat_phone_perm_exact_for">Zodat een herinnering op de minuut afgaat. Zonder dit kan hij tot een uur te laat komen.</string>
     <string name="nat_phone_perm_location">Locatie</string>
     <string name="nat_phone_perm_location_for">Voor locatiemeldingen. Je locatie blijft op deze telefoon.</string>
     <string name="nat_phone_perm_always">Locatie: altijd toestaan</string>
@@ -1160,7 +1138,7 @@
     <string name="nat_web_account">Naam, e-mail en wachtwoord</string>
     <string name="nat_web_account_note">Ook elders uitloggen en je account verwijderen</string>
     <string name="nat_web_data">Importeren en reservekopie</string>
-    <string name="nat_web_data_note">Een reservekopie downloaden of terugzetten, importeren uit een andere app, verhuizen naar een andere Tick</string>
+    <string name="nat_web_data_note">Bewaren, terugzetten of verhuizen</string>
     <string name="nat_web_close">Sluiten</string>
     <string name="nat_web_loading">Bezig met openen…</string>
     <string name="nat_web_offline">Voor deze pagina is een verbinding nodig.</string>
@@ -1401,9 +1379,6 @@
     <string name="set_places_one">1 plek</string>
     <!-- {count} -->
     <string name="set_places_count">%1$s plekken</string>
-    <string name="set_no_places">Nog geen plekken. Voeg er een toe om hem snel bij een taak te kiezen.</string>
-    <string name="set_place_edit">Wijzigen</string>
-    <string name="set_place_add">+ Plek toevoegen</string>
     <string name="nat_place_recent">Laatst gebruikt</string>
     <string name="nat_place_added">Toegevoegd. Kies de volgende plek, of tik op Gebruik deze plekken.</string>
     <string name="att_title">Bijlagen</string>
@@ -1462,7 +1437,6 @@
     <string name="set_timezone">Tijdzone</string>
     <string name="set_timezone_device">Van dit apparaat</string>
     <string name="set_reminder_time">Herinnering zonder tijd</string>
-    <string name="set_reminder_time_note">Geldt als je alleen een datum kiest</string>
     <string name="set_day_reset">Wanneer verloopt een taak?</string>
     <string name="set_day_reset_pre">Na</string>
     <string name="set_day_reset_post">uur</string>
@@ -1470,7 +1444,6 @@
     <string name="set_week_start">Week begint op</string>
     <string name="set_week_mon">Maandag</string>
     <string name="set_week_sun">Zondag</string>
-    <string name="set_overdue">Dagelijks herinneren aan verlopen taken</string>
     <string name="set_overdue_time">Tijd van de herinnering aan verlopen taken</string>
     <string name="set_overdue_note">Afvinken of naar morgen, meteen vanuit de melding</string>
     <!-- {reason} -->
@@ -1503,7 +1476,6 @@
     <string name="set_app_version">app %1$s</string>
     <string name="set_fix_location">Locatieherinneringen hebben altijd toegang tot je locatie nodig. Open Instellingen → Apps → Tick → Locatie → Altijd toestaan.</string>
     <string name="set_fix_notifications">Meldingen staan uit voor Tick. Open Instellingen → Apps → Tick → Meldingen en zet ze aan.</string>
-    <string name="set_this_device">Alleen dit apparaat</string>
     <string name="set_language">Taal</string>
     <string name="set_lang_auto">Automatisch</string>
     <string name="set_lang_en">English</string>
@@ -1566,7 +1538,6 @@
     <string name="help_guide">Volledige handleiding</string>
     <string name="help_guide_note">Alles stap voor stap, in het Engels, op GitHub</string>
     <string name="nat_news_new">Nieuw</string>
-    <string name="nat_display_account">Op al je apparaten</string>
     <string name="nat_features_sub">Zet weg wat je niet gebruikt</string>
     <string name="nat_features_note">Wat uit staat, zie je niet en doet niets op de achtergrond.</string>
     <!-- {what} -->
@@ -1613,18 +1584,17 @@
     <string name="nat_line_condall">Tijd, plek en seintje samen: pas een melding als alles klopt.</string>
     <string name="nat_line_drive">Een groot, eenvoudig scherm tijdens het rijden.</string>
     <string name="nat_line_timeprefs">Tijdzone, het tijdstip van een herinnering zonder tijd en de eerste dag van de week.</string>
-    <string name="nat_line_devices">De telefoons en browsers van je account.</string>
+    <string name="nat_line_devices">De telefoons en browsers van je account</string>
     <string name="hatrigger_settings">Home Assistant</string>
-    <string name="nat_counter_note">Het getal bij Vandaag in de balk onderin: taken voor vandaag, te laat meegeteld; rood als er iets te laat is. Op dit apparaat.</string>
     <string name="nat_find_counter">getal cijfer teller vandaag rood icoon balk op het teller icoon</string>
     <string name="nat_web_hatrigger">Home Assistant</string>
-    <string name="nat_web_hatrigger_note">De koppeling met Home Assistant, en wie jouw triggers mag gebruiken</string>
+    <string name="nat_web_hatrigger_note">De koppeling, en wie je triggers mag gebruiken</string>
     <string name="nat_web_advanced">Sleutels en webhook</string>
     <string name="nat_web_advanced_note">Voor koppelingen met andere apps</string>
     <string name="nat_web_ai">AI-functies</string>
     <string name="nat_web_ai_note">AI-functies aan- of uitzetten, en je tegoed van vandaag</string>
     <string name="nat_web_admin">Beheer van deze Tick</string>
-    <string name="nat_web_admin_note">Opent deze Tick in je browser. Log daar in om accounts en meldingen te beheren.</string>
+    <string name="nat_web_admin_note">Opent in je browser, log daar in</string>
     <string name="nat_opens_in_browser">Opent in je browser</string>
     <string name="nat_login_demo">Eerst proberen (demo)</string>
     <string name="nat_forgot_note">Nieuw wachtwoord aangevraagd? Open de link in de mail, kies een wachtwoord en log daarna hier in.</string>
@@ -1810,14 +1780,53 @@
     <string name="nat_now_cal_many">%1$s gekoppeld</string>
     <string name="nat_now_week_mon">Week begint op maandag</string>
     <string name="nat_now_week_sun">Week begint op zondag</string>
-    <string name="nat_notify_on">Meldingen staan aan</string>
-    <string name="nat_notify_off">Meldingen staan uit</string>
-    <string name="nat_notify_test">Test</string>
-    <string name="nat_loc_on">Locatiemeldingen staan aan</string>
-    <string name="nat_loc_off">Locatiemeldingen werken nog niet</string>
-    <string name="nat_drive_note">Een groot, eenvoudig scherm tijdens het rijden. Gebruikt je locatie alleen op deze telefoon en alleen zolang Tick open is.</string>
     <string name="nat_no_notice">Komt een melding niet?</string>
     <string name="nat_no_notice_note">Kijk wat je telefoon toestaat</string>
+    <string name="nat_notify_is_off">Meldingen staan uit</string>
+    <string name="nat_notify_is_off_do">Je krijgt geen herinneringen op deze telefoon.</string>
+    <string name="nat_notify_blocked">Je telefoon staat meldingen niet toe</string>
+    <string name="nat_notify_blocked_ask">Zonder toestemming krijg je geen herinneringen.</string>
+    <string name="nat_notify_blocked_open">Zet ze aan in de instellingen van je telefoon.</string>
+    <string name="nat_loc_always">Sta locatie altijd toe</string>
+    <string name="nat_loc_always_ask">Anders komt er geen melding als Tick dicht is.</string>
+    <string name="nat_loc_phone_off">Locatie staat uit op je telefoon</string>
+    <string name="nat_loc_phone_off_do">Tick weet dan niet waar je bent.</string>
+    <string name="nat_info_phone">Geldt alleen op deze telefoon.</string>
+    <string name="nat_info_everywhere">Geldt op al je apparaten.</string>
+    <string name="nat_info_background">De achtergrondfoto geldt op al je apparaten.</string>
+    <string name="nat_info_times">De tijden gelden op al je apparaten.</string>
+    <string name="nat_info_at_places">Locatiemeldingen zet je aan bij Locaties.</string>
+    <string name="nat_info_location">Je locatie blijft op deze telefoon.</string>
+    <string name="nat_info_places">Je plekken gelden op al je apparaten.</string>
+    <string name="nat_info_places_drive">Je plekken en de rijmodus gelden op al je apparaten.</string>
+    <string name="nat_info_phonecal">Tick leest je agenda alleen en verandert er nooit iets in. Alleen de titels en tijden van de komende 6 weken gaan naar je Tick.</string>
+    <string name="nat_info_celebrate">Bij afvinken geldt op al je apparaten.</string>
+    <string name="nat_info_tidy">Opruimen geldt op al je apparaten.</string>
+    <string name="nat_info_celebrate_tidy">Bij afvinken en Opruimen gelden op al je apparaten.</string>
+    <string name="nat_info_widget">Zo zet je hem neer: houd je startscherm ingedrukt, kies Widgets en dan Tick.</string>
+    <string name="nat_info_ai">Deze functies delen één tegoed per dag. De schakelaars gelden alleen op deze telefoon, niet in je browser.</string>
+    <string name="nat_info_voice">Hooguit een minuut, en alleen met verbinding.</string>
+    <string name="nat_info_placecheck">Vergrendel je telefoon na het tikken en wacht. Zo zie je of meldingen doorkomen; je locatie wordt niet gecontroleerd.</string>
+    <string name="nat_info_geolog">Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
+    <string name="nat_info_browsers">Tik op een browser om hem te verwijderen.</string>
+    <string name="nat_overdue">Verlopen taken</string>
+    <!-- {time} -->
+    <string name="nat_every_day_at">Elke dag om %1$s</string>
+    <!-- {time} -->
+    <string name="nat_time_date_only">%1$s, als je alleen een datum kiest</string>
+    <string name="nat_counter_row">Rood als er iets te laat is</string>
+    <string name="nat_test_off">Zet eerst meldingen aan</string>
+    <string name="nat_road_row">Kijkt vaker waar je bent als je rijdt of fietst</string>
+    <string name="nat_drive_row">Groot, eenvoudig scherm in de auto</string>
+    <string name="nat_tidy_row">Haalt oude taken een voor een terug</string>
+    <!-- {n} -->
+    <string name="nat_ai_on">%1$s aan</string>
+    <string name="nat_placecheck_row">Komt na 15 seconden, ook met het scherm op slot</string>
+    <string name="nat_update_row">Zoeken naar een nieuwe versie</string>
+    <string name="nat_battery_late">Herinneringen, locatiemeldingen en de widget kunnen dan te laat zijn.</string>
+    <string name="nat_place_add">Plek toevoegen</string>
+    <string name="nat_notify_ask_title">Meldingen uitzetten?</string>
+    <string name="nat_notify_ask_text">Je krijgt dan geen herinneringen op deze telefoon.</string>
     <string name="nat_celebrate_note">Staan animaties uit op je telefoon, dan blijft het rustig.</string>
     <string name="nat_phone_perms_all">Alles is toegestaan</string>
     <string name="nat_battery_title">Batterij</string>
@@ -1831,7 +1840,7 @@
     <string name="nat_find_language">nederlands engels vertalen</string>
     <string name="nat_find_notify">meldingen testmelding pushmelding herinneringen alarm geluid afgaan aanzetten notificaties gebruiken op dit apparaat</string>
     <string name="nat_find_reminder_time">standaard tijdstip uur dag datum</string>
-    <string name="nat_find_overdue">te laat gemist elke dag vergeten ochtend achterstallig</string>
+    <string name="nat_find_overdue">te laat gemist elke dag dagelijks vergeten ochtend achterstallig herinneren herinnering aan verlopen taken</string>
     <string name="nat_find_places">plek aankomen aankomst vertrek weggaan locatie gps thuis winkel buurt</string>
     <string name="nat_find_place_list">plek plekken locaties favoriet favorieten adres kaart straal thuis winkel toevoegen wijzigen</string>
     <string name="nat_find_road">auto fiets rijden fietsen reizen onderweg</string>
@@ -1964,8 +1973,6 @@
     <string name="aim_title">Opruimen</string>
     <string name="ai_f_manager">Tickmanager met AI-hulp</string>
     <string name="ai_f_manager_note">Deelt oude taken in als klein, groot of onduidelijk, op titel en omschrijving, en helpt je per soort.</string>
-    <string name="nat_ai_intro">Deze functies gebruiken AI. Ze delen één tegoed per dag.</string>
-    <string name="nat_ai_phone">De schakelaars gelden voor deze telefoon. Wat hier uit staat, blijft werken in Tick in je browser.</string>
     <string name="ai_today">Je AI-tegoed vandaag</string>
     <string name="ai_bar_label">AI-tegoed vandaag gebruikt</string>
     <!-- {used}, {budget} -->
@@ -1987,6 +1994,6 @@
     <string name="locbar_hide">Verbergen</string>
     <string name="set_background">Achtergrondfoto</string>
     <string name="nat_line_background">Je foto achter de lijsten op deze telefoon.</string>
-    <string name="nat_web_background_note">Achter je lijsten, op al je apparaten</string>
+    <string name="nat_web_background_note">Achter je lijsten</string>
     <string name="nat_find_background">behang wallpaper afbeelding plaatje foto achter eigen</string>
 </resources>

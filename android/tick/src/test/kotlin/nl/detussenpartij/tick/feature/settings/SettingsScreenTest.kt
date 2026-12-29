@@ -144,7 +144,7 @@ class SettingsScreenTest {
         app(tick, "en", today, settings(), features = features) { stack ->
             assertTrue("the line of its group: ${all()}", has("EXTRA LINE"))
             click(s(R.string.nat_group_tasks))
-            assertTrue(isHeading(s(R.string.set_time_block)) && has("Inside the extra block") && has("Its second line"))
+            assertTrue(has("Inside the extra block") && has("Its second line"))
             click(s(R.string.nat_quick_title))
             assertEquals(settings("extrapage"), stack.current)
             assertTrue(has("Inside the extra page"))
@@ -159,7 +159,7 @@ class SettingsScreenTest {
             assertTrue("Advanced next to it: ${all()}", isHeading(s(R.string.set_advanced)) && has(s(R.string.nat_set_search)))
             assertFalse(has(s(R.string.set_density)))
             click(s(R.string.nat_features))
-            assertTrue("a page too: ${all()}", has(s(R.string.nat_features_note)) && has(s(R.string.nat_set_search)))
+            assertTrue("a page too: ${all()}", all().any { s(R.string.nat_features_note) in it } && has(s(R.string.nat_set_search)))
             assertEquals("no screen was opened for it", settings(), stack.current)
             back()
             assertTrue("Back from the page is its group: ${all()}", isHeading(s(R.string.set_advanced)))
@@ -243,7 +243,7 @@ class SettingsScreenTest {
 
     /** Robolectric's phone allows nothing by itself: location notifications are switched on, but the phone does not allow them. */
     @Test fun `a feature that is on and cannot work says what the phone does not allow yet, and its switch is off`() = both { lang ->
-        val tick = SampleTick(lang)
+        val tick = SampleTick(lang).also { it.phone = null }
         app(tick, lang, today, settings(OwnSettings.FEATURES)) {
             val name = tick.features.all.first { it.id == "places" }.let { s(R.string.nat_loc_channel) }
             assertTrue("why: ${all()}", all().any { s(R.string.nat_phone_perm_location) in it })

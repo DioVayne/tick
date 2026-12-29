@@ -228,7 +228,7 @@ class PlaceMapTest {
                         val texts = PlaceTexts(RuntimeEnvironment.getApplication())
                         assertTrue(all().toString(), has(home) && has(texts.radius(300)))
 
-                        click(s(R.string.set_place_add))
+                        click(s(R.string.nat_place_add))
                         assertEquals("the usual circle", 500, metres)
                         click(s(R.string.map_save))
                         assertTrue(all().toString(), has(s(R.string.map_name_needed)))
@@ -238,9 +238,9 @@ class PlaceMapTest {
                         slide(s(R.string.map_radius), 250f)
                         click(s(R.string.map_save))
                         assertEquals(Spot("Sanne", 52.6, 5.6, 250), saved(lines).single { it.name == "Sanne" }.spot)
-                        assertTrue("back in the list: ${all()}", has("Sanne") && has(s(R.string.set_place_add)))
+                        assertTrue("back in the list: ${all()}", has("Sanne") && has(s(R.string.nat_place_add)))
 
-                        click("${s(R.string.set_place_edit)}, Sanne")
+                        click("Sanne")
                         assertEquals("Sanne", text(s(R.string.map_favorite_name)))
                         assertEquals(52.6, pin.lat, 0.0)
                         type(s(R.string.map_favorite_name), "Sanne thuis")
@@ -251,7 +251,7 @@ class PlaceMapTest {
                         click(s(R.string.map_save))
                         assertEquals(Spot("Sanne thuis", 52.6, 5.6, 600), saved(lines).single { it.name == "Sanne thuis" }.spot)
 
-                        click("${s(R.string.set_place_edit)}, Sanne thuis")
+                        click("Sanne thuis")
                         click(s(R.string.map_delete))
                         assertTrue(all().toString(), has(s(R.string.map_delete_note)))
                         click(s(R.string.map_delete), last = true)
@@ -267,7 +267,7 @@ class PlaceMapTest {
         FakeMap().run {
             use {
                 app(lines, over = Screen.Destination(Dest.SETTINGS, "placelist")) {
-                    click(s(R.string.set_place_add))
+                    click(s(R.string.nat_place_add))
                     type(s(R.string.map_favorite_name), "Home")
                     click(s(R.string.map_save))
                     assertTrue(all().toString(), has(s(R.string.map_favorite_exists)))

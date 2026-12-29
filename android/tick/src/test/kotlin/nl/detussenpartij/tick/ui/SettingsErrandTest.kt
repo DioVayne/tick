@@ -79,13 +79,14 @@ class SettingsErrandTest {
 
     // ---------- the settings of the account ----------
 
-    /** Taps [tap] in the block, turns the phone before the server answered, and gives what it says when it has. */
-    private fun saves(content: @Composable () -> Unit, tap: String, shown: AppStage.() -> Boolean) {
+    /** Taps [tap] in the block, and [choose] in the window that opens; turns the phone before the server answered, and gives what it says when it has. */
+    private fun saves(content: @Composable () -> Unit, tap: String, choose: String? = null, shown: AppStage.() -> Boolean) {
         nothingSaid()
         val sample = SettingsTick("en")
         block(sample.tick, content) {
             val gate = sample.tick.slow(changes("/api/settings"))
             click(tap)
+            choose?.let { click(it) }
             gate.arrived()
             turn(891)
             assertTrue("$tap: the turned screen shows what was chosen: ${all()}", shown())
@@ -98,10 +99,10 @@ class SettingsErrandTest {
     }
 
     @Test fun `a setting that is being saved rests on the turned screen, and is not asked for twice`() {
-        saves({ TimePrefsSettings(TimePrefsPart.TIME) }, s(R.string.set_week_sun)) { isSelected(s(R.string.set_week_sun)) }
-        saves({ OverdueSettings() }, s(R.string.set_overdue)) { switchedOn(s(R.string.set_overdue)) == false }
+        saves({ TimePrefsSettings(TimePrefsPart.TIME) }, s(R.string.set_week_start), s(R.string.set_week_sun)) { has(s(R.string.set_week_sun)) }
+        saves({ OverdueSettings() }, s(R.string.nat_overdue)) { switchedOn(s(R.string.nat_overdue)) == false }
         saves({ DriveSettings() }, s(R.string.set_drive)) { switchedOn(s(R.string.set_drive)) == false }
-        saves({ CelebrateSettings() }, s(R.string.set_celebrate_pixel)) { isSelected(s(R.string.set_celebrate_pixel)) }
+        saves({ CelebrateSettings() }, s(R.string.set_celebrate), s(R.string.set_celebrate_pixel)) { has(s(R.string.set_celebrate_pixel)) }
     }
 
     // ---------- devices, and "Log in again" ----------
@@ -115,7 +116,7 @@ class SettingsErrandTest {
             val sample = SettingsTick("en") { refuseChange = true }
             app(sample.tick, tasks, devices) {
                 val remove = s(R.string.set_remove)
-                val row = all().first { it.startsWith("$remove, ") }
+                val row = "Firefox on Linux"
                 val gate = sample.tick.slow(changes("/api/push/subscribe"))
                 click(row)
                 click(remove, last = true)
@@ -137,14 +138,14 @@ class SettingsErrandTest {
         val sample = SettingsTick("en")
         app(sample.tick, tasks, devices) {
             val remove = s(R.string.set_remove)
-            val row = all().first { it.startsWith("$remove, ") }
+            val row = "Firefox on Linux"
             val gate = sample.tick.slow(changes("/api/push/subscribe"))
             click(row)
             click(remove, last = true)
             gate.arrived()
             turn(891)
             gate.release()
-            until("the other one can be removed") { all().any { it.startsWith("$remove, ") && canClick(it) } }
+            until("the other one can be removed") { canClick("Safari on iPhone") }
             assertFalse(has(row))
             assertEquals(1, sample.server.asked.count { it.startsWith("DELETE") })
         }

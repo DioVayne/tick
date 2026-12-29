@@ -23,7 +23,7 @@ import org.junit.Test
 
 /** Where everything lands in Settings: the groups, the headings in them, what an id opens, and the order of the switches. */
 class SettingsBlocksTest {
-    private fun section(id: String, order: Int, group: SettingsGroup = SettingsGroup.Tasks, heading: SettingsHeading? = null, place: SettingsPlace = SettingsPlace.Here) =
+    private fun section(id: String, order: Int, group: SettingsGroup = SettingsGroup.Tasks, heading: SettingsHeading? = null, place: SettingsPlace = SettingsPlace.Rows) =
         SettingsSection(id, R.string.set_time_block, group, order, R.string.nat_find_week, heading, place, listOf(SettingsFind(id, R.string.set_time_block, R.string.nat_find_week)))
 
     /** Every block of [group] as its heading and the ids under it. */
@@ -35,20 +35,18 @@ class SettingsBlocksTest {
         assertEquals(emptyList<SettingsGroup>(), SettingsBlocks.groups(emptyList()))
     }
 
-    @Test fun `what shares a heading stands together at the place of its first, the rest under its own title, rows in one box`() {
+    @Test fun `what shares a heading stands together at the place of its first, rows without one share a box, and what draws its own boxes stands alone`() {
         val road = SettingsHeading.OnTheRoad
         val sections = listOf(
-            section("later", 50, heading = road), section("alone", 20), section("first", 10, heading = road),
+            section("later", 50, heading = road), section("alone", 20, place = SettingsPlace.Boxes), section("first", 10, heading = road),
             section("row-a", 30, place = SettingsPlace.Page), section("row-b", 35, place = SettingsPlace.Screen("x")), section("end", 40),
             section("row-c", 60, place = SettingsPlace.Page),
         )
         assertEquals(
             listOf(
                 R.string.nat_head_road to listOf("first", "later"),
-                R.string.set_time_block to listOf("alone"),
-                null to listOf("row-a", "row-b"),
-                R.string.set_time_block to listOf("end"),
-                null to listOf("row-c"),
+                null to listOf("alone"),
+                null to listOf("row-a", "row-b", "end", "row-c"),
             ),
             ids(SettingsGroup.Tasks, sections),
         )
@@ -75,7 +73,7 @@ class SettingsBlocksTest {
     @Test fun `every part of Settings has its place, page by page`() {
         val play = BuildConfig.PLAY_STORE
         val here = SettingsGroup.entries.associateWith { page(it, all) }
-        assertEquals(null to listOf(null to listOf("account"), null to listOf("web.account", "devices", "web.data"), R.string.ui_logout to listOf("logout")), here[SettingsGroup.Account])
+        assertEquals(null to listOf(null to listOf("account"), null to listOf("web.account", "devices", "web.data"), null to listOf("logout")), here[SettingsGroup.Account])
         assertEquals(null to listOf(null to listOf("display"), null to listOf("display.language")), here[SettingsGroup.Display])
         assertEquals("the only ordinary switch at the end of a page", listOf(SettingsGroup.Notify to "reminders"), SettingsGroup.entries.mapNotNull { g -> SettingsBlocks.foot(g, all)?.let { g to it.id } })
         assertEquals(
@@ -86,8 +84,7 @@ class SettingsBlocksTest {
         assertEquals(null to listOf(R.string.nat_head_on_phone to listOf("phonecal"), null to listOf("web.calendar")), here[SettingsGroup.Calendars])
         assertEquals(
             null to listOfNotNull(
-                R.string.set_celebrate to listOf("celebrate"),
-                R.string.bb_manager to listOf("manager"),
+                null to listOf("celebrate", "manager"),
                 R.string.nat_head_adding to listOfNotNull("quickadd", "voice".takeIf { !play }),
                 (R.string.nat_head_smart to listOf("ai")).takeIf { !play },
             ),
@@ -135,12 +132,12 @@ class SettingsBlocksTest {
         for (section in all) {
             assertTrue("${section.id} can be found", section.finds.isNotEmpty())
             assertTrue(section.id, section.finds.all { it.id == section.id || it.id.startsWith(section.id + ".") })
-            if (section.place != SettingsPlace.Here && !section.isMaster) assertTrue("${section.id}: the row says how it stands", section.subtitle != null)
+            if (section.place is SettingsPlace.Page || section.place is SettingsPlace.Screen) assertTrue("${section.id}: the row says how it stands", section.subtitle != null)
         }
     }
 
-    @Test fun `what counts for all devices says so`() {
-        assertEquals(setOf("remindertime", "overdue", "placelist", "drive", "celebrate", "manager", "timeprefs"), all.filter { it.everyDevice }.map { it.id }.toSet())
+    @Test fun `the settings of the account are known, for what the page says when they cannot be changed`() {
+        assertEquals(setOf("remindertime", "overdue", "drive", "celebrate", "manager", "timeprefs"), all.filter { it.everyDevice }.map { it.id }.toSet())
     }
 
     @Test fun `a feature that is off leaves nothing, no heading and no group either`() {
@@ -154,7 +151,7 @@ class SettingsBlocksTest {
         val off = sections(everything, off = setOf("reminders", "places", "widget"))
         // The times stay: they count on every device, whether this phone rings or not.
         assertEquals(
-            null to listOf(R.string.reminders_channel to listOf("overdue", "remindertime"), R.string.nat_head_in_tick to listOf("counter"), R.string.nat_head_check to listOf("nonotice")),
+            null to listOf(R.string.reminders_channel to listOf("overdue", "remindertime"), R.string.nat_head_in_tick to listOf("counter"), R.string.nat_head_check to listOf("reminders.test", "nonotice")),
             page(SettingsGroup.Notify, off),
         )
         assertEquals("reminders", SettingsBlocks.foot(SettingsGroup.Notify, off)?.id)

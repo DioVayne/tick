@@ -5,18 +5,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalRow
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.PhoneCheckRow
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.BOX_GAP
+import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowHeading
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
@@ -36,9 +42,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.Instant
-import java.time.ZoneId
 
 /**
  * Milestone 4C drawn to PNG files: the screen "What the phone must allow" (in the app's shell as it opens, and whole, in a
@@ -99,13 +102,11 @@ class PhoneScreenshotTest {
     @Test fun `refreshing - when the last round failed, and when all is sent`() {
         for ((lang, night) in looks) capture("sync", lang, night) {
             val last = TaskTimes(ZoneId.of("Europe/Amsterdam"), lang).full(Instant.ofEpochMilli(NOW))
-            Block(settingTitle(PhoneFeature, "sync")) {
-                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) {
-                    SyncSettingsContent(last, waiting = 2, problem = stringResource(R.string.nat_sync_failed, stringResource(R.string.nat_error_offline)), onRefresh = {})
-                }
+            Block(settingTitle(PhoneFeature, "sync"), boxes = true) {
+                SyncSettingsContent(last, waiting = 2, problem = stringResource(R.string.nat_sync_failed, stringResource(R.string.nat_error_offline)), onRefresh = {})
             }
-            Block(settingTitle(PhoneFeature, "sync")) {
-                Column(verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.block)) { SyncSettingsContent(last, waiting = 0, problem = null, onRefresh = {}) }
+            Block(settingTitle(PhoneFeature, "sync"), boxes = true) {
+                SyncSettingsContent(last, waiting = 0, problem = null, onRefresh = {})
             }
         }
     }
@@ -126,10 +127,10 @@ class PhoneScreenshotTest {
                 state = PhoneCalState(
                     permitted = true,
                     rows = listOf(
-                        PhoneCalRow("1", if (nl) "Werk (sam@example.com)" else "Work (sam@example.com)", true),
-                        PhoneCalRow("2", if (nl) "Thuis (sam@example.com)" else "Home (sam@example.com)", true),
-                        PhoneCalRow("3", if (nl) "Feestdagen in Nederland" else "Holidays in the Netherlands", false),
-                        PhoneCalRow("4", if (nl) "Verjaardagen (Samsung-agenda op deze telefoon)" else "Birthdays (Samsung calendar on this phone)", false),
+                        PhoneCalRow("1", if (nl) "Werk" else "Work", "sam@example.com", true),
+                        PhoneCalRow("2", if (nl) "Thuis" else "Home", "sam@example.com", true),
+                        PhoneCalRow("3", if (nl) "Feestdagen in Nederland" else "Holidays in the Netherlands", null, false),
+                        PhoneCalRow("4", if (nl) "Verjaardagen" else "Birthdays", if (nl) "Samsung-agenda op deze telefoon" else "Samsung calendar on this phone", false),
                     ),
                     status = stringResource(R.string.nat_phonecal_status_on_many, "2", if (nl) "wo 10:15" else "Wed 10:15"),
                 ),
@@ -141,7 +142,7 @@ class PhoneScreenshotTest {
     @Test fun `calendars on this phone, while sending, when it failed and without calendars`() {
         for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phonecal-more", lang, night, height = 1300) {
             val title = settingTitle(PhoneCalFeature)
-            val one = listOf(PhoneCalRow("1", if (lang == "nl") "Werk (sam@example.com)" else "Work (sam@example.com)", true))
+            val one = listOf(PhoneCalRow("1", if (lang == "nl") "Werk" else "Work", "sam@example.com", true))
             Block(title) { PhoneCalSettingsContent(PhoneCalState(true, one, ""), sending = true, onAllow = {}, onToggle = { _, _ -> }) }
             Block(title) {
                 PhoneCalSettingsContent(
@@ -160,21 +161,18 @@ class PhoneScreenshotTest {
 
     @Test fun `speaking tasks and the update check in Settings`() {
         for ((lang, night) in looks) capture("phone-blocks", lang, night) {
-            Block(settingTitle(VoiceFeature)) { VoiceFeature.settings(ServerConfig.NONE).single().content() }
-            Block(settingTitle(UpdatesFeature)) { UpdatesSettingsContent(said = stringResource(R.string.nat_update_latest, "2.0.0"), onCheck = {}) }
+            Block(settingTitle(VoiceFeature), boxes = true) { VoiceFeature.settings(ServerConfig.NONE).single().content() }
+            Block(settingTitle(UpdatesFeature), boxes = true) { UpdatesSettingsContent(said = stringResource(R.string.nat_update_latest, "2.0.0"), onCheck = {}) }
         }
     }
 
     // ---------- how these are drawn ----------
 
-    /** A block as the Settings screen draws one: its title, then its content on a card. */
-    @Composable private fun Block(title: String, content: @Composable () -> Unit) {
-        Column(
-            Modifier.fillMaxWidth().padding(TickTheme.spacing.page),
-            verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad),
-        ) {
-            Text(title, style = TickTheme.type.heading, color = TickTheme.colors.text)
-            Column(Modifier.fillMaxWidth().background(TickTheme.colors.fill, TickTheme.shapes.card).padding(TickTheme.spacing.block)) { content() }
+    /** A block as Settings draws it: its heading, and its rows in one box ([boxes]: it draws its own, as a page does). */
+    @Composable private fun Block(title: String, boxes: Boolean = false, content: @Composable () -> Unit) {
+        Column(Modifier.fillMaxWidth().padding(TickTheme.spacing.page), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
+            RowHeading(title)
+            if (boxes) Column(verticalArrangement = Arrangement.spacedBy(BOX_GAP)) { content() } else RowGroup { content() }
         }
     }
 
@@ -187,7 +185,7 @@ class PhoneScreenshotTest {
         try {
             captureRoboImage(File(LargeText.dir(dir), "$name-$lang-${if (night) "dark" else "light"}$font.png")) {
                 TickTheme(textSize = LargeText.size) {
-                    Column(Modifier.fillMaxWidth().background(TickTheme.colors.bg)) { content() }
+                    Column(Modifier.fillMaxWidth().background(TickTheme.settingsPage)) { content() }
                 }
             }
         } finally {

@@ -51,7 +51,7 @@ object UpdatesFeature : Feature {
             heading = SettingsHeading.App,
             place = SettingsPlace.Page,
             icon = TickIcons.Download,
-            subtitle = { stringResource(R.string.nat_line_updates) },
+            subtitle = { stringResource(R.string.nat_update_row) },
             content = { UpdatesSettings() },
         ),
     )

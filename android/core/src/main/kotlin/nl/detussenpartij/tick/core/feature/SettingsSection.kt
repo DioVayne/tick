@@ -78,8 +78,8 @@ enum class SettingsHeading {
 
 /** Where a [SettingsSection] is drawn. */
 sealed interface SettingsPlace {
-    /** On the page of its group, in a box of its own, drawn as it likes. For what is no row. */
-    data object Here : SettingsPlace
+    /** On the page of its group, in boxes of its own (`RowGroup`), which the content draws: for what stands apart from the rows around it. */
+    data object Boxes : SettingsPlace
 
     /**
      * On the page of its group, as rows (`core/design/SettingRows.kt`: `OpenRow`, `SwitchRow`, `SplitRow`,
@@ -97,7 +97,7 @@ sealed interface SettingsPlace {
      */
     data object Foot : SettingsPlace
 
-    /** A row on the screen of its group, that opens a page of its own with the content: for what is long or rarely needed. */
+    /** A row on the screen of its group, that opens a page of its own with the content, which draws its own boxes there: for what is long or rarely needed. */
     data object Page : SettingsPlace
 
     /** A row that opens the screen [dest] ([Destination]) with [arg]. */
@@ -148,12 +148,16 @@ class SettingsFind(val id: String, @param:StringRes val name: Int, @param:String
  * @property id unique across all features, and the name it is opened by: `Navigator.open(Dest.SETTINGS, id)` shows
  *   the screen it is on, at the right place.
  * @property order its place within the [group], low first; under a [heading] the lowest order of what stands there counts.
- * @property heading the heading it shares with others; without one a [SettingsPlace.Here] stands under its own
- *   [title], and rows stand in a box without a heading.
+ * @property heading the heading it shares with others; without one it stands in a box without a heading.
  * @property words see [SettingsFind.words]; what the section is found by, unless it has [finds].
  * @property finds the settings in it, when it has more than one. Name every setting: one that is not named here is
  *   not found.
- * @property everyDevice it is saved on the account, so it counts for all devices: Settings says so with it.
+ * @property everyDevice it is one of the settings of the account (`AccountSettings`), changed on the server and only
+ *   with a login that may. When it cannot be changed at all now (an older login, an older Tick) the page says why, once,
+ *   above the first box with such a setting. That it counts for all devices is for [info] to say.
+ * @property info a sentence for the explanation at the foot of the page of its group: what a person has to know, or
+ *   whether it counts for this phone or for all devices. The page writes those of all its sections after each other,
+ *   each sentence once; keep it to two for a page.
  * @property icon in front of its row ([SettingsPlace.Page], [SettingsPlace.Screen] and [SettingsPlace.Action]).
  * @property subtitle the second line of its row: how it stands now, or what it is for.
  * @property line what it says for the row of its group on the start screen. One line there, so the first section of the
@@ -163,7 +167,6 @@ class SettingsFind(val id: String, @param:StringRes val name: Int, @param:String
  * @property notice draws a card on top of the start screen while something in it does not work and the user can solve
  *   that, and nothing otherwise.
  * @property pageNotice the same on top of the page of its group (`WarningCard` in `core/design`).
- * @property card false: the content draws its own boxes, and stands without a heading.
  * @property stays it is also there while the user has its feature switched off (your places, which you also pick for a
  *   task by hand). Without it everything of a feature that is off is gone, but for its [Feature.master].
  * @property needs the id of the feature it means nothing without: gone while the user has that one switched off.
@@ -176,7 +179,7 @@ class SettingsSection(
     val order: Int,
     @param:StringRes val words: Int,
     val heading: SettingsHeading? = null,
-    val place: SettingsPlace = SettingsPlace.Here,
+    val place: SettingsPlace = SettingsPlace.Rows,
     val finds: List<SettingsFind> = listOf(SettingsFind(id, title, words)),
     val everyDevice: Boolean = false,
     val icon: ImageVector? = null,
@@ -185,7 +188,7 @@ class SettingsSection(
     val dot: (@Composable () -> Boolean)? = null,
     val notice: (@Composable () -> Unit)? = null,
     val pageNotice: (@Composable () -> Unit)? = null,
-    val card: Boolean = true,
+    val info: (@Composable () -> String?)? = null,
     val stays: Boolean = false,
     val needs: String? = null,
     val content: @Composable () -> Unit = {},
@@ -214,6 +217,8 @@ class SettingsSection(
  * @property access what the phone must allow, and the way to ask for it; null when it needs nothing. What is missing is
  *   said once on the start screen, in the card on top of it, so not at the row of the group too.
  * @property notice see [SettingsSection.pageNotice].
+ * @property offQuestion what to ask before it is switched off ("Turn off notifications?") and what being off then means;
+ *   null: it is switched off at once. Cancel changes nothing.
  */
 class SettingsMaster(
     val group: SettingsGroup,
@@ -225,7 +230,11 @@ class SettingsMaster(
     val note: (@Composable (on: Boolean) -> String?)? = null,
     val access: (@Composable () -> MasterAccess)? = null,
     val notice: (@Composable () -> Unit)? = null,
+    val offQuestion: OffQuestion? = null,
 )
+
+/** The question before a [SettingsMaster] goes off: its title and the line under it. */
+class OffQuestion(@param:StringRes val title: Int, @param:StringRes val text: Int)
 
 /**
  * How the phone stands for a [SettingsMaster], read again every time the screen comes back.
@@ -236,5 +245,6 @@ class SettingsMaster(
  * @property allow goes straight to the phone's question, or to the right screen of its settings: the explanation was
  *   just given.
  * @property ask the same with the explanations where they are needed: for a switch that was just turned on.
+ * @property opens the phone does not ask (any more): both lead to its settings, and a button for it says so.
  */
-class MasterAccess(val missing: String?, val title: String, val why: String, val allow: () -> Unit, val ask: () -> Unit)
+class MasterAccess(val missing: String?, val title: String, val why: String, val allow: () -> Unit, val ask: () -> Unit, val opens: Boolean = false)

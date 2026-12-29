@@ -43,6 +43,7 @@ object TimePrefsFeature : Feature {
             heading = SettingsHeading.Reminders,
             everyDevice = true,
             line = { withoutTimeLine() },
+            info = { stringResource(R.string.nat_info_times) },
             content = { TimePrefsSettings(TimePrefsPart.REMINDER) },
         ),
         SettingsSection(
@@ -58,6 +59,7 @@ object TimePrefsFeature : Feature {
             ),
             everyDevice = true,
             line = { weekLine() },
+            info = { stringResource(R.string.nat_info_everywhere) },
             content = { TimePrefsSettings(TimePrefsPart.TIME) },
         ),
     )

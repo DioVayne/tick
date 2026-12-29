@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,12 +18,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import nl.detussenpartij.tick.BlockText
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.VoiceInApp
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.design.InfoLine
+import nl.detussenpartij.tick.core.design.RowBox
+import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
@@ -85,9 +88,16 @@ object VoiceFeature : Feature, KeepsUnsent {
             heading = SettingsHeading.Adding,
             place = SettingsPlace.Page,
             subtitle = { stringResource(R.string.nat_voice_from) },
-            content = { BlockText(stringResource(R.string.nat_voice_help), quiet = true) },
+            content = { VoiceSettings() },
         ),
     )
+}
+
+/** The page of speaking tasks: where the microphone is and what it does. Its switch is with the AI features. */
+@Composable
+private fun VoiceSettings() {
+    RowGroup { RowBox { Text(stringResource(R.string.nat_voice_help), style = TickTheme.type.body, color = TickTheme.colors.text) } }
+    InfoLine(stringResource(R.string.nat_info_voice))
 }
 
 /** The microphone (`.voice-btn`): 20 dp in the colour of a link, with room for a finger. */

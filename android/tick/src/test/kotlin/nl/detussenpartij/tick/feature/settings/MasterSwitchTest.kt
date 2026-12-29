@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.settings
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The switch of a feature on its page ([rememberMaster]), large on top of Places or a row at the end of Notifications, in
@@ -56,6 +58,8 @@ class MasterSwitchTest {
     private val places = settings(SettingsBlocks.arg(SettingsGroup.Places))
 
     private fun app(tick: SampleTick, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
+        // What this phone itself says, as the permissions are given here.
+        tick.phone = null
         val stack = BackStack(screens.toList())
         appStage(tick, "en", dialogs = true, content = { Shell(tick.features, stack) }) { act(stack) }
     }
@@ -74,11 +78,15 @@ class MasterSwitchTest {
     /** What the phone was asked for last. */
     private fun AppStage.asked(): List<String> = shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList().orEmpty()
 
+    /** Every screen that was opened since this was asked last. */
+    private fun started(): List<String?> = generateSequence { shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity }.map { it.action }.toList()
+
     /** The person answers the question of the phone, which lies over the app until then. */
     @Suppress("DEPRECATION")
     private fun AppStage.answer(yes: Boolean) {
         val question = shadowOf(activity).lastRequestedPermission
         val result = if (yes) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        ReflectionHelpers.setField(activity, "mHasCurrentPermissionsRequest", false) // the question is gone from the screen
         covered { activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, IntArray(question.requestedPermissions.size) { result }) }
     }
 
@@ -92,6 +100,7 @@ class MasterSwitchTest {
         app(tick, today, notify) { stack ->
             assertEquals(true, switchedOn(use))
             click(use)
+            click(s(R.string.nat_master_off))
             assertFalse("the stored switch of the feature", tick.features.isEnabled("reminders"))
             assertEquals("it is still there, off: ${all()}", false, switchedOn(use))
             assertEquals("and the page is still open", notify, stack.current)
@@ -103,6 +112,28 @@ class MasterSwitchTest {
             assertEquals(true, switchedOn(name))
             back()
             assertEquals("and back on the page", true, switchedOn(use))
+        }
+    }
+
+    @Test fun `before notifications go off it asks, on the page and under Features, and Cancel changes nothing`() {
+        notifications(true)
+        val tick = SampleTick("en")
+        val question = s(R.string.nat_notify_ask_title)
+        for ((screen, switch) in listOf(notify to use, features to featureNameOf(tick, "reminders"))) app(tick, today, screen) {
+            click(switch)
+            assertTrue("$screen: ${all()}", has(question) && has(s(R.string.nat_notify_ask_text)))
+            assertTrue("nothing happened yet", tick.features.isEnabled("reminders"))
+            turn(500)
+            assertTrue("still there when Android makes the screen again: ${all()}", has(question))
+            turn(411)
+            click(s(R.string.dialog_cancel))
+            assertFalse("the window is gone", has(question))
+            assertTrue("and it is still on", tick.features.isEnabled("reminders") && switchedOn(switch) == true)
+            click(switch)
+            click(s(R.string.nat_master_off))
+            assertFalse("now it is off", tick.features.isEnabled("reminders") || has(question))
+            click(switch)
+            assertTrue("on again without a question: ${all()}", tick.features.isEnabled("reminders") && !has(question))
         }
     }
 
@@ -132,10 +163,16 @@ class MasterSwitchTest {
 
     @Test fun `refused for good, the phone's settings open, and what was allowed there counts on the way back`() {
         notifications(false)
+        RuntimeEnvironment.getApplication().getSharedPreferences("tick_phone", Context.MODE_PRIVATE).edit().clear().commit()
         app(SampleTick("en"), today, notify) {
+            repeat(2) { // Android asks a second time; after that it does not any more
+                click(use)
+                assertEquals("asked", listOf(Manifest.permission.POST_NOTIFICATIONS), asked())
+                answer(yes = false)
+                assertFalse("whoever just said no is not sent anywhere", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
+            }
             click(use)
-            answer(yes = false)
-            assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity?.action)
+            assertTrue("the next tap goes where it can still be changed", Settings.ACTION_APP_NOTIFICATION_SETTINGS in started())
             assertEquals("still off", false, switchedOn(use))
             covered { notifications(true) }
             assertEquals("on without another tap", true, switchedOn(use))
@@ -188,7 +225,7 @@ class MasterSwitchTest {
             click(usePlaces)
             assertFalse(tick.features.isEnabled("places"))
             assertTrue("what it means: ${all()}", has(s(R.string.nat_places_off)))
-            assertTrue("your places stay, without a button that opens nothing: ${all()}", isHeading(s(R.string.nat_head_your_places)) && !has(s(R.string.set_place_add)))
+            assertTrue("your places stay, without a button that opens nothing: ${all()}", isHeading(s(R.string.nat_head_your_places)) && !has(s(R.string.nat_place_add)))
         }
     }
 

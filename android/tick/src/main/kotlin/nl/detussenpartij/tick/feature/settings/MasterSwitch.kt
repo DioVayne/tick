@@ -30,7 +30,7 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
  * @property missing it is switched on and does not work: what is still needed, in one line. The switch is then drawn as
  *   off. Null when it works, and when the person switched it off.
  * @property note the line under its name on its own page.
- * @property onChange a tap on it. From on to off at once. From off to on, and then what the phone must allow is asked.
+ * @property onChange a tap on it. From on to off at once, or after the question the switch has ([SettingsMaster.offQuestion]). From off to on, and then what the phone must allow is asked.
  *   While something is [missing] a tap asks for it, or opens a window (see [rememberMaster]).
  */
 internal class MasterState(val title: String, val on: Boolean, val missing: String?, val note: String?, val onChange: () -> Unit)
@@ -73,9 +73,22 @@ internal fun rememberMaster(feature: Feature, ask: Boolean): MasterState? {
                 asking = false
                 stand.set(false)
             }
-            DialogButton(stringResource(R.string.nat_phone_perm_allow)) {
+            DialogButton(stringResource(if (access.opens) R.string.nat_need_open else R.string.nat_phone_perm_allow)) {
                 asking = false
                 access.allow()
+            }
+        }
+    }
+    // Before it goes off, where that costs something ([SettingsMaster.offQuestion]): the same question wherever the switch stands.
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val question = master.offQuestion
+    if (leaving && question != null) {
+        if (!stand.switched) leaving = false
+        else TickDialog(onDismiss = { leaving = false }, title = stringResource(question.title), text = stringResource(question.text)) {
+            DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { leaving = false }
+            DialogButton(stringResource(R.string.nat_master_off)) {
+                leaving = false
+                stand.set(false)
             }
         }
     }
@@ -83,6 +96,7 @@ internal fun rememberMaster(feature: Feature, ask: Boolean): MasterState? {
         when {
             !stand.switched -> stand.turnOn()
             missing != null -> if (ask) access?.ask?.invoke() else asking = true
+            question != null -> leaving = true
             else -> stand.set(false)
         }
     }

@@ -1,23 +1,20 @@
 package nl.detussenpartij.tick.feature.settings
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withCompositionLocals
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.SwitchRow
-import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
 
 /**
@@ -32,7 +29,6 @@ internal fun FeaturesBlock() {
     val features = LocalFeatures.current ?: return
     val enabled by features.enabledFlow.collectAsState()
     val switchable = remember(enabled) { FeatureOrder.sort(features.switchable()) }
-    Text(stringResource(R.string.nat_features_note), style = TickTheme.type.meta, color = TickTheme.colors.muted, modifier = Modifier.padding(horizontal = TickTheme.spacing.tight))
     RowGroup {
         for (feature in switchable) key(feature.id) {
             SettingSpot(SettingsBlocks.featureArg(feature.id)) {
@@ -43,6 +39,7 @@ internal fun FeaturesBlock() {
             }
         }
     }
+    InfoLine(stringResource(R.string.nat_info_phone) + " " + stringResource(R.string.nat_features_note))
 }
 
 /**

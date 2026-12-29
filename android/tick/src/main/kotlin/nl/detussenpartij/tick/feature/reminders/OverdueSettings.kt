@@ -1,8 +1,5 @@
 package nl.detussenpartij.tick.feature.reminders
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,29 +7,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalTime
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.SettingRow
-import nl.detussenpartij.tick.SettingSwitch
 import nl.detussenpartij.tick.TimeDialog
 import nl.detussenpartij.tick.afterSave
 import nl.detussenpartij.tick.clock
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
+import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.SettingSpot
+import nl.detussenpartij.tick.core.design.SplitRow
 import nl.detussenpartij.tick.core.design.Tell
-import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.core.settings.SettingsAccess
 import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
-import nl.detussenpartij.tick.gateNote
-import java.time.LocalTime
+import nl.detussenpartij.tick.gateValue
 
 /*
  * The daily reminder of overdue tasks, saved on the account and not on this phone (`overdueRow` in public/settingsview.js): on or off, and at what time. It counts
@@ -100,7 +95,10 @@ internal fun overdueLine(): SettingsLine {
 
 private class Pending(val time: LocalTime?)
 
-/** The rows without their wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+/**
+ * The row without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. The switch turns
+ * it on and off, a tap on the words picks the time; picking one while it is off turns it on.
+ */
 @Composable
 internal fun OverdueContent(view: OverdueView, onChange: (LocalTime?) -> Unit) {
     val open = view.gate == SettingsGate.OPEN && !view.saving
@@ -108,26 +106,22 @@ internal fun OverdueContent(view: OverdueView, onChange: (LocalTime?) -> Unit) {
     // Switched on again: the time it had a moment ago, as the web app keeps it in its field.
     var last by remember { mutableStateOf(view.time ?: AccountSettings.OVERDUE_DEFAULT) }
     LaunchedEffect(view.time) { view.time?.let { last = it } }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TickTheme.spacing.pad)) {
-        SettingSwitch(
-            label = stringResource(R.string.set_overdue),
+    val title = stringResource(R.string.nat_overdue)
+    // One row for two things the search knows: the reminder, and its time.
+    SettingSpot(OVERDUE_TIME) {
+        // The app does not know how it stands on a Tick that keeps its settings for the browser: no switch either.
+        if (view.gate == SettingsGate.WEB_ONLY) OpenRow(title, enabled = false) { }
+        else SplitRow(
+            title = title,
+            state = gateValue(view.gate, view.time?.let { stringResource(R.string.nat_every_day_at, clock(it)) } ?: stringResource(R.string.nat_now_off)),
             on = view.time != null,
-            note = gateNote(view.gate, stringResource(R.string.set_overdue_note)),
+            onOpen = { asking = true },
             enabled = open,
+            opens = stringResource(R.string.set_overdue_time),
         ) { on -> onChange(if (on) last else null) }
-        SettingSpot(OVERDUE_TIME) {
-            SettingRow(
-                label = stringResource(R.string.set_overdue_time),
-                value = clock(view.time ?: last),
-                note = null,
-                enabled = open && view.time != null,
-            ) { asking = true }
-        }
     }
-    if (asking) {
-        TimeDialog(stringResource(R.string.set_overdue_time), view.time ?: last, onDismiss = { asking = false }) { time ->
-            asking = false
-            if (time != view.time) onChange(time)
-        }
+    if (asking) TimeDialog(stringResource(R.string.set_overdue_time), view.time ?: last, stringResource(R.string.set_overdue_note), onDismiss = { asking = false }) { time ->
+        asking = false
+        if (time != view.time) onChange(time)
     }
 }
