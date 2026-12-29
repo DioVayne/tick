@@ -45,7 +45,7 @@ class AccountSwitchesTest {
     private val today = Screen.Destination(Dest.TODAY)
     private fun group(group: SettingsGroup) = Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(group))
     private val tasks = group(SettingsGroup.Tasks)
-    private val notify = group(SettingsGroup.Notify)
+    private val places = group(SettingsGroup.Places)
 
     private fun app(sample: SettingsTick, lang: String, vararg screens: Screen, fontScale: Float = 1f, act: AppStage.(BackStack) -> Unit) {
         val stack = BackStack(screens.toList())
@@ -62,7 +62,7 @@ class AccountSwitchesTest {
             for (name in listOf(R.string.set_celebrate, R.string.bb_manager)) assertTrue("${s(name)} is a heading: ${all()}", isHeading(s(name)))
             for (note in listOf(R.string.nat_celebrate_note, R.string.nat_line_manager, R.string.nat_display_account)) assertTrue("${s(note)}: ${all()}", all().any { s(note) in it })
         }
-        app(SettingsTick(lang), lang, today, notify) {
+        app(SettingsTick(lang), lang, today, places) {
             assertTrue(all().toString(), isHeading(s(R.string.nat_head_road)) && all().any { s(R.string.nat_drive_note) in it })
         }
     }
@@ -94,7 +94,7 @@ class AccountSwitchesTest {
 
     @Test fun `driving mode goes off and on for the account, and its block stays to bring it back`() = both { lang ->
         val sample = SettingsTick(lang)
-        app(sample, lang, today, notify) {
+        app(sample, lang, today, places) {
             val name = s(R.string.set_drive)
             assertEquals(true, switchedOn(name))
             assertTrue("$name is ${touchSize(name)} dp", touchSize(name) >= 48f)
@@ -116,7 +116,7 @@ class AccountSwitchesTest {
     @Test fun `the Tickmanager off takes Tidy up out of the bar, and on brings it back`() = both { lang ->
         val sample = SettingsTick(lang)
         app(sample, lang, today, tasks) { stack ->
-            val name = s(R.string.set_tickmanager)
+            val name = s(R.string.nat_line_manager)
             val entry = s(R.string.bb_manager)
             assertEquals(true, switchedOn(name))
             click(name)
@@ -139,7 +139,7 @@ class AccountSwitchesTest {
 
     @Test fun `a change the server refuses is put back, and the app says why`() {
         val sample = SettingsTick("en") { refuseChange = true }
-        app(sample, "en", today, notify) {
+        app(sample, "en", today, places) {
             click(s(R.string.set_drive))
             assertEquals(true, switchedOn(s(R.string.set_drive)))
             assertEquals(s(R.string.nat_web_only), saidLast())
@@ -155,10 +155,10 @@ class AccountSwitchesTest {
         sample.tick.server.offline = true
         app(sample, lang, today, tasks) {
             assertEquals(true, selected(party(R.string.set_celebrate_pixel)))
-            assertFalse("not to tap: ${all()}", canClick(party(R.string.set_celebrate_confetti)) || canClick(s(R.string.set_tickmanager)))
+            assertFalse("not to tap: ${all()}", canClick(party(R.string.set_celebrate_confetti)) || canClick(s(R.string.nat_line_manager)))
             assertTrue("it says why: ${all()}", all().count { s(R.string.set_online_only) in it } >= 2)
         }
-        app(sample, lang, today, notify) {
+        app(sample, lang, today, places) {
             assertFalse(canClick(s(R.string.set_drive)))
             assertTrue("it says why: ${all()}", all().any { s(R.string.set_online_only) in it })
         }
@@ -169,10 +169,10 @@ class AccountSwitchesTest {
         val sample = SettingsTick("en", app = false)
         app(sample, "en", today, tasks) {
             assertTrue(all().toString(), has(s(R.string.nat_set_relogin)) && canClick(s(R.string.nat_web_relogin_button)))
-            assertEquals(true, switchedOn(s(R.string.set_tickmanager)))
-            assertFalse(canClick(s(R.string.set_tickmanager)) || canClick(party(R.string.set_celebrate_pixel)))
+            assertEquals(true, switchedOn(s(R.string.nat_line_manager)))
+            assertFalse(canClick(s(R.string.nat_line_manager)) || canClick(party(R.string.set_celebrate_pixel)))
         }
-        app(sample, "en", today, notify) {
+        app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.nat_set_relogin)))
             assertFalse(canClick(s(R.string.set_drive)))
         }
@@ -183,9 +183,9 @@ class AccountSwitchesTest {
         app(sample, "en", today, tasks) {
             assertTrue(all().toString(), isHeading(s(R.string.set_celebrate)) && all().count { it == s(R.string.nat_web_only) } == 2)
             assertFalse(has(party(R.string.set_celebrate_confetti)) || has(s(R.string.set_celebrate_try)))
-            assertEquals("nothing that switches", null, switchedOn(s(R.string.set_tickmanager)))
+            assertEquals("nothing that switches", null, switchedOn(s(R.string.nat_line_manager)))
         }
-        app(sample, "en", today, notify) {
+        app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.set_drive)) && has(s(R.string.nat_web_only)))
             assertEquals("nothing that switches", null, switchedOn(s(R.string.set_drive)))
         }
@@ -196,7 +196,7 @@ class AccountSwitchesTest {
             for (choice in listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off)) {
                 assertTrue(touchSize(party(choice)) >= 48f)
             }
-            assertTrue(canClick(s(R.string.set_tickmanager)) && canClick(s(R.string.set_celebrate_try)))
+            assertTrue(canClick(s(R.string.nat_line_manager)) && canClick(s(R.string.set_celebrate_try)))
         }
     }
 

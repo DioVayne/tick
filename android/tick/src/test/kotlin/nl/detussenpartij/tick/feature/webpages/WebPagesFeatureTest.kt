@@ -30,11 +30,11 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `every page is a path on the Tick itself`() {
-        assertEquals(listOf("background", "account", "data", "calendars", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
+        assertEquals(listOf("background", "account", "data", "calendar", "hatrigger", "advanced"), WebPagesFeature.PAGES.map { it.id })
         // Each is one block of the web app's Settings, by the name NATIVE_SECTIONS in public/native.js knows it.
-        // The calendars have two rows: their colours under one name, a new address under the other. The background photo
-        // has no block that opens by itself: its page is made out of another one (WebHost.BACKGROUND_READY).
-        val named = mapOf("calendars" to "calendar", "background" to "account")
+        // The background photo has no block that opens by itself: its page is made out of another one
+        // (WebHost.BACKGROUND_READY).
+        val named = mapOf("background" to "account")
         assertEquals(WebPagesFeature.PAGES.map { "/?settings=${named[it.id] ?: it.id}" }, WebPagesFeature.PAGES.map { it.path })
         for (page in WebPagesFeature.PAGES) assertEquals(page.id, if (page.id == "background") WebHost.BACKGROUND_READY else WebHost.SETTINGS_READY, page.ready)
         for (page in WebPagesFeature.PAGES) {
@@ -45,7 +45,7 @@ class WebPagesFeatureTest {
     }
 
     @Test fun `the destination takes the id of a page, never an address`() {
-        for (id in listOf("background", "account", "data", "calendars", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
+        for (id in listOf("background", "account", "data", "calendar", "hatrigger", "advanced")) assertNotNull(id, WebPagesFeature.page(id))
         // What an intent, a notification or a link could carry: none of it is a page.
         val outside = listOf(
             null, "", "Account", "account ", "admin", "map", "places", "devices", "users", "accounts", "/?settings=account", "/?map=1", "/admin", "//evil.example", "https://evil.example", "https://evil.example/?settings=account",
@@ -70,7 +70,7 @@ class WebPagesFeatureTest {
     @Test fun `a row is only there when the web app has that block for this person`() {
         // Always: the account, the data, Home Assistant and Advanced (public/settingsview.js draws them for everyone).
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids())
-        assertEquals(listOf("account", "data", "calendars", "calendar", "hatrigger", "advanced"), ids("calendarFeeds" to true))
+        assertEquals(listOf("account", "data", "calendar", "hatrigger", "advanced"), ids("calendarFeeds" to true))
         assertEquals(listOf("account", "data", "hatrigger", "advanced"), ids("calendarFeeds" to false))
         // "AI features" is a page of the app itself (feature `ai`).
         for (flag in listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager")) assertEquals(flag, listOf("account", "data", "hatrigger", "advanced"), ids(flag to true))

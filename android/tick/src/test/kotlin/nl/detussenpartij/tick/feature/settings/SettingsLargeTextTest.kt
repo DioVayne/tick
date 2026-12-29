@@ -36,7 +36,7 @@ class SettingsLargeTextTest {
             val tick = SettingsTick(lang).tick
             tick.features.setServerConfig(everything)
             tick.look.change { it.copy(textSize = TextSize.XL) }
-            val sections = SettingsBlocks.of(tick.features.enabled(), everything)
+            val sections = SettingsBlocks.of(tick.features.enabled(), everything, tick.features.switchedOff())
             val screens = listOf(null) + SettingsBlocks.groups(sections).map(SettingsBlocks::arg) + sections.filter { it.place == SettingsPlace.Page }.map { it.id }
             for (at in screens) {
                 val spot = at?.let { SettingsBlocks.find(it, sections) }

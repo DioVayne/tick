@@ -76,7 +76,7 @@ class WidgetFeaturesTest {
             assertTrue(r.isEnabled(WidgetFeature.id) && r.isEnabled(QuickAddFeature.id))
             assertTrue(r.switchable().map { it.id }.containsAll(listOf("widget", "quickadd")))
         }
-        assertEquals(listOf("widget"), WidgetFeature.settings(calendars).map { it.id })
+        assertEquals(listOf("widget.settings"), WidgetFeature.settings(calendars).map { it.id })
         assertEquals(listOf("quickadd"), QuickAddFeature.settings(calendars).map { it.id })
         val off = registry(off = setOf("widget", "quickadd"))
         assertFalse(off.isEnabled("widget") || off.isEnabled("quickadd"))

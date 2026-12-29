@@ -273,7 +273,7 @@ class ThirdColumnTest {
     @Test fun `Settings has one pane where the screen is narrow, and two where there is room`() {
         for ((width, panes) in listOf(1024 to 1, 1280 to 2)) app(settings, width = width) { stack ->
             val screens = stack.screens.size
-            click(s(R.string.nat_group_tasks))
+            click(s(R.string.set_advanced))
             assertEquals("$width", if (panes == 1) screens + 1 else screens, stack.screens.size)
         }
     }

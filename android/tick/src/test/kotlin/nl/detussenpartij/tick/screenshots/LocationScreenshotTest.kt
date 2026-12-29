@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.detussenpartij.tick.LegacyLocation.Arrivals
@@ -17,14 +18,14 @@ import nl.detussenpartij.tick.LegacyLocation.PlaceCheckState
 import nl.detussenpartij.tick.LegacyLocation.PlacesState
 import nl.detussenpartij.tick.LegacyLocation.RoadState
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.LargeSwitch
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.feature.battery.BatteryFeature
 import nl.detussenpartij.tick.feature.battery.BatterySettingsContent
 import nl.detussenpartij.tick.feature.placecheck.PlaceCheckFeature
 import nl.detussenpartij.tick.feature.placecheck.PlaceCheckSettingsContent
-import nl.detussenpartij.tick.feature.places.PlacesFeature
+import nl.detussenpartij.tick.feature.places.PlacesFlow
 import nl.detussenpartij.tick.feature.places.PlacesLogContent
-import nl.detussenpartij.tick.feature.places.PlacesSettingsContent
 import nl.detussenpartij.tick.feature.road.RoadFeature
 import nl.detussenpartij.tick.feature.road.RoadSettingsContent
 import org.junit.Test
@@ -46,24 +47,17 @@ class LocationScreenshotTest {
     private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
 
     @Test fun `place alerts, when something is still needed and the log`() = shots("places") {
-        Block(settingTitle(PlacesFeature)) {
-            PlacesSettingsContent(
-                state = PlacesState(notifications = true, channelBlocked = false, fine = true, background = false, systemLocation = true, skipped = 2),
-                onEnable = {},
-            )
-        }
-        Block(settingTitle(PlacesFeature)) {
-            PlacesSettingsContent(
-                state = PlacesState(
-                    notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true,
-                    arrivals = Arrivals(12, 34.0), car = Arrivals(5, -80.0), bike = Arrivals(4, 10.0),
-                ),
-                onEnable = {},
-            )
-        }
-        Block(stringResource(R.string.nat_geolog_title)) {
+        LargeSwitch(
+            stringResource(R.string.nat_use_places), on = false,
+            warning = PlacesFlow.missing(LocalContext.current, PlacesState(notifications = true, channelBlocked = false, fine = true, background = false, systemLocation = true)),
+        ) {}
+        Block(stringResource(R.string.nat_geolog_page)) {
             PlacesLogContent(
                 log = "24-12 17:42  Arrived at Shop: notification shown (Buy bread)\n24-12 17:40  3 places registered with Android\n24-12 08:05  Left Home: not shown, already done",
+                stats = PlacesFlow.stats(LocalContext.current, PlacesState(
+                    notifications = true, channelBlocked = false, fine = true, background = true, systemLocation = true,
+                    arrivals = Arrivals(12, 34.0), car = Arrivals(5, -80.0), bike = Arrivals(4, 10.0),
+                )),
                 onCopy = {},
             )
         }

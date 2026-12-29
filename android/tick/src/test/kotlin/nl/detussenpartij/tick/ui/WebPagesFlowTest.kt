@@ -62,14 +62,14 @@ class WebPagesFlowTest {
                     assertTrue("${s(title)}: ${all()}", canClick(s(title)))
                     assertTrue("the row says what is in it", has(s(note)))
                 }
-                for (row in listOf(R.string.nat_web_calendar, R.string.nat_web_admin)) assertFalse(s(row), has(s(row)))
+                for (row in listOf(R.string.nat_linked_cal, R.string.nat_web_admin)) assertFalse(s(row), has(s(row)))
             }
         }
     }
 
     @Test fun `calendars only when this Tick has them for this person`() {
         val tick = tick("en", "calendarFeeds")
-        appStage(tick, content = { Settings(tick, group(SettingsGroup.Time)) }) { assertTrue(all().toString(), canClick(s(R.string.nat_web_calendar))) }
+        appStage(tick, content = { Settings(tick, group(SettingsGroup.Calendars)) }) { assertTrue(all().toString(), canClick(s(R.string.nat_linked_cal))) }
         appStage(tick, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
             assertFalse("not an administrator", has(s(R.string.nat_web_admin)))
         }
@@ -94,7 +94,7 @@ class WebPagesFlowTest {
     @Test fun `without the server's yes there is no row at all, and no heading without rows`() {
         val tick = SampleTick(kind = Account.KIND_APP)
         appStage(tick, content = { Settings(tick, group(SettingsGroup.Advanced)) }) {
-            assertFalse(all().toString(), has(s(R.string.nat_head_links)) || has(s(R.string.nat_web_advanced)))
+            assertFalse(all().toString(), has(s(R.string.nat_web_hatrigger)) || has(s(R.string.nat_web_advanced)))
         }
         appStage(tick, content = { Settings(tick, group(SettingsGroup.Account)) }) { assertFalse(all().toString(), has(s(R.string.nat_web_account))) }
     }

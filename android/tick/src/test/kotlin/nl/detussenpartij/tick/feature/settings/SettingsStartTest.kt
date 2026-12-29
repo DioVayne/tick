@@ -19,7 +19,9 @@ import nl.detussenpartij.tick.core.design.ThemeMode
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.logic.WeekStart
+import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.SettingsTick
 import nl.detussenpartij.tick.ui.AppStage
@@ -60,8 +62,6 @@ class SettingsStartTest {
 
     private fun both(flow: (lang: String) -> Unit) = listOf("en", "nl").forEach(flow)
 
-    private fun line(vararg parts: String) = parts.joinToString(", ").replaceFirstChar { it.uppercase() }
-
     /** The phone allows everything Tick asks for. */
     private fun allowEverything() {
         val app = RuntimeEnvironment.getApplication()
@@ -76,59 +76,110 @@ class SettingsStartTest {
 
     // ---------- the lines ----------
 
+    /** The line of [group] when it says no more than what is in it. */
+    private fun about(group: SettingsGroup) = s(SettingsBlocks.look(group).about)
+
     @Test fun `the lines say how it is now, and change with it`() = both { lang ->
-        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        allowEverything()
         val sample = SettingsTick(lang) { overdueTime = "07:30"; weekStart = "mon" }
         app(sample.tick, lang, today, settings()) {
-            val small = s(R.string.set_font_m).lowercase()
-            assertTrue("look: ${all()}", has(line(s(R.string.nat_now_look, s(R.string.nat_now_theme_auto), small))))
-            assertTrue("notifications: ${all()}", has(line(s(R.string.nat_now_notify_off), s(R.string.nat_now_overdue, "07:30"))))
-            assertTrue("calendar and time: ${all()}", all().any { it.endsWith(s(R.string.nat_now_week_mon)) || it == line(s(R.string.nat_now_week_mon)) })
-            assertTrue("account: ${all()}", has(s(R.string.nat_now_account, "Sam", "tick.example.com")))
+            assertTrue("the account by its name and address: ${all()}", canTap("Sam") && has("tick.example.com"))
+            assertTrue("the language it is in, also when it follows the phone: ${all()}", has(if (lang == "nl") "Taal: Nederlands" else "Language: English"))
+            assertTrue("notifications: ${all()}", has(s(R.string.nat_now_overdue, "07:30")))
+            assertTrue("time: ${all()}", has(s(R.string.nat_now_week_mon)))
+            assertTrue("tasks: ${all()}", has(s(R.string.nat_now_confetti)))
+            assertTrue("widget: ${all()}", has(s(R.string.nat_now_widget_none)))
+            assertTrue("phone: ${all()}", has(s(R.string.nat_phone_perms_all)))
+            for (group in listOf(SettingsGroup.Advanced, SettingsGroup.Help)) assertTrue("$group has no state: ${all()}", has(about(group)))
 
-            sample.tick.look.change { it.copy(mode = ThemeMode.Dark, textSize = TextSize.XL) }
+            sample.tick.look.change { it.copy(mode = ThemeMode.Dark, textSize = TextSize.XL, palette = "retro") }
             runBlocking {
                 sample.tick.repo.settings.setOverdueTime(LocalTime.of(18, 45))
                 sample.tick.repo.settings.setWeekStart(WeekStart.SUN)
+                sample.tick.repo.settings.setCelebration(Celebration.OFF)
             }
             settle()
-            assertTrue("look: ${all()}", has(line(s(R.string.nat_now_look, s(R.string.nat_now_theme_dark), s(R.string.set_font_xl).lowercase()))))
-            assertTrue("overdue: ${all()}", has(line(s(R.string.nat_now_notify_off), s(R.string.nat_now_overdue, "18:45"))))
-            assertTrue("week: ${all()}", all().any { it.endsWith(s(R.string.nat_now_week_sun)) || it == line(s(R.string.nat_now_week_sun)) })
+            assertTrue("overdue: ${all()}", has(s(R.string.nat_now_overdue, "18:45")))
+            assertTrue("week: ${all()}", has(s(R.string.nat_now_week_sun)))
+            assertTrue("no party: ${all()}", has(s(R.string.nat_now_no_party)))
 
             runBlocking { sample.tick.repo.settings.setOverdueTime(null) }
             settle()
-            assertTrue("no overdue reminder, so no word about it: ${all()}", has(line(s(R.string.nat_now_notify_off))))
+            assertTrue("no overdue reminder: the time a task gets ${all()}", all().any { it.startsWith(s(R.string.nat_now_without_time, "")) })
+        }
+    }
+
+    @Test fun `off is said when the person turned it off, and what the phone does not allow only on top`() = both { lang ->
+        allowEverything()
+        val sample = SettingsTick(lang) { overdueTime = "07:30" }
+        app(sample.tick, lang, today, settings()) {
+            assertFalse("everything works: ${all()}", has(s(R.string.nat_now_off)))
+            sample.tick.features.context.user.set("reminders", false)
+            settle()
+            assertTrue("notifications: ${all()}", has(s(R.string.nat_now_notify_off)))
+            assertFalse(has(s(R.string.nat_now_overdue, "07:30")))
+            sample.tick.features.context.user.set("widget", false)
+            settle()
+            assertEquals("and the widget: ${all()}", 1, all().count { it == s(R.string.nat_now_off) })
+        }
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        app(SettingsTick(lang) { overdueTime = "07:30" }.tick, lang, today, settings()) {
+            assertTrue("the row says how it is set: ${all()}", has(s(R.string.nat_now_overdue, "07:30")))
+            assertFalse("not said twice: ${all()}", has(s(R.string.nat_notify_refused)) || has(s(R.string.nat_now_notify_off)))
+            assertTrue("this phone: only what is on the page", has(s(R.string.nat_about_phone)))
+        }
+    }
+
+    @Test fun `places say how many there are and whether they notify, but not that while the phone holds them back`() = both { lang ->
+        allowEverything()
+        val sample = LinesTick(lang).tick
+        app(sample, lang, today, settings()) {
+            val three = s(R.string.set_places_count, "3")
+            assertTrue(all().toString(), has(s(R.string.nat_now_places_on, three)))
+            sample.features.context.user.set("places", false)
+            settle()
+            assertTrue(all().toString(), has(s(R.string.nat_now_places_off, three)))
+            sample.features.context.user.set("places", true)
+            covered { shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            assertTrue("only what is sure: ${all()}", has(three))
         }
     }
 
     @Test fun `what the phone does not know yet is not said`() {
+        allowEverything()
         val sample = SettingsTick("en") { overdueTime = "07:30" }
         sample.tick.server.offline = true
         app(sample.tick, "en", today, settings()) {
-            assertFalse("a guess about the overdue tasks: ${all()}", all().any { s(R.string.nat_now_overdue, "").trim() in it })
-            assertFalse("a guess about calendars: ${all()}", all().any { s(R.string.nat_now_cal_none) in it.lowercase() })
+            until("the notifications have a description") { has(about(SettingsGroup.Notify)) }
+            assertFalse("a guess about the overdue tasks: ${all()}", all().any { it.startsWith(s(R.string.nat_now_overdue, "")) || it.startsWith(s(R.string.nat_now_without_time, "")) })
+            assertFalse("a guess about calendars: ${all()}", has(s(R.string.nat_now_cal_none)))
+            assertFalse("a guess about places: ${all()}", has(s(R.string.nat_now_no_places)))
         }
     }
 
-    @Test fun `a feature that is switched off leaves the line of its group, and the last one takes the group along`() {
+    @Test fun `a row stays as high as it was when its state comes`() {
+        allowEverything()
+        val sample = SettingsTick("en") { overdueTime = "07:30" }
+        sample.tick.server.offline = true
+        app(sample.tick, "en", today, settings()) {
+            val before = place(s(R.string.set_places))
+            sample.tick.server.offline = false
+            runBlocking { sample.tick.repo.settings.load() }
+            until("the state") { has(s(R.string.nat_now_overdue, "07:30")) }
+            assertEquals("nothing moved", before, place(s(R.string.set_places)))
+        }
+    }
+
+    @Test fun `a group that has nothing left in it is not there`() {
         val tick = SampleTick("en")
+        tick.features.setServerConfig(ServerConfig.NONE)
         app(tick, "en", today, settings()) {
-            assertTrue(all().toString(), has(line(s(R.string.nat_now_quickadd), s(R.string.nat_now_celebrate), s(R.string.nat_now_manager), s(R.string.nat_now_widget))))
-            tick.features.context.user.set("widget", false)
-            settle()
-            assertTrue(all().toString(), has(line(s(R.string.nat_now_quickadd), s(R.string.nat_now_celebrate), s(R.string.nat_now_manager))))
+            assertTrue(all().toString(), canTap(s(R.string.nat_group_tasks)))
             for (id in listOf("quickadd", "celebrate", "manager")) tick.features.context.user.set(id, false)
             settle()
             val left = SettingsBlocks.of(tick.features.enabled(), tick.features.context.server).any { it.group == SettingsGroup.Tasks }
             assertEquals("a group with nothing in it is not there: ${all()}", left, canTap(s(R.string.nat_group_tasks)))
-        }
-    }
-
-    @Test fun `the notifications say on once the phone shows them`() {
-        allowEverything()
-        app(SampleTick("nl"), "nl", today, settings()) {
-            assertTrue(all().toString(), all().any { it == "Aan" || it.startsWith("Aan, ") })
+            assertTrue("the ones with a switch of their own stay", canTap(s(R.string.set_notifications)) && canTap(s(R.string.set_places)))
         }
     }
 
@@ -182,12 +233,13 @@ class SettingsStartTest {
         val sample = SampleTick(lang)
         app(sample, lang, today, settings()) { stack ->
             assertTrue("the battery: ${all()}", has(s(R.string.nat_phone_missing_one)) && has(s(R.string.nat_phone_perm_battery) + ". " + s(R.string.nat_phone_perm_battery_for)))
-            assertTrue("${touchSize(s(R.string.nat_phone_leave))} dp", canTap(s(R.string.nat_phone_leave)) && touchSize(s(R.string.nat_phone_leave)) >= 48f)
+            val leave = s(R.string.nat_phone_leave) + ", " + s(R.string.nat_phone_missing_one)
+            assertTrue("${touchSize(leave)} dp", canTap(leave) && touchSize(leave) >= 48f)
             click(s(R.string.nat_phone_leave))
             assertFalse("gone at once: ${all()}", has(s(R.string.nat_phone_missing_one)) || has(s(R.string.nat_phone_leave)))
             assertEquals(settings(), stack.current)
             // The list still says it, with the button that asks for it.
-            click(s(R.string.set_advanced))
+            click(s(R.string.nat_head_phone))
             assertTrue("its row names it: ${all()}", has(s(R.string.nat_feature_needs, s(R.string.nat_phone_perm_battery))))
             click(s(R.string.nat_phone_perms_title))
             assertTrue(all().toString(), has(s(R.string.nat_phone_perm_battery)) && has(s(R.string.nat_phone_perm_missing)) && canTap(s(R.string.nat_phone_perm_allow)))
@@ -226,7 +278,7 @@ class SettingsStartTest {
             val search = s(R.string.nat_set_search)
             val word = if (lang == "nl") "zondag" else "sunday"
             type(search, word)
-            assertTrue("found: ${all()}", canTap(s(R.string.set_week_start)) && has(s(R.string.nat_group_time)))
+            assertTrue("found, with its group and the word: ${all()}", canTap(s(R.string.set_week_start)) && has(s(R.string.nat_group_time) + " · " + word))
             assertFalse("only what was found", canTap(s(R.string.set_display)))
             assertTrue("a result is ${touchSize(s(R.string.set_week_start))} dp", touchSize(s(R.string.set_week_start)) >= 48f)
             click(s(R.string.set_week_start))
@@ -261,8 +313,8 @@ class SettingsStartTest {
         return names
     }
 
-    /** Is the switch of the feature [name] among the results: its name with the page it is on under it? */
-    private fun AppStage.found(name: String) = all().zipWithNext().any { (first, second) -> first == name && second == s(R.string.nat_features) }
+    /** Is the switch of the feature [name] among the results: its name with [page] it is on under it? */
+    private fun AppStage.found(name: String, page: String = s(R.string.nat_features)) = all().zipWithNext().any { (first, second) -> first == name && (second == page || second.startsWith("$page · ")) }
 
     /** Every feature there is, not a list of some: a new one is found by itself. */
     @Test fun `a feature that is switched off is found by its name and words, and a tap opens its switch`() = both { lang ->
@@ -273,20 +325,23 @@ class SettingsStartTest {
         app(sample, lang, today, settings()) { stack ->
             val search = s(R.string.nat_set_search)
             for (feature in sample.features.switchable()) {
-                val name = names.getValue(feature.id)
+                // One with a large switch is found by that, on its own page.
+                val master = feature.master
+                val name = master?.let { s(it.title) } ?: names.getValue(feature.id)
+                val page = s(master?.let { SettingsBlocks.title(it.group) } ?: R.string.nat_features)
                 val word = feature.settings(everything).firstOrNull()?.let { s(it.words).split(' ').first() }
                 sample.features.context.user.set(feature.id, false)
                 settle()
-                for (typed in listOfNotNull(name, foreign.getValue(feature.id), word)) {
+                for (typed in listOfNotNull(name, names.getValue(feature.id), foreign.getValue(feature.id), word)) {
                     type(search, typed)
-                    assertTrue("$lang: \"$typed\" finds ${feature.id}, which is off: ${all()}", found(name))
+                    assertTrue("$lang: \"$typed\" finds ${feature.id}, which is off: ${all()}", found(name, page))
                 }
                 type(search, name)
                 click(name, last = true)
-                assertEquals(settings("feature-" + feature.id), stack.current)
+                assertEquals(settings(if (master != null) feature.id else "feature-" + feature.id), stack.current)
                 assertTrue("$lang: the switch of ${feature.id}: ${all()}", switchedOn(name) == false && inView(name))
                 click(name)
-                assertTrue("$lang: ${feature.id} can go on again there", sample.features.isEnabled(feature.id) && switchedOn(name) == true)
+                assertTrue("$lang: ${feature.id} can go on again there", sample.features.isEnabled(feature.id) && (switchedOn(name) == true || master?.access != null))
                 back()
                 assertEquals("the search is still there", name, text(search))
             }
@@ -314,6 +369,7 @@ class SettingsStartTest {
             val search = s(R.string.nat_set_search)
             type(search, "xyzzy")
             assertTrue(all().toString(), has(s(R.string.nat_set_search_none)))
+            assertTrue("with the way to Help: ${all()}", canTap(s(R.string.help_title)) && !canTap(s(R.string.set_display)))
             assertTrue(touchSize(s(R.string.dp_clear)) >= 48f)
             click(s(R.string.dp_clear))
             assertEquals("", text(search))
@@ -394,10 +450,10 @@ class SettingsStartTest {
         val server = sample.tick.features.context.server
         sample.tick.features.setServerConfig(server.copy(flags = server.flags + ("calendarFeeds" to true)))
         app(sample.tick, "en", today, settings(TickLinks.PHONECAL)) {
-            assertTrue(all().toString(), isHeading(s(R.string.nat_group_time)) && inView(s(R.string.nat_phonecal_help)))
+            assertTrue(all().toString(), isHeading(s(R.string.nat_head_calendars)) && inView(s(R.string.nat_phonecal_help)))
         }
         app(sample.tick, "en", today, settings("places")) {
-            assertTrue(all().toString(), isHeading(s(R.string.nat_group_notify)) && inView(s(R.string.nat_loc_button)))
+            assertTrue(all().toString(), isHeading(s(R.string.set_places)) && inView(s(R.string.nat_use_places)))
         }
         app(sample.tick, "en", today, settings("news")) {
             assertTrue(all().toString(), isHeading(s(R.string.news_title)))
@@ -409,8 +465,11 @@ class SettingsStartTest {
     @Test fun `what counts for all devices says so, once in a card`() = both { lang ->
         val sample = SettingsTick(lang)
         app(sample.tick, lang, today, group(SettingsGroup.Notify)) {
-            assertEquals("with the notifications, with the places and with driving mode: ${all()}", 3, all().count { it == s(R.string.nat_display_account) })
-            assertFalse("not above what is only of this phone", all().indexOf(s(R.string.nat_display_account)) < all().indexOf(s(R.string.set_push_on_and_test)))
+            assertEquals("with the reminders: ${all()}", 1, all().count { it == s(R.string.nat_display_account) })
+            assertTrue("not above what is only of this phone: ${all()}", all().indexOf(s(R.string.nat_display_account)) in 0..<all().indexOf(s(R.string.nat_counter)))
+        }
+        app(sample.tick, lang, today, group(SettingsGroup.Places)) {
+            assertEquals("with the places and with driving mode: ${all()}", 2, all().count { it == s(R.string.nat_display_account) })
         }
         app(sample.tick, lang, today, group(SettingsGroup.Tasks)) {
             assertEquals("the party and Tidy up: ${all()}", 2, all().count { it == s(R.string.nat_display_account) })
@@ -452,10 +511,11 @@ class SettingsStartTest {
     @Test fun `a notification that does not come leads to what the phone allows and what Tick did`() = both { lang ->
         app(SampleTick(lang), lang, today, group(SettingsGroup.Notify)) { stack ->
             click(s(R.string.nat_no_notice))
-            assertEquals(group(SettingsGroup.Advanced), stack.current)
-            assertTrue(canTap(s(R.string.nat_phone_perms_title)) && canClick(s(R.string.nat_geolog_title)))
+            assertEquals(group(SettingsGroup.Phone), stack.current)
+            assertTrue(canTap(s(R.string.nat_phone_perms_title)) && canClick(s(R.string.nat_geolog_page)))
         }
-        val quiet = SampleTick(lang).also { tick -> for (id in listOf("reminders", "places")) tick.features.context.user.set(id, false) }
-        app(quiet, lang, today, settings()) { assertFalse("no notifications, no question about them: ${all()}", OwnSettings.NO_NOTICE in SettingsBlocks.of(quiet.features.enabled(), ServerConfig.NONE).map { it.id }) }
+        // Also when they are off: that may be why.
+        val quiet = SampleTick(lang).also { tick -> tick.features.context.user.set("reminders", false) }
+        app(quiet, lang, today, group(SettingsGroup.Notify)) { assertTrue(all().toString(), canClick(s(R.string.nat_no_notice))) }
     }
 }

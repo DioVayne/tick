@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
@@ -70,15 +71,20 @@ class SettingsScreenTest {
 
     // ---------- the start screen ----------
 
-    @Test fun `the start screen has the search and the seven groups, each with a line that says how it stands`() = both { lang ->
-        app(SettingsTick(lang).tick, lang, today, settings()) {
+    @Test fun `the start screen has the search and a row per subject, each with a line that says how it stands`() = both { lang ->
+        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(ServerConfig(flags = listOf("webLogin", "appSettings", "calendarFeeds").associateWith { true })) }
+        app(tick, lang, today, settings()) {
             assertTrue("the search: ${all()}", has(s(R.string.nat_set_search)))
-            for (row in listOf(R.string.set_display, R.string.nat_group_notify, R.string.nat_group_tasks, R.string.nat_group_time, R.string.nat_group_account, R.string.nat_group_help, R.string.set_advanced)) {
-                assertTrue("a row \"${s(row)}\": ${all()}", canTap(s(row)) && isButton(s(row)))
-                assertTrue("${s(row)} is ${touchSize(s(row))} dp high", touchSize(s(row)) >= 48f)
+            val rows = listOf("Sam") + (SettingsGroup.entries - SettingsGroup.Account).map { s(SettingsBlocks.title(it)) }
+            for (row in rows) {
+                assertTrue("a row \"$row\": ${all()}", canClick(row) && isButton(row))
+                // "Help" is in the menu too, on a lower row.
+                val said = if (row == s(R.string.help_title)) s(R.string.nat_about_help) else row
+                assertTrue("$row is ${touchSize(said)} dp high", touchSize(said) >= 64f)
             }
-            assertTrue("the look: ${all()}", has(s(R.string.nat_now_look, s(R.string.nat_now_theme_auto), s(R.string.set_font_m).lowercase()).replaceFirstChar { it.uppercase() }))
-            assertTrue("the account", has(s(R.string.nat_now_account, "Sam", "tick.example.com")))
+            assertEquals("in this order", rows, all().filter { it in rows }.distinct())
+            assertTrue("the look: ${all()}", has(s(R.string.nat_now_language)))
+            assertTrue("the account", has("tick.example.com"))
             // Nothing of a group itself is on it.
             assertFalse(has(theme) || has(s(R.string.ui_logout)))
         }
@@ -92,10 +98,10 @@ class SettingsScreenTest {
             assertFalse("the start screen is gone", has(s(R.string.nat_set_search)))
             back()
             assertEquals(settings(), stack.current)
-            click(s(R.string.nat_group_account))
+            click("Sam")
             assertTrue("the account: ${all()}", canTap(s(R.string.ui_logout)) && has("tick.example.com"))
             back()
-            click(s(R.string.nat_group_help))
+            click(s(R.string.nat_about_help))
             click(s(R.string.nat_about))
             assertTrue("the page has its own name: ${all()}", isHeading(s(R.string.nat_about)))
             assertTrue(has(s(R.string.nat_version, nl.detussenpartij.tick.BuildConfig.VERSION_NAME, nl.detussenpartij.tick.BuildConfig.VERSION_CODE.toString())))
@@ -108,8 +114,8 @@ class SettingsScreenTest {
     }
 
     @Test fun `the headings of a group are announced as headings`() = both { lang ->
-        app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Advanced))) { stack ->
-            for (heading in listOf(R.string.nat_head_phone, R.string.nat_head_app)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
+        app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Phone))) { stack ->
+            for (heading in listOf(R.string.nat_head_phone, R.string.nat_head_placecheck)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
             click(s(R.string.nat_phone_perms_title))
             assertEquals("what the phone must allow is a screen of the feature", Screen.Destination(LegacyPhone.SCREEN), stack.current)
         }
@@ -128,14 +134,14 @@ class SettingsScreenTest {
             override val id = "extra"
             override val userSwitchable = false
             override fun settings(server: ServerConfig) = listOf(
-                SettingsSection("extra", R.string.set_time_block, SettingsGroup.Tasks, 5, R.string.nat_find_week, line = { "EXTRA LINE" }) { Text("Inside the extra block") },
+                SettingsSection("extra", R.string.set_time_block, SettingsGroup.Tasks, 5, R.string.nat_find_week, line = { SettingsLine.Says("EXTRA LINE") }) { Text("Inside the extra block") },
                 SettingsSection("extrapage", R.string.nat_quick_title, SettingsGroup.Tasks, 6, R.string.nat_find_data, place = SettingsPlace.Page, icon = TickIcons.Bell, subtitle = { "Its second line" }) { Text("Inside the extra page") },
             )
         }
         val tick = SampleTick("en")
         val features = FeatureRegistry(FeatureList.all + extra, FeatureList.buildFlags(playStore = false), MemoryUserSwitches())
         app(tick, "en", today, settings(), features = features) { stack ->
-            assertTrue("in the line of its group: ${all()}", all().any { it.startsWith("EXTRA LINE, ") })
+            assertTrue("the line of its group: ${all()}", has("EXTRA LINE"))
             click(s(R.string.nat_group_tasks))
             assertTrue(isHeading(s(R.string.set_time_block)) && has("Inside the extra block") && has("Its second line"))
             click(s(R.string.nat_quick_title))
@@ -149,13 +155,13 @@ class SettingsScreenTest {
             assertTrue("the start screen and Display at once: ${all()}", has(s(R.string.nat_set_search)) && has(theme))
             assertEquals(true, selected(s(R.string.set_display)))
             click(s(R.string.set_advanced))
-            assertTrue("Advanced next to it: ${all()}", isHeading(s(R.string.nat_head_app)) && has(s(R.string.nat_set_search)))
+            assertTrue("Advanced next to it: ${all()}", isHeading(s(R.string.set_advanced)) && has(s(R.string.nat_set_search)))
             assertFalse(has(theme))
             click(s(R.string.nat_features))
             assertTrue("a page too: ${all()}", has(s(R.string.nat_features_note)) && has(s(R.string.nat_set_search)))
             assertEquals("no screen was opened for it", settings(), stack.current)
             back()
-            assertTrue("Back from the page is its group: ${all()}", isHeading(s(R.string.nat_head_app)))
+            assertTrue("Back from the page is its group: ${all()}", isHeading(s(R.string.set_advanced)))
             assertEquals(settings(), stack.current)
             back()
             assertEquals("and then Back leaves Settings in one step", today, stack.current)
@@ -230,15 +236,18 @@ class SettingsScreenTest {
         }
     }
 
-    /** Robolectric's phone allows nothing by itself: location notifications are on, but the phone does not allow them. */
-    @Test fun `a feature that is on says what the phone does not allow yet`() = both { lang ->
+    /** Robolectric's phone allows nothing by itself: location notifications are switched on, but the phone does not allow them. */
+    @Test fun `a feature that is on and cannot work says what the phone does not allow yet, and its switch is off`() = both { lang ->
         val tick = SampleTick(lang)
         app(tick, lang, today, settings(OwnSettings.FEATURES)) {
-            val line = s(R.string.nat_feature_needs, listOf(R.string.nat_phone_perm_notifications, R.string.nat_phone_perm_location).joinToString(", ") { s(it) })
-            assertTrue("\"$line\": ${all()}", has(line))
-            click(s(R.string.nat_line_places))
+            val name = tick.features.all.first { it.id == "places" }.let { s(R.string.nat_loc_channel) }
+            assertTrue("why: ${all()}", all().any { s(R.string.nat_phone_perm_location) in it })
+            assertEquals(false, switchedOn(name))
+            // A tap says why, and there it can be turned off.
+            click(name)
+            click(s(R.string.nat_master_off))
             assertFalse(tick.features.isEnabled("places"))
-            assertFalse("off: nothing is needed", has(line))
+            assertTrue("off: nothing is needed, so what it does: ${all()}", has(s(R.string.nat_line_places)))
         }
     }
 
@@ -255,8 +264,8 @@ class SettingsScreenTest {
             click(marked)
             click("${s(R.string.set_title)}, ${s(R.string.nat_news_new)}")
             assertEquals(settings(), stack.current)
-            assertTrue("the dot at the row of Help and news: ${all()}", has(s(R.string.nat_news_new)))
-            click(s(R.string.nat_group_help))
+            assertTrue("the dot at the row of Help: ${all()}", has(s(R.string.nat_news_new)))
+            click(s(R.string.nat_about_help))
             assertTrue("and at its own row: ${all()}", has(s(R.string.nat_news_new)))
             click(s(R.string.news_title))
             assertEquals(settings("news"), stack.current)
@@ -274,7 +283,7 @@ class SettingsScreenTest {
     @Test fun `news that was seen has no dot`() {
         app(SampleTick("en"), "en", today, settings()) {
             assertFalse(has(s(R.string.nat_news_new)))
-            click(s(R.string.nat_group_help))
+            click(s(R.string.nat_about_help))
             assertTrue(canTap(s(R.string.news_title)))
             assertFalse(has(s(R.string.nat_news_new)))
         }
