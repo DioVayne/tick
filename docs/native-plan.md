@@ -306,6 +306,7 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - The end date of a repeat in words; long messages stay 20 s and have OK; a phone on its side with the keyboard open has no top bar.
 - Simple dialogs in Quick add and pairing look like those of the phone; no blur behind windows with a background photo; a faint shadow cut off on the page Background photo (Android 12); the menu of a held task covers the subtasks when the task is the first of the list.
 - "during ..." and "+3 more" in the Calendar on one line or more (point 110, asked).
+- Seen while making the pictures: "Save as favorite" also shows for a place that is a favourite already; in a shared list your own ticked-off task has your name where open ones say "You"; the list "All" is empty for some seconds right after logging in.
 
 **After the switch-over: rare and without loss**
 - A person who declines an invitation can be asked once more when the app was ended just after the server took it (needs a server change).
@@ -333,7 +334,8 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - **m6j (1014, `c599e91a`, branch `feature/native-m6j`) is given out on 2026-12-29:** the new Settings, and what the server refuses (a file, a person, a Home Assistant trigger) stays visible with its task. Full round without a failure; trial on Android 16 and 12, also of the switch-over with place alerts, calendars and a restart, and of the shrunk form.
 - **Repaired after m6j, comes with m6k:** after 1.15.27 -> native the calendars of the phone were not sent until the app was opened once (seen twice in that trial). A background round now fetches the server's settings when the phone does not have them yet; the time zone, the default reminder time and the photo button of Quick add from the widget waited for the same thing. Push does not: until the first opening the browser hands its notifications to the app. Tested on the JVM; the real update on an emulator comes with the trial of m6k.
 - **Seen on the owner's phone with m6i:** a notification through Firebase arrives, the widget works, and after the phone lay still for an hour a reminder made on the computer came once. Not tried: a whole night, sharing with a second account (Accept/Decline), nothing arriving after logging out.
-- **Next:** 1. what the owner finds in m6j; 2. pictures and banner for Play; 3. a trial with the signed file on a real phone that has 1.15.27; 4. milestone 7, only on the owner's word.
+- **Pictures and banner for Google Play are made** (2026-12-29, `store/google-play/nl` and `en`, seven each, from the native app; how: `docs/screenshots/src/README.md`). They go to Play together with 2.0.0, not before. An eighth one, of Settings, waits for the owner's choice.
+- **Next:** 1. what the owner finds in m6j, then m6k (1015); 2. the owner looks at the pictures; 3. a trial with the signed file on a real phone that has 1.15.27; 4. milestone 7, only on the owner's word.
 - **Measured on emulators:** after a new installation "Alarms & reminders" is off on Android 16 and on on Android 12 (13 to 15 not tried).
 - **Reminders on a sleeping phone** (forced doze, Android 16 and 12, about 50 reminders each; every reminder that rang did so once):
   - with "Alarms & reminders": at most 1.5 s late;
