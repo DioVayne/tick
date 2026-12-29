@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -87,6 +88,9 @@ internal object ShareDraft {
 
     /** One task together, unless a copy was chosen (a draft from before the choice existed: together). */
     fun mode(draft: JsonObject?): ShareMode = if (draft?.text("mode") == ShareMode.COPY.key) ShareMode.COPY else ShareMode.SHARED
+
+    /** Is [part] about [who], by id or by what was typed? */
+    fun isFor(part: JsonElement, who: Invitee): Boolean = (part as? JsonObject)?.let { who(it) == who.field || it.text("name").equals(who.name, ignoreCase = true) } == true
 
     /** The same person, in the other form. */
     fun with(draft: JsonObject, mode: ShareMode): JsonObject = JsonObject(draft + ("mode" to JsonPrimitive(mode.key)))
@@ -245,7 +249,13 @@ private fun TaskShareLine(task: Task, readOnly: Boolean) {
     val reportable = share != null && !share.mine && reportsOn()
     var reporting by rememberSaveable(task.id) { mutableStateOf(false) }
 
-    fun invite(who: Invitee, mode: ShareMode, convert: Boolean = false) = errand.run({ repo.sharing.invite(task.id, who.field, mode, convert) }) { res, here, shown ->
+    fun invite(who: Invitee, mode: ShareMode, convert: Boolean = false) = errand.run({
+        val login = repo.sessions.peek()
+        repo.sharing.invite(task.id, who.field, mode, convert).also {
+            // That they could not be invited when the task was made is over.
+            if (it is Invited.Done && login != null) repo.later.forget(login, task.id, ShareFeature.DRAFT) { part -> ShareDraft.isFor(part, who) }
+        }
+    }) { res, here, shown ->
         here.desk.who.error = null
         here.converting.value = null
         when (res) {

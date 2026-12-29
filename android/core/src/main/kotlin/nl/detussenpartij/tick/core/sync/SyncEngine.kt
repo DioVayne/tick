@@ -522,7 +522,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE, Meta.STEPS, Meta.LATER)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE, Meta.STEPS, Meta.LATER, Meta.LATER_REFUSED)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)

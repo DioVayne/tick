@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +40,9 @@ import kotlinx.serialization.json.JsonElement
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.design.PillButton
+import nl.detussenpartij.tick.core.design.PillLook
+import nl.detussenpartij.tick.core.design.RowButton
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -49,6 +53,7 @@ import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.LaterChoice
+import nl.detussenpartij.tick.core.taskedit.LaterRefused
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.TimelineOverlay
 import nl.detussenpartij.tick.core.taskedit.Waiting
@@ -77,7 +82,7 @@ internal fun waitingFor(task: Task, own: AfterCreate? = null): List<Pair<Waiting
 }
 
 private fun parts(all: List<LaterChoice>, task: String): List<WaitingPart> = all.filter { it.task == task }.flatMap { choice ->
-    val feature = TickCore.setup.afterCreates().firstOrNull { it.draftField == choice.field } ?: return@flatMap emptyList()
+    val feature = featureOf(choice.field) ?: return@flatMap emptyList()
     // Taken back before it ever went: gone, also while its file is still being cleared away.
     choice.parts.map { WaitingPart(feature, choice, it) }.filterNot { it.withdrawn && it.key !in choice.begun }
 }
@@ -129,6 +134,50 @@ internal fun WaitingRows(task: Task, shown: List<Pair<WaitingPart, Waiting>>) {
             }
         }
     }
+}
+
+/** What could not be done for [task]: not what it has by now after all, and nothing while it is in the trash. */
+@Composable
+internal fun refusedFor(task: Task): List<Pair<LaterRefused, Waiting>> {
+    val repo = LocalRepository.current
+    val work = LocalWorkDispatcher.current
+    val lines by remember(repo, task.id, work) { repo.later.refused.map { all -> all.filter { it.task == task.id } }.flowOn(work) }.collectAsStateWithLifecycle(emptyList())
+    if (task.deleted) return emptyList()
+    return lines.mapNotNull { line -> key(line.field, line.part) { featureOf(line.field)?.refused(task, line.part, line.name)?.let { line to it } } }
+}
+
+private fun featureOf(field: String): AfterCreate? = TickCore.setup.afterCreates().firstOrNull { it.draftField == field }
+
+/**
+ * The lines of [refusedFor], as that of a file that was refused: a warning in the words of the message about it. It waits
+ * for nothing; the cross takes only the line away, and "Send again" is there where that can help.
+ */
+@Composable
+internal fun RefusedRows(task: Task, lines: List<Pair<LaterRefused, Waiting>>) {
+    val repo = LocalRepository.current
+    val context = LocalContext.current
+    val edit = LocalEditScope.current
+    lines.forEachIndexed { i, (line, what) -> key(line.field, line.part) {
+        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TickTheme.colors.line))
+        Row(Modifier.fillMaxWidth().background(TickTheme.colors.warning).padding(start = 12.dp, end = 3.dp, top = 4.dp, bottom = 8.dp)) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(what.icon, contentDescription = null, tint = TickTheme.colors.text, modifier = Modifier.size(20.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp, top = 12.dp, end = 4.dp)) {
+                val why = context.why(line.why) ?: stringResource(R.string.map_something_wrong)
+                Text(stringResource(R.string.att_failed, what.name, why), style = TickTheme.type.body, color = TickTheme.colors.text)
+                if (line.again) {
+                    val says = stringResource(R.string.nat_att_retry_named, what.name)
+                    PillButton(RowButton(stringResource(R.string.nat_att_retry)) {
+                        featureOf(line.field)?.let { edit.launch { AfterCreates.retry(repo, task.id, it) } }
+                    }, PillLook.White, modifier = Modifier.semantics { contentDescription = says })
+                }
+            }
+            FileButton(TickIcons.Close, stringResource(R.string.map_remove_place_label, what.name), 14.dp) {
+                edit.launch { repo.sessions.work { mark -> repo.later.forget(mark, line.task, line.field) { it == line.part } } }
+            }
+        }
+    } }
 }
 
 @Composable

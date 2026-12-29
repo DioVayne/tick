@@ -304,6 +304,7 @@
     <!-- {name} -->
     <string name="nat_later_gone">%1$s: this is no longer waiting. The task shows whether it was sent.</string>
     <string name="nat_later_file">File</string>
+    <string name="nat_later_refused">Did not work</string>
     <!-- {n} -->
     <string name="nat_unsent_typed">tasks not added yet (%1$s)</string>
     <!-- {n} -->

@@ -148,7 +148,7 @@ object ShareFeature : Feature, AfterCreate, KeepsUnsent {
                     why is Online.Offline -> AfterCreate.Sent.OFFLINE
                     why is Online.Refused && why.key in ON_IT -> AfterCreate.Sent.DONE
                     why is Online.Refused && why.passing && !later.last -> AfterCreate.Sent.TROUBLE
-                    else -> later.refused { context.toast(context.trouble(why, "").orEmpty().ifEmpty { context.getString(R.string.map_something_wrong) }) }
+                    else -> later.notDone(listOf(later.value), (why as Online.Refused).error, again = why.passing) { context.toast(context.trouble(why, "").orEmpty().ifEmpty { context.getString(R.string.map_something_wrong) }) }
                 }
             }
         }
@@ -190,6 +190,10 @@ object ShareFeature : Feature, AfterCreate, KeepsUnsent {
         val lead = stringResource(if (ShareDraft.mode(draft) == ShareMode.COPY) R.string.nat_copy_for else R.string.add_share_set)
         return Waiting("$lead $name", ShareIcons.Users, StepColors.share)
     }
+
+    @Composable
+    override fun refused(task: Task, part: JsonElement, name: String?): Waiting? =
+        waiting(task, part)?.let { Waiting((part as? JsonObject)?.text("name").orEmpty(), it.icon, it.tint) }
 
     /** What the server says of a person who has the task already (src/shares.ts). */
     private val ON_IT = setOf("err.share_exists", "err.copy_exists", "err.copy_exists_shared")

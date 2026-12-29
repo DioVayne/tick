@@ -20,6 +20,7 @@ import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.TaskRowSlot
 import nl.detussenpartij.tick.core.feature.TimelineLine
 import nl.detussenpartij.tick.core.feature.Unsent
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.taskedit.EditIcons
@@ -69,21 +70,35 @@ object HaTriggerFeature : Feature, AfterCreate, KeepsUnsent {
             if (res !is Online.Ok) return ended(context, later, res)
             known = repo.triggers.state.first()
         }
-        if (known.links[later.taskId]?.ids.orEmpty().isNotEmpty()) return AfterCreate.Sent.DONE
         val ids = known.chosen(chosen).map { it.id }
-        // Gone from Home Assistant, or not shared any more.
-        val gone = { Tell.show(context, R.string.err_hatrigger_unknown) }
-        if (ids.isEmpty()) return later.refused(say = gone)
-        val sent = ended(context, later, repo.triggers.link(later.taskId, ids))
-        if (sent == AfterCreate.Sent.DONE && later.known && ids.size < chosen.size) gone()
-        return sent
+        if (known.links[later.taskId]?.ids.orEmpty().isNotEmpty()) return without(context, later, chosen - ids.toSet())
+        if (ids.isEmpty()) return without(context, later, chosen)
+        val res = repo.triggers.link(later.taskId, ids)
+        if (res !is Online.Ok) return ended(context, later, res)
+        // The server leaves out what it does not know, and the list on the phone can be old.
+        return without(context, later, chosen - repo.triggers.state.first().links[later.taskId]?.ids.orEmpty().toSet())
     }
 
-    private fun ended(context: Context, later: Later, res: Online): AfterCreate.Sent = when {
+    /** The rest is done; [gone] cannot be: gone from Home Assistant, or not shared any more. */
+    private suspend fun without(context: Context, later: Later, gone: List<String>): AfterCreate.Sent {
+        if (gone.isEmpty()) return AfterCreate.Sent.DONE
+        val say = { Tell.show(context, R.string.err_hatrigger_unknown) }
+        val parts = gone.map(::JsonPrimitive)
+        if (gone.size == ids(later.value).size) return later.notDone(parts, UNKNOWN, say = say)
+        if (later.known) {
+            later.stays(parts, UNKNOWN)
+            say()
+        }
+        return AfterCreate.Sent.DONE
+    }
+
+    private val UNKNOWN = ServerError("err.hatrigger_unknown")
+
+    private suspend fun ended(context: Context, later: Later, res: Online): AfterCreate.Sent = when {
         res is Online.Ok -> AfterCreate.Sent.DONE
         res is Online.Offline -> AfterCreate.Sent.OFFLINE
         res is Online.Refused && res.passing && !later.last -> AfterCreate.Sent.TROUBLE
-        else -> later.refused { failure(context, res)?.let { Tell.show(context, it) } }
+        else -> later.notDone(ids(later.value).map(::JsonPrimitive), (res as Online.Refused).error, again = res.passing) { failure(context, res)?.let { Tell.show(context, it) } }
     }
 
     override suspend fun there(context: Context, repo: TickRepository, taskId: String, part: JsonElement): AfterCreate.There? {
@@ -102,6 +117,16 @@ object HaTriggerFeature : Feature, AfterCreate, KeepsUnsent {
         val known by remember(repo) { repo.triggers.state }.collectAsStateWithLifecycle(TriggerState.NONE)
         val name = known.names(listOf(key(part))).firstOrNull()
         return Waiting(name ?: stringResource(R.string.hatrigger_settings), EditIcons.Bolt, StepColors.homeAssistant)
+    }
+
+    override suspend fun nameOf(repo: TickRepository, part: JsonElement): String? = repo.triggers.state.first().names(listOf(key(part))).firstOrNull()
+
+    @Composable
+    override fun refused(task: Task, part: JsonElement, name: String?): Waiting? {
+        val repo = LocalRepository.current
+        val known by remember(repo) { repo.triggers.state }.collectAsStateWithLifecycle(TriggerState.NONE)
+        if (key(part) in known.links[task.id]?.ids.orEmpty()) return null
+        return waiting(task, part).let { if (name == null) it else Waiting(name, it.icon, it.tint) }
     }
 
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = Unsent(repo.later.waiting(DRAFT), R.string.nat_unsent_triggers)

@@ -22,7 +22,9 @@ import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.sharing.Person
 import nl.detussenpartij.tick.core.sharing.ShareMode
 import nl.detussenpartij.tick.core.store.MemoryStore
+import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.taskedit.AfterCreate
+import nl.detussenpartij.tick.core.taskedit.AfterCreates
 import nl.detussenpartij.tick.core.taskedit.ComposerDraft
 import nl.detussenpartij.tick.core.taskedit.ComposerDrafts
 import nl.detussenpartij.tick.core.taskedit.Later
@@ -652,6 +654,194 @@ class LaterChoicesTest {
         run.later()
         assertEquals(nothing, has())
         assertEquals(emptyList<String>(), copies)
+    }
+
+    // ---------- refused ----------
+
+    private fun notAdded(name: String, why: Int, vararg args: Any) = s(R.string.att_failed, name, s(why, *args))
+    private val refusedOnly get() = s(R.string.nat_later_refused).uppercase()
+    private fun away(name: String) = s(R.string.map_remove_place_label, name)
+    private fun again(name: String) = s(R.string.nat_att_retry_named, name)
+    private val nobody = mapOf(ShareFeature.DRAFT to ShareDraft.of("nobody@example.com"))
+    private val three = mapOf(HaTriggerFeature.DRAFT to JsonArray(listOf("t1", "t2", "t3").map(::JsonPrimitive)))
+
+    @Test fun `a person who cannot be invited is told, and stays with the task until it is taken away`() {
+        for (lang in listOf("en", "nl")) {
+            val title = "$TITLE $lang"
+            Run().compose(title, nobody)
+            server.asked.clear()
+            // The app was ended and is there again.
+            val run = Run()
+            panel(run, title, lang) {
+                val line = notAdded("nobody@example.com", R.string.err_share_user_unknown)
+                assertTrue("${all()}", has(line) && has(refusedOnly) && !has(heading))
+                assertFalse("the same person cannot be asked again: ${all()}", canClick(again("nobody@example.com")))
+                assertTrue("room for a finger", touchSize(away("nobody@example.com")) >= 47.9f)
+                run.later()
+                settle()
+                assertTrue("${all()}", has(line))
+                assertEquals("never sent again", emptyList<String>(), server.asked)
+                assertEquals("nothing is lost with a logout", emptyMap<String, Int>(), run.unsent())
+                click(away("nobody@example.com"))
+                assertFalse("${all()}", has(line) || has(refusedOnly))
+            }
+            panel(Run(), title, lang) { assertFalse("${all()}", has(refusedOnly)) }
+        }
+    }
+
+    @Test fun `of three triggers only the one that is gone is a line, by its name`() {
+        server.triggers += "t3" to "The mail is there"
+        val run = Run()
+        runBlocking { run.repo.triggers.refresh() }
+        server.inner.offline = true
+        run.compose(TITLE, three)
+        server.inner.offline = false
+        server.triggers = server.triggers.filter { it.first != "t2" }
+        run.later()
+        // Another screen asked for the triggers meanwhile.
+        runBlocking { run.repo.triggers.refresh() }
+        assertEquals("people [], triggers [t1, t3], files []", has())
+        panel(Run()) {
+            assertTrue("${all()}", has(notAdded("The door opens", R.string.err_hatrigger_unknown)) && has(refusedOnly))
+            assertFalse("${all()}", canClick(away("Sam comes home")) || canClick(away("The mail is there")) || canClick(again("The door opens")))
+        }
+        assertEquals(emptyList<LaterChoice>(), Run().left())
+    }
+
+    @Test fun `the name of a trigger is known also when the app did not know it any more by the time it went`() {
+        val run = Run()
+        runBlocking { run.repo.triggers.refresh() }
+        server.inner.offline = true
+        run.compose(TITLE, home)
+        server.triggers = emptyList()
+        server.inner.offline = false
+        val next = Run()
+        runBlocking { next.repo.triggers.refresh() }
+        panel(next) {
+            next.later()
+            settle()
+            assertEquals(lastToast(s(R.string.err_hatrigger_unknown)), saidLast())
+            assertTrue("${all()}", has(notAdded("Sam comes home", R.string.err_hatrigger_unknown)))
+        }
+    }
+
+    @Test fun `a server that kept failing can be asked again by hand, with everything that was chosen`() {
+        server.refuse = { if (posts("/hatrigger/")(it) || posts("/api/shares")(it)) HttpResponse(503, "busy") else null }
+        val run = Run()
+        run.compose(TITLE, alex + both)
+        panel(run) {
+            repeat(AfterCreates.MOST_FAILS) { run.later() }
+            settle()
+            assertEquals(emptyList<LaterChoice>(), run.left())
+            assertTrue("${all()}", has(refusedOnly) && !has(heading))
+            for (name in listOf("Alex", "Sam comes home", "The door opens")) assertTrue("$name: ${all()}", canClick(again(name)) && canClick(away(name)))
+            server.asked.clear()
+            repeat(3) { run.later() }
+            assertEquals("not by itself", emptyList<String>(), server.asked)
+            click(again("The door opens"))
+            settle()
+            assertTrue("it waits again: ${all()}", has(heading) && !canClick(again("Sam comes home")) && canClick(again("Alex")))
+            server.refuse = { null }
+            click(s(R.string.nat_att_retry), last = true)
+            run.later()
+            click(again("Alex"))
+            run.later()
+            settle()
+            assertFalse("${all()}", has(heading) || has(refusedOnly))
+        }
+        assertEquals("people [u2], triggers [t1, t2], files []", has())
+        assertEquals("each arrives once", 1, server.shares.size)
+    }
+
+    @Test fun `what is done in the task itself takes the line away`() {
+        server.refuse = { if (posts("/hatrigger/")(it)) server.refusal(400, "err.hatrigger_invalid") else if (posts("/api/shares")(it)) server.refusal(400, "err.share_user_unknown") else null }
+        val run = Run()
+        run.compose(TITLE, alex + home)
+        server.refuse = { null }
+        panel(run) {
+            assertTrue("${all()}", has(notAdded("Alex", R.string.err_share_user_unknown)) && has(notAdded("Sam comes home", R.string.err_hatrigger_invalid)))
+            click(s(R.string.hatrigger_add))
+            click("The door opens")
+            click(s(R.string.hatrigger_done))
+            assertFalse("${all()}", canClick(away("Sam comes home")))
+            assertTrue("the person stays: ${all()}", canClick(away("Alex")))
+            click(s(R.string.add_share))
+            click("Alex")
+            click(s(R.string.share_send))
+            settle()
+            assertFalse("${all()}", canClick(away("Alex")) || has(refusedOnly))
+        }
+        assertEquals("people [u2], triggers [t2], files []", has())
+        // Also when they leave the task later.
+        server.shares.clear()
+        val next = Run()
+        runBlocking { next.repo.refresh() }
+        panel(next) { assertFalse("${all()}", has(refusedOnly)) }
+    }
+
+    @Test fun `what is refused stands with what still waits, and is out of sight with a task in the trash`() {
+        server.refuse = { if (posts("/hatrigger/")(it)) HttpResponse(503, "busy") else null }
+        val run = Run()
+        run.compose(TITLE, nobody + home)
+        val id = run.named(TITLE)!!.id
+        val line = notAdded("nobody@example.com", R.string.err_share_user_unknown)
+        panel(run) {
+            assertTrue("${all()}", has(heading) && !has(refusedOnly) && has(line) && canClick(cross("Sam comes home")))
+            runBlocking { run.repo.deleteTask(id) }
+            settle()
+            assertFalse("${all()}", has(line))
+            runBlocking { run.repo.restoreTask(id) }
+        }
+        panel(run) { assertTrue("${all()}", has(line)) }
+    }
+
+    @Test fun `ended at any moment while it is refused - there is one line for each, and nothing waits`() {
+        var ended = 0
+        for (writes in 1..25) {
+            server.triggers = listOf("t1" to "Sam comes home", "t2" to "The door opens")
+            val title = "$TITLE $writes"
+            val run = Run()
+            runBlocking { run.repo.triggers.refresh() }
+            server.inner.offline = true
+            run.compose(title, nobody + both)
+            server.inner.offline = false
+            server.triggers = listOf("t1" to "Sam comes home")
+            run.life.writesLeft = writes
+            panel(run, title) { run.later() }
+            if (run.life.over) ended++
+            repeat(2) { Run().let { next -> panel(next, title) { next.later() } } }
+            val last = Run()
+            panel(last, title) {
+                val lines = listOf(notAdded("nobody@example.com", R.string.err_share_user_unknown), notAdded("The door opens", R.string.err_hatrigger_unknown))
+                assertEquals("$writes: ${all()}", listOf(1, 1), lines.map { line -> all().count { it == line } })
+                assertFalse("$writes: ${all()}", has(heading))
+            }
+            assertEquals("$writes", emptyList<LaterChoice>(), last.left())
+            assertEquals("$writes", "people [], triggers [t1], files []", has(title))
+        }
+        assertTrue("$ended", ended in 4..24)
+    }
+
+    /** 2.0.0-m6i after a return to it: it does not know the lines, and what it does read must hold nothing to send. */
+    @Test fun `an older version of the app finds nothing of it to send`() {
+        val run = Run()
+        run.compose(TITLE, nobody)
+        assertNull(runBlocking { store.read { it.meta(Meta.LATER) } })
+        val id = run.named(TITLE)!!.id
+        // And what m6i wrote is still read: without the names.
+        runBlocking { store.write(run.repo.sessions.peek()!!) { it.setMeta(Meta.LATER, """[{"task":"$id","field":"@hatrigger","value":["t1"],"ready":true,"tried":1,"tries":1,"begun":["t1"]}]""") } }
+        Run().later()
+        assertEquals(linked, has())
+    }
+
+    @Test fun `it goes with a logout, and waits for the same person when the server ended the login`() {
+        val run = Run()
+        run.compose(TITLE, nobody)
+        val line = notAdded("nobody@example.com", R.string.err_share_user_unknown)
+        assertTrue("stays with what the person typed", Meta.LATER_REFUSED in Meta.STAYS)
+        panel(run) { assertTrue("${all()}", has(line)) }
+        runBlocking { assertTrue("nothing to ask about", run.repo.logout(agreed = 0)) }
+        assertNull(runBlocking { store.read { it.meta(Meta.LATER_REFUSED) } })
     }
 
     // ---------- whose it is ----------

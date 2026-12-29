@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.data.TickRepository
+import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.json
 import nl.detussenpartij.tick.core.testing.line
@@ -278,6 +280,62 @@ class AfterCreatesTest {
             next.rest(share)
             assertEquals(who, listOf(id).takeIf { who == "u1" }.orEmpty(), share.got.map { it.first })
         }
+    }
+
+    /** A feature that is always told no. */
+    private object Never : AfterCreate {
+        override val draftField = "@never"
+        override suspend fun send(context: Context, repo: TickRepository, later: Later) =
+            later.notDone(listOf(later.value), ServerError("err.share_user_unknown", mapOf("max" to "3"))) { }
+    }
+
+    private suspend fun Rig.no(): String = repo.addTask("Plan the trip", later = mapOf("@never" to JsonPrimitive("alex")))!!.also { AfterCreates.run(context, repo, it, listOf(Never)) { } }
+    private suspend fun Rig.lines() = repo.later.refused.first()
+
+    @Test fun `what could not be done stays for the same person when the server ended the login, never for somebody else`() = runBlocking {
+        for (who in listOf("u1", "u2")) {
+            val rig = Rig()
+            rig.repo.refresh()
+            val id = rig.no()
+            assertEquals(listOf(LaterRefused(id, "@never", JsonPrimitive("alex"), ServerError("err.share_user_unknown", mapOf("max" to "3")))), rig.lines())
+            assertEquals("it does not wait", emptyList<LaterChoice>(), rig.repo.later.all())
+            rig.server.token = "tick_other"
+            rig.repo.refresh()
+            assertNull(rig.sessions.current())
+            val next = Rig(account = null, store = rig.store, firstId = 100)
+            next.repo.load()
+            next.server.intercept = { r ->
+                if (r.line() == "GET /config.js") {
+                    next.server.token = "tick_new"
+                    json("""export default {"timeZone":"Europe/Amsterdam","userId":"$who","userName":"Sam"};""")
+                } else null
+            }
+            val res = next.repo.loginWithKey("https://tick.test", "tick_new")
+            assertTrue("nothing is lost, so nothing is asked: $res", res is LoginResult.Ok)
+            assertEquals(who, if (who == "u1") listOf(id) else emptyList(), next.lines().map { it.task })
+        }
+    }
+
+    @Test fun `what could not be done goes when the phone has not had its task for a month, not before`() = runBlocking {
+        val rig = Rig()
+        rig.repo.refresh()
+        val id = rig.no()
+        val mark = rig.sessions.current()!!
+        val day = 24 * 60 * 60_000L
+        rig.repo.later.sweep(mark, rig.now + 90 * day)
+        assertEquals("as long as the task is there", 1, rig.lines().size)
+        val task = rig.store.read { it.task(id) }!!
+        rig.store.write(mark) { it.removeTask(id) }
+        rig.repo.later.sweep(mark, rig.now + 100 * day)
+        rig.repo.later.sweep(mark, rig.now + 129 * day)
+        assertEquals("it may be in the trash", 1, rig.lines().size)
+        rig.store.write(mark) { it.putTask(task) }
+        rig.repo.later.sweep(mark, rig.now + 131 * day)
+        assertEquals("and it came back", listOf(0L), rig.lines().map { it.gone })
+        rig.store.write(mark) { it.removeTask(id) }
+        rig.repo.later.sweep(mark, rig.now + 140 * day)
+        rig.repo.later.sweep(mark, rig.now + 171 * day)
+        assertEquals(emptyList<LaterRefused>(), rig.lines())
     }
 
     @Test fun `logging out takes it away`() = runBlocking {
