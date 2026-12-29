@@ -2,6 +2,8 @@
 
 The texts for Play Console › Store presence › Main store listing. Limits: title 30, short description 80, full description 4000 characters. Play indexes the title most, then the short description, then the full text. No emoji, "best/#1/free" claims or other apps' names in the title (Play policy).
 
+**Together with 2.0.0, not before:** these texts describe the native app (2.0.0). The line about your own address (*Ander adres* / *Other address*) is wrong for the app before it, so put it in Play Console in the same review as the 2.0.0 build. Until then, the listing in Play keeps *Telefooninstellingen* / *Phone settings*.
+
 ## Nederlands (nl-NL)
 
 **Titel** (30)
@@ -42,7 +44,7 @@ TAKEN EN LIJSTEN DELEN
 OP JE EIGEN SERVER (ZELF HOSTEN)
 • Tick is open source; de code staat openbaar op GitHub
 • Zet je eigen Tick op met een gratis Cloudflare-account
-• Koppel deze app aan jouw adres via Telefooninstellingen
+• Vul op het inlogscherm jouw adres in via Ander adres
 • Neem je hele account mee naar een andere Tick met een verhuiscode
 • Altijd een back-up van je taken te downloaden
 
@@ -109,7 +111,7 @@ SHARE TASKS AND LISTS
 ON YOUR OWN SERVER (SELF-HOSTED)
 • Tick is open source; the code is public on GitHub
 • Set up your own Tick with a free Cloudflare account
-• Point this app to your address in Phone settings
+• Enter your address on the login screen with Other address
 • Take your whole account to another Tick with a moving code
 • Download a backup of your tasks at any time
 

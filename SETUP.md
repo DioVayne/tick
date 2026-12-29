@@ -118,10 +118,10 @@ A real Android app for your Tick (Android 12 or newer): your tasks also without 
 3. Open the app and type the address of your Tick (for example `tick.example.com`). Log in with your email address and password. **Set up this phone** then walks you past what Android has to allow: notifications, *Alarms & reminders*, location and battery use.
    Or the other way round: open your Tick in the phone's browser, log in and tap **Settings → Devices → Connect the Android app**. That opens the app with your address already filled in (or the download page if the app isn't installed yet).
 4. Add the widget from your home screen. Afterwards the phone shows up under **Settings → Devices** with its notification and location status.
-5. For location reminders allow location **all the time**. What is allowed and what is not is in the app under **Settings › Advanced › What the phone must allow**.
+5. For location reminders allow location **all the time**. What is allowed and what is not is in the app under **Settings › This phone › Permissions**.
 6. Optional: [notifications from your Tick to the app](#notifications-from-your-tick-to-the-app).
 
-Updates: the app checks once a day and shows a notification when there is a new version; tap it, then open the downloaded file. You can also download the newest APK yourself: https://github.com/DioVayne/tick/releases/latest/download/Tick.apk. [Obtainium](https://obtainium.imranr.dev) can do that for you: add `https://github.com/DioVayne/tick` as a source. To use another Tick later, log out (**Settings › Account and devices › Log out**) and tap **Other address** on the login screen; the app then forgets the tasks and location reminders of the old one.
+Updates: the app checks once a day and shows a notification when there is a new version; tap it, then open the downloaded file. You can also download the newest APK yourself: https://github.com/DioVayne/tick/releases/latest/download/Tick.apk. [Obtainium](https://obtainium.imranr.dev) can do that for you: add `https://github.com/DioVayne/tick` as a source. To use another Tick later, log out (**Settings › Account › Log out**; *Account* is the row with your name) and tap **Other address** on the login screen; the app then forgets the tasks and location reminders of the old one.
 
 Coming from app 1.15 or older: version 2 installs over it as an ordinary update. You stay logged in and your widgets stay; see [Coming from an older version](docs/android.md#coming-from-an-older-version).
 

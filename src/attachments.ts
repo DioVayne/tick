@@ -146,7 +146,7 @@ async function attachmentFor(c: Context<AppEnv>, id: string): Promise<Row> {
   return row;
 }
 
-// Hoeveel je opslaat en hoeveel je mag (bytes; max null is geen grens), voor Instellingen › Data.
+// Hoeveel je opslaat en hoeveel je mag (bytes; max null is geen grens), voor Instellingen › Gegevens.
 attachmentsApi.get('/storage', async (c) =>
   c.json({ used: await usedBytes(c.env.DB, c.get('auth').userId), max: maxAccount(c.env) }));
 

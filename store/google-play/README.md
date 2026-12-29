@@ -29,6 +29,7 @@ Check `git diff` for the manifests in `android/tick/src/` (`main`, `play`, `push
 
 ## Store listing
 
+- Texts: [listing.md](listing.md). They are for 2.0.0: put them in Play Console together with that release, not before.
 - Screenshots: `store/google-play/nl/` and `en/` (made with `docs/screenshots/src/`). Replace them when the main screens change visibly.
 - Website and privacy URL: https://ticktodo.nl and https://app.ticktodo.nl/privacy.
 - When the app goes live in Play: put the Play link on the website (`site/public`, Android button, NL and EN).
