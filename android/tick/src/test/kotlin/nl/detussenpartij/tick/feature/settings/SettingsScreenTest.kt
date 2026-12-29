@@ -94,7 +94,7 @@ class SettingsScreenTest {
         app(SampleTick(lang), lang, today, settings()) { stack ->
             click(s(R.string.set_display))
             assertEquals(settings(SettingsBlocks.arg(SettingsGroup.Display)), stack.current)
-            assertTrue("the group: ${all()}", has(theme) && isHeading(s(R.string.set_display)) && has(s(R.string.set_this_device)))
+            assertTrue("the group: ${all()}", has(theme) && isHeading(s(R.string.set_display)) && has(s(R.string.set_font)))
             assertFalse("the start screen is gone", has(s(R.string.nat_set_search)))
             back()
             assertEquals(settings(), stack.current)
@@ -173,15 +173,19 @@ class SettingsScreenTest {
     @Test fun `Display changes the look at once, and says which choice is on`() = both { lang ->
         val tick = SampleTick(lang)
         app(tick, lang, today, settings(OwnSettings.DISPLAY)) {
-            assertTrue("kept on this phone: ${all()}", has(s(R.string.set_this_device)))
-            assertEquals(true, selected(choice(R.string.set_palette, R.string.set_palette_default)))
-            assertEquals(false, selected(choice(R.string.set_palette, R.string.set_palette_retro)))
-            click(choice(R.string.set_palette, R.string.set_palette_retro))
+            // Opens the row, sees which one is on, and picks another.
+            fun pick(setting: Int, was: Int, next: Int) {
+                assertTrue("$setting says how it stands: ${all()}", has(s(was)))
+                click(s(setting))
+                assertTrue("the one that is on: ${all()}", isSelected(s(was)))
+                click(s(next), last = true)
+                assertTrue("and says the new one: ${all()}", has(s(next)))
+            }
+            pick(R.string.set_palette, R.string.set_palette_default, R.string.set_palette_retro)
             assertEquals("retro", tick.look.look.value.palette)
-            assertEquals(true, selected(choice(R.string.set_palette, R.string.set_palette_retro)))
-            click(choice(R.string.set_font, R.string.set_font_xl))
+            pick(R.string.set_font, R.string.set_font_m, R.string.set_font_xl)
             assertEquals(TextSize.XL, tick.look.look.value.textSize)
-            click(choice(R.string.set_density, R.string.set_density_roomy))
+            pick(R.string.set_density, R.string.set_density_normal, R.string.set_density_roomy)
             assertEquals(RowDensity.Roomy, tick.look.look.value.density)
             click(choice(R.string.set_theme, R.string.set_theme_dark))
             assertEquals(ThemeMode.Dark, tick.look.look.value.mode)
@@ -197,7 +201,7 @@ class SettingsScreenTest {
             click(s(R.string.set_language))
             click(s(R.string.dialog_cancel))
             assertEquals("Cancel leaves it", AppLanguage.Auto, tick.look.look.value.language)
-            for (name in listOf(s(R.string.set_language), choice(R.string.set_font, R.string.set_font_s), choice(R.string.set_density, R.string.set_density_compact))) {
+            for (name in listOf(s(R.string.set_language), choice(R.string.set_theme, R.string.set_theme_light), s(R.string.set_font), s(R.string.set_density))) {
                 assertTrue("$name is ${touchSize(name)} dp", touchSize(name) >= 48f)
             }
         }
@@ -317,8 +321,7 @@ class SettingsScreenTest {
         val tick = SampleTick("en")
         tick.look.change { it.copy(palette = "retro", textSize = TextSize.XL) }
         app(tick, "en", today, settings(OwnSettings.DISPLAY)) {
-            assertEquals(true, selected(choice(R.string.set_palette, R.string.set_palette_retro)))
-            assertEquals(true, selected(choice(R.string.set_font, R.string.set_font_xl)))
+            assertTrue(all().toString(), has(s(R.string.set_palette_retro)) && has(s(R.string.set_font_xl)))
             assertNull("a heading is no choice", selected(s(R.string.set_display)))
         }
     }

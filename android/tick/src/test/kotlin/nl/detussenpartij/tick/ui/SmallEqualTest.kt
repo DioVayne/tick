@@ -133,13 +133,13 @@ class SmallEqualTest {
         assertTrue("the menu opens: ${all()}", canTap(s(R.string.ui_trash)))
     }
 
-    @Test fun `the example of the look stands under the room between tasks, and four choices beside each other on a wide screen`() = both { lang ->
+    @Test fun `the example of the look stands on top, and the three themes beside each other`() = both { lang ->
         for (width in listOf(411, 1000)) {
             val tick = SampleTick(lang)
             appStage(tick, lang, width = width, height = 1400, content = { DisplayBlock() }) {
-                assertTrue(spot(s(R.string.set_preview_task)).top > place(s(R.string.nat_choice, s(R.string.set_density), s(R.string.set_density_normal))).bottom)
                 val themes = listOf(R.string.set_theme_auto, R.string.set_theme_light, R.string.set_theme_dark).map { place(s(R.string.nat_choice, s(R.string.set_theme), s(it))) }
-                if (width == 1000) assertEquals("one row: $themes", 1, themes.map { it.top }.toSet().size)
+                assertTrue(spot(s(R.string.set_preview_task2)).bottom < themes.minOf { it.top })
+                assertEquals("one row: $themes", 1, themes.map { it.top }.toSet().size)
             }
         }
     }

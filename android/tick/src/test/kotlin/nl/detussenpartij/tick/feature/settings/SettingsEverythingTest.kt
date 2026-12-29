@@ -64,9 +64,9 @@ class SettingsEverythingTest {
         ),
         SettingsGroup.Display to listOf(
             Setting("display.theme", R.string.set_theme) { choices(R.string.set_theme, R.string.set_theme_auto, R.string.set_theme_light, R.string.set_theme_dark) },
-            Setting("display.palette", R.string.set_palette) { choices(R.string.set_palette, R.string.set_palette_default, R.string.set_palette_retro) },
-            Setting("display.font", R.string.set_font) { choices(R.string.set_font, R.string.set_font_s, R.string.set_font_m, R.string.set_font_l, R.string.set_font_xl) },
-            Setting("display.density", R.string.set_density) { choices(R.string.set_density, R.string.set_density_compact, R.string.set_density_normal, R.string.set_density_roomy) },
+            Setting("display.palette", R.string.set_palette) { listOf(s(R.string.set_palette), s(R.string.set_palette_default)) },
+            Setting("display.font", R.string.set_font) { listOf(s(R.string.set_font), s(R.string.set_font_m)) },
+            Setting("display.density", R.string.set_density) { listOf(s(R.string.set_density), s(R.string.set_density_normal)) },
             Setting("display.language", R.string.set_language) { listOf(s(R.string.set_language)) },
             // The background photo needs a Tick that keeps files; WebPagesFeatureTest has it.
         ),
