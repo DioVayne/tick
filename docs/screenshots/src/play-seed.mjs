@@ -2,8 +2,12 @@
 // LOCAL ONLY. The clock of the pictures is Tuesday 12 January 2027, 16:20, Europe/Amsterdam.
 //   PLAY_PW=<password> node play-seed.mjs users   SQL with the people: Sam, Alex and Sanne, a set per language (sam-nl@example.test …)
 //   PLAY_PW=<password> node play-seed.mjs seed <http://localhost:port>   everything else, over the API as the people themselves
+//   PLAY_PW=<password> node play-seed.mjs calendars <http://localhost:port> [port]   for the week grid only, after the other screens
+//     are saved: links two calendars with invented appointments, served by this script itself (it goes on until you stop it)
 //   node play-seed.mjs after   SQL for what the API sets to the real time: how old the tasks of Tidy up are, when things were ticked off
-const [what, B] = process.argv.slice(2), PW = process.env.PLAY_PW, LANGS = ['nl', 'en'], WHO = ['Sam', 'Alex', 'Sanne'];
+import { createServer } from 'node:http';
+
+const [what, B, PORT = '8795'] = process.argv.slice(2), PW = process.env.PLAY_PW, LANGS = ['nl', 'en'], WHO = ['Sam', 'Alex', 'Sanne'];
 const id = (l, n) => `${l === 'nl' ? 'a' : 'b'}0000000-0000-4000-8000-00000000000${WHO.indexOf(n) + 1}`;
 const q = (v) => `'${String(v).replaceAll("'", "''")}'`;
 
@@ -45,6 +49,30 @@ const DATED = [
   [T('Jaarplanning', 'Year planning'), 'work', '28T13:00'],
   [T('Huur betalen', 'Pay the rent'), 'home', '29T09:00'],
 ];
+// The week grid: Wednesday, Thursday and Friday next to each other. The task that gets a moment is the first one.
+const PLAN = [
+  [T('Fiets halen', 'Pick up bike'), 'me', '14T14:00'],
+  [T('Kaart sturen', 'Send a card'), 'me', '13T13:00'],
+  [T('Oven maken', 'Fix the oven'), 'home', '15T11:30'],
+];
+// The appointments: calendar, title, day in January 2027, from, to (no times: the whole day)
+const CALENDARS = { work: T('Werk', 'Work'), me: T('Privé', 'Personal') };
+const EVENTS = [
+  ['work', T('Ochtendoverleg', 'Morning catch-up'), 13, '08:30', '09:30'],
+  ['work', T('Klantgesprek', 'Client call'), 13, '10:30', '12:00'],
+  ['work', T('Presentatie oefenen', 'Practise the talk'), 13, '14:00', '15:30'],
+  ['me', T('Fysio', 'Physio'), 13, '16:30', '17:30'],
+  ['me', T('Avondzwemmen', 'Evening swim'), 13, '19:00', '20:30'],
+  ['work', T('Workshop planning', 'Planning workshop'), 14, '10:00', '11:30'],
+  ['me', T('Lunch met Sanne', 'Lunch with Sanne'), 14, '12:30', '13:30'],
+  ['work', T('Presentatie nieuwe website', 'New website talk'), 14, '15:00', '16:30'],
+  ['me', T('Kapper', 'Haircut'), 14, '17:30', '18:30'],
+  ['work', T('Samen ontwerpen', 'Design session'), 15, '09:00', '10:30'],
+  ['work', T('Kwartaalcijfers doornemen', 'Go over the quarterly numbers'), 15, '13:00', '14:30'],
+  ['me', T('Koffie met Alex', 'Coffee with Alex'), 15, '15:30', '16:30'],
+  ['me', T('Hardlopen', 'Go for a run'), 15, '17:30', '18:30'],
+];
+
 const TRIP = {
   book: TICKED[1][0], towel: TICKED[0][0], car: T('Auto huren', 'Rent a car'), wood: T('Brandhout', 'Firewood'),
   map: T('Wandelkaart', 'Hiking map'), games: T('Bordspellen', 'Board games'), food: T('Boodschappen voor vrijdag', 'Groceries for Friday'),
@@ -53,23 +81,30 @@ const FOOD = T('- [x] Havermelk\n- [ ] Brood\n- [ ] Appels\n- [ ] Koffiebonen', 
 
 const spot = (l, p, trigger = 'enter') => ({ name: P[p].name[l], lat: P[p][l][0], lng: P[p][l][1], radius: 200, trigger });
 
-async function seed(l) {
+async function people(l, names = WHO) {
   const cookies = {};
-  for (const n of WHO) {
+  for (const n of names) {
     const body = JSON.stringify({ email: `${n.toLowerCase()}-${l}@example.test`, password: PW });
-    const r = await fetch(B + '/login', { method: 'POST', headers: { origin: B, 'content-type': 'application/json' }, body });
+    const login = () => fetch(B + '/login', { method: 'POST', headers: { origin: B, 'content-type': 'application/json' }, body });
+    let r = await login();
+    // Five logins a minute, also on a local Tick
+    for (let i = 0; r.status === 429 && i < 8; i++) { await new Promise((ok) => setTimeout(ok, 10000)); r = await login(); }
     if (!r.ok) throw new Error(`login ${n} ${r.status}`);
     cookies[n] = r.headers.get('set-cookie').split(';')[0];
   }
-  const api = async (path, method = 'GET', body = undefined, who = 'Sam') => {
+  return async (path, method = 'GET', body = undefined, who = 'Sam') => {
     const r = await fetch(B + path, { method, headers: { origin: B, cookie: cookies[who], 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     const t = await r.text();
     if (!r.ok) throw new Error(`${method} ${path} ${r.status} ${t}`);
     return t ? JSON.parse(t) : null;
   };
-  const add = (title, list, more = {}) => api('/api/tasks', 'POST', { title: title[l], list: L[list][l], ...more });
+}
+const adder = (api, l) => (title, list, more = {}) => api('/api/tasks', 'POST', { title: title[l], list: L[list][l], ...more });
+const at = (d) => `2027-01-${d}`;
+
+async function seed(l) {
+  const api = await people(l), add = adder(api, l);
   const done = (t, who) => api(`/api/tasks/${t.id}/done`, 'POST', {}, who);
-  const at = (d) => `2027-01-${d}`;
 
   for (const k of ['home', 'me', 'work', 'trip']) await api('/api/lists', 'POST', { name: L[k][l] });
   for (const k of ['shop', 'home', 'diy']) {
@@ -110,6 +145,25 @@ async function seed(l) {
   await api('/api/tasks/' + trip.wood.id, 'PATCH', { claimed: true });
 }
 
+/** A calendar as Google or Outlook gives it. */
+function ics(l, cal) {
+  const day = (d) => `202701${String(d).padStart(2, '0')}`, time = (d, t) => `;TZID=Europe/Amsterdam:${day(d)}T${t.replace(':', '')}00`;
+  const events = EVENTS.filter(([c]) => c === cal).map(([, title, d, from, to], i) => ['BEGIN:VEVENT', `UID:${cal}-${i}@example.test`, 'DTSTAMP:20270101T000000Z',
+    `DTSTART${from ? time(d, from) : `;VALUE=DATE:${day(d)}`}`, `DTEND${from ? time(d, to) : `;VALUE=DATE:${day(d + 1)}`}`, `SUMMARY:${title[l]}`, 'END:VEVENT']);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//example.test//play//EN', ...events.flat(), 'END:VCALENDAR', ''].join('\r\n');
+}
+
+async function calendars(l) {
+  const api = await people(l, ['Sam']), add = adder(api, l);
+  for (const f of await api('/api/calendar/feeds')) await api('/api/calendar/feeds/' + f.id, 'DELETE');
+  for (const [cal, name] of Object.entries(CALENDARS)) {
+    const f = await api('/api/calendar/feeds', 'POST', { url: `http://localhost:${PORT}/${l}/${cal}.ics`, name: name[l] });
+    if (f.status !== 'ok') throw new Error(`calendar ${cal}: ${f.error}`);
+  }
+  const there = new Set((await api('/api/tasks')).map((t) => t.title));
+  for (const [title, list, day] of PLAN) if (!there.has(title[l])) await add(title, list, { remind_at: at(day) });
+}
+
 if (what === 'users') {
   const enc = new TextEncoder(), b64 = (x) => Buffer.from(x).toString('base64');
   for (const l of LANGS) for (const n of WHO) {
@@ -121,10 +175,18 @@ if (what === 'users') {
   }
 } else if (what === 'seed') {
   for (const l of LANGS) await seed(l);
+} else if (what === 'calendars') {
+  const server = createServer((q, r) => {
+    const [, l, cal] = q.url.match(/^\/(nl|en)\/(work|me)\.ics$/) ?? [];
+    r.writeHead(l ? 200 : 404, { 'content-type': 'text/calendar; charset=utf-8' }).end(l ? ics(l, cal) : '');
+  });
+  await new Promise((ok, no) => server.once('error', no).listen(Number(PORT), '127.0.0.1', ok));
+  for (const l of LANGS) await calendars(l);
+  console.log('the calendars are linked; stop this script when the screens are saved');
 } else if (what === 'after') {
   const both = (t) => LANGS.map((l) => q(t[l])).join(',');
   console.log(`UPDATE tasks SET created_at = '2027-01-11T09:00:00.000Z';`);
   for (const [t, , day] of OLD) console.log(`UPDATE tasks SET created_at = '${day}T09:00:00.000Z' WHERE title IN (${both(t)});`);
   console.log(`UPDATE tasks SET done_at = '2027-01-11T08:30:00.000Z' WHERE done_at IS NOT NULL;`);
   for (const [t, at] of TICKED) console.log(`UPDATE tasks SET done_at = '${at}:00.000Z' WHERE title IN (${both(t)}) AND done_at IS NOT NULL;`);
-} else throw new Error('users, seed or after');
+} else throw new Error('users, seed, calendars or after');

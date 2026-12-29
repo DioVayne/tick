@@ -107,9 +107,9 @@ These sentences are true only once notifications through Firebase are encrypted 
    |---|---|
    | `screenshot-1-home.png` | Today, with the bar at the bottom |
    | `screenshot-2-groceries.png` | The task with the shopping list |
-   | `screenshot-3-location.png` | Choosing a place, with the map |
-   | `screenshot-4-shared.png` | A shared list |
-   | `screenshot-5-calendar.png` | Calendar |
+   | `screenshot-3-planner.png` | Picking a free moment, between your appointments and tasks |
+   | `screenshot-4-location.png` | Choosing a place, with the map |
+   | `screenshot-5-shared.png` | A shared list |
    | `screenshot-6-manager.png` | Tidy up |
    | `screenshot-7-driving.png` | Driving mode |
 
