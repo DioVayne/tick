@@ -42,8 +42,9 @@ async function codeOf(u: User): Promise<string> {
 }
 const task = async (u: User, body: Record<string, unknown>) => json<Task>(await post(u, '/api/tasks', body));
 const tasksOf = async (u: User, q = '') => json<Task[]>(await callAs(u.cookie, '/api/tasks' + q));
+// Met een uploadsleutel (Q-125), zoals de app: die mag het verhuizen niet in de weg zitten.
 const uploadAs = (u: User, taskId: string, bytes: Uint8Array, name = 'foto.png') =>
-  callAs(u.cookie, `/api/tasks/${taskId}/attachments?name=${name}&w=2&h=3`, { method: 'POST', body: bytes, headers: { 'content-type': 'image/png' } });
+  callAs(u.cookie, `/api/tasks/${taskId}/attachments?name=${name}&w=2&h=3&key=${crypto.randomUUID()}`, { method: 'POST', body: bytes, headers: { 'content-type': 'image/png' } });
 
 describe('verhuiscode', () => {
   it('alleen met een sessie, en een nieuwe code maakt de vorige ongeldig', async () => {
