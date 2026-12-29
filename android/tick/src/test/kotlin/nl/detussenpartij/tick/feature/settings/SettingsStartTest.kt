@@ -172,6 +172,7 @@ class SettingsStartTest {
     }
 
     @Test fun `a group that has nothing left in it is not there`() {
+        allowEverything()
         val tick = SampleTick("en")
         tick.features.setServerConfig(ServerConfig.NONE)
         app(tick, "en", today, settings()) {
