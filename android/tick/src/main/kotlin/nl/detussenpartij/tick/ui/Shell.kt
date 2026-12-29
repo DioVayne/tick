@@ -125,6 +125,7 @@ import nl.detussenpartij.tick.core.design.PHOTO_EDGE
 import nl.detussenpartij.tick.core.design.TellNote
 import nl.detussenpartij.tick.core.design.TellRoom
 import nl.detussenpartij.tick.core.design.TickDialog
+import nl.detussenpartij.tick.core.design.TickColors
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickPalettes
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -669,7 +670,7 @@ fun Shell(
                                     menuPlace = menuPlace,
                                     mark = {
                                 if (!ownBar) SyncMarkView(sync, onRefused = { if (Dest.SETTINGS in byId) backStack.open(Dest.SETTINGS) })
-                                if (frame == Frame.Floating && !screen.alone && hasToday && hasTasks && !ShellNav.isSearch(shown)) switch(TickTheme.colors.fill, false, Modifier.padding(end = 2.dp))
+                                if (frame == Frame.Floating && !screen.alone && hasToday && hasTasks && !ShellNav.isSearch(shown)) switch(TickTheme.colors.onBar(page), false, Modifier.padding(end = 2.dp))
                             },
                             menuMark = menuMark,
                                     net = net,
@@ -943,7 +944,7 @@ private fun TopBar(title: String, onBack: (() -> Unit)?, onMenu: (() -> Unit)?, 
                 }
             }
             mark()
-            for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, button.onClick)
+            for (button in buttons) BarAction(button.icon, button.label, button.selected, button.dot, TickTheme.colors.onBar(color), button.onClick)
             // With the empty edge of the last button: its square stands 8 dp from the side, as in the web app.
             Spacer(Modifier.width(sp.hair))
         }
@@ -998,13 +999,16 @@ internal val ThemeSwitch.label: Int
 private val BAR_SQUARE = 36.dp
 private val BAR_ICON = 18.dp
 
+/** The square of a button on a bar of [color]: light grey, or the colour of a card where the bar itself is that grey (Settings). */
+private fun TickColors.onBar(color: Color?): Color = if (color == fill) card else fill
+
 /**
  * A button of the top bar: a grey icon on a light grey square with round corners, with 48 dp to touch around it, and
  * what it does for a screen reader. With [selected] true it is blue (`#btn-gear[aria-pressed="true"]`), and with
  * [dot] something new waits there.
  */
 @Composable
-internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: Boolean = false, onClick: () -> Unit) {
+internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = null, dot: Boolean = false, quiet: Color = TickTheme.colors.fill, onClick: () -> Unit) {
     val colors = TickTheme.colors
     Box(
         Modifier.size(BAR_BUTTON).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics {
@@ -1014,7 +1018,7 @@ internal fun BarAction(icon: ImageVector, label: String, selected: Boolean? = nu
         contentAlignment = Alignment.Center,
     ) {
         val on = selected == true
-        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else colors.fill), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(BAR_SQUARE).clip(TickTheme.shapes.control).background(if (on) mix(colors.fill, colors.accent, 0.14f) else if (LocalBackdrop.current != null) colors.bg else quiet), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = if (on) colors.accent else colors.muted, modifier = Modifier.size(BAR_ICON))
         }
         if (dot) Box(Modifier.align(Alignment.TopEnd).padding((BAR_BUTTON - BAR_SQUARE) / 2 + 3.dp).size(8.dp).clip(CircleShape).background(colors.accent))

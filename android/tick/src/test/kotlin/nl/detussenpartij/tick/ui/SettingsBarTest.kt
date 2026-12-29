@@ -205,5 +205,9 @@ class SettingsBarTest {
         app(today, settings(), width = 900, height = 1200) { colours().let { at -> assertEquals(listOf(grey, grey, grey), listOf(at(2f, 2f), at(2f, 600f), at(-2f, 600f))) } }
         app(today, width = 900, height = 1200) { colours().let { at -> assertEquals(listOf(white, white, white), listOf(at(2f, 2f), at(2f, 600f), at(-2f, 600f))) } }
         app(today, list) { assertEquals(white, colours()(2f, 2f)) }
+        // The square of a button is seen on both: grey on white, white on grey.
+        for ((screens, square) in listOf(arrayOf(today) to grey, arrayOf(today, settings()) to white)) app(*screens, width = 900, height = 1200) {
+            place(moon).let { at -> assertEquals(square, colours()(at.center.x, at.center.y - 14f)) }
+        }
     }
 }
