@@ -193,8 +193,9 @@ class SettingsSection(
 
 /**
  * The switch of a feature on a page of Settings ([Feature.master]), large on top of it or as an ordinary row at its
- * end: the same switch, with the same stored value, as the one the feature has in the list of features. It is there whether the feature is on or off; while it is off the rest
- * of what the feature brings is gone, but for what [SettingsSection.stays].
+ * end: the same switch, with the same stored value, as the one the feature has in the list of features. It is there
+ * whether the feature is on or off; while it is off the rest of what the feature brings is gone, but for what
+ * [SettingsSection.stays].
  *
  * It is drawn as "off" too while the phone does not allow what the feature needs ([access]), with a line that says
  * what is missing: a switch that says "on" while nothing comes would be a lie.
