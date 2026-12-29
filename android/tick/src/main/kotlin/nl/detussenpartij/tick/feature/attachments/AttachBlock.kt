@@ -67,6 +67,7 @@ import nl.detussenpartij.tick.ConfirmRemove
 import nl.detussenpartij.tick.FileButton
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.ReportThing
+import nl.detussenpartij.tick.WaitingRows
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -87,6 +88,7 @@ import nl.detussenpartij.tick.core.taskedit.TimelineRow
 import nl.detussenpartij.tick.core.taskedit.TimelineScope
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.reportsOn
+import nl.detussenpartij.tick.waitingFor
 
 /** The line of the feature: in the composer a sentence with what was picked, in the detail panel the block Attachments. */
 @Composable
@@ -120,9 +122,9 @@ private fun ComposerLine(scope: TimelineScope) {
 
 /**
  * The block Attachments of the detail panel (`fillAttachmentsBox`): the heading, the pictures as thumbnails, the
- * other files as lines with their size, and "Add photo or file". What was added and is not on the server yet stands with
- * everything else that waits (`WaitingCard`), also while it is on its way. A completed task
- * shows its attachments and nothing to change; one without attachments then shows no block at all.
+ * other files as lines with their size, what was added here and is not on the server yet ([WaitingRows]), and "Add photo or
+ * file". What was picked when the task was made waits with everything else of that moment (`WaitingCard`). A completed task
+ * shows its attachments and nothing to change, besides what still waits; one without any of it shows no block at all.
  */
 @Composable
 private fun PanelBlock(task: Task, readOnly: Boolean) {
@@ -143,7 +145,8 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
     val photos by hub.kept.state.collectAsState()
     LaunchedEffect(hub, task.id) { repo.sessions.work { hub.kept.look(it) } }
     val kept = waiting?.let { w -> photos.filter { p -> p.task == task.id && p.key !in w && going.none { it.photo == p.key } } }.orEmpty()
-    if (readOnly && list.empty && kept.isEmpty()) return
+    val added = waitingFor(task, AttachmentsFeature)
+    if (readOnly && list.empty && kept.isEmpty() && added.isEmpty()) return
     val sync by repo.syncState.collectAsStateWithLifecycle(SyncState())
 
     var choosing by rememberSaveable(task.id) { mutableStateOf(false) }
@@ -218,8 +221,9 @@ private fun PanelBlock(task: Task, readOnly: Boolean) {
             for (p in kept) key(p.key) { KeptRow(hub, p, onRetry = { edit.launch { AttachmentsFeature.add(context, repo, task.id, listOf(p.pick)) } }, onDelete = { dropping = p.key }) }
         }
     }
+    if (added.isNotEmpty()) AttachCard(first = list.empty && kept.isEmpty()) { WaitingRows(task, added) }
     if (!readOnly) {
-        AttachCard(first = list.empty && kept.isEmpty()) {
+        AttachCard(first = list.empty && kept.isEmpty() && added.isEmpty()) {
             AddRow { choosing = true }
         }
     }

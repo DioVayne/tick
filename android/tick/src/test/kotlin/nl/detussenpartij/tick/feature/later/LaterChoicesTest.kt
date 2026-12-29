@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.core.taskedit.LaterChoice
 import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
+import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.feature.hatrigger.HaTriggerFeature
 import nl.detussenpartij.tick.feature.share.ShareDraft
@@ -387,6 +388,28 @@ class LaterChoicesTest {
             assertEquals(emptyList<LaterChoice>(), run.left())
             assertEquals(emptyList<String>(), copies)
         }
+    }
+
+    @Test fun `what is added later stands in its own block, what the task was made with in the card`() {
+        val (run, id) = waiting(alex + file("one.txt"))
+        server.inner.offline = true
+        runBlocking { AttachmentsFeature.add(app, run.repo, id, listOf(Pick(Picked.file(app, "two.txt", ByteArray(2)).toString()))) }
+        panel(run) {
+            val at = listOf(heading, "one.txt", s(R.string.detail_description).uppercase(), s(R.string.att_title).uppercase(), "two.txt", s(R.string.att_add)).map { all().indexOf(it) }
+            assertEquals("${all()}", at.sorted().filter { it >= 0 }, at)
+            assertEquals("each once: ${all()}", listOf(1, 1), listOf("one.txt", "two.txt").map { name -> all().count { it == name } })
+            click(cross("two.txt"))
+            assertTrue("${all()}", has("one.txt") && !has("two.txt"))
+        }
+        // Without the block nothing waits unseen.
+        runBlocking { AttachmentsFeature.add(app, run.repo, id, listOf(Pick(Picked.file(app, "three.txt", ByteArray(3)).toString()))) }
+        val off = MemoryUserSwitches().also { it.set(AttachmentsFeature.id, false) }
+        panel(run, features = FeatureRegistry(FeatureList.all, FeatureList.buildFlags(playStore = false), off)) {
+            assertTrue("${all()}", has(heading) && has("one.txt") && has("three.txt") && !has(s(R.string.att_title).uppercase()))
+        }
+        server.inner.offline = false
+        run.later()
+        assertEquals("people [u2], triggers [], files [one.txt, three.txt]", has())
     }
 
     @Test fun `it is seen with the features switched off, and large text is not cut off`() {

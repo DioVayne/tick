@@ -454,7 +454,7 @@ class AttachFlowTest {
             click("Add photo or file")
             click("Choose files")
             assertEquals(lastToast("Attachments follow by themselves as soon as Tick can be reached."), toast())
-            assertTrue(all().toString(), has("NOT SENT YET") && has("shopping list.txt") && has("Waits for a connection"))
+            assertTrue(all().toString(), !has("NOT SENT YET") && has("shopping list.txt") && has("Waits for a connection"))
         }
         assertEquals("nothing went", emptyList<String>(), rig.server.asked)
     }

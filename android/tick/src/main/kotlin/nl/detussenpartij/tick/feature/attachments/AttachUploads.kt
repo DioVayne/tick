@@ -201,7 +201,9 @@ internal class AttachUploads(
                 val part = pick.toJson()
                 val go = later.begin(part)
                 val end = if (!go) null else one(mine, taskId, pick, item, maxMb, found) { had, name, size -> later.replace(part, pick.copy(had = had, went = name to size).toJson()) }
-                change(mine, taskId) { list -> list.filter { it.key != item.key } }
+                fun over() = change(mine, taskId) { list -> list.filter { it.key != item.key } }
+                // One that arrived keeps its full bar until its line goes; the task has the attachment by then.
+                if (!go || end != null) over()
                 if (!go) continue
                 if (end?.how == Sent.OFFLINE) return@batch Sent.OFFLINE
                 val how = when {
@@ -215,6 +217,7 @@ internal class AttachUploads(
                     if (end != null && !pick.camera) kept.forget(pick)
                     if (pick.own) kept.look(mine) else reader.done(pick, null)
                     later.done(part, arrived = end == null)
+                    over()
                 } else if (ended != Sent.TROUBLE) ended = how
             }
         } finally {

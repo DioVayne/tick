@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.attachments.Attachment
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.net.HttpRequest
@@ -170,6 +171,18 @@ class AddedFilesTest {
         assertEquals("$how: nothing still lent", 0, app.contentResolver.persistedUriPermissions.size)
     }
 
+    /** [name] waits in the block Attachments, just above "Add photo or file", and nowhere else. */
+    private fun AppStage.waitsInBlock(name: String) {
+        val all = all()
+        assertFalse("not in the card above the description: $all", has(card))
+        assertEquals("once: $all", 1, all.count { it == name })
+        assertTrue("$all", all.indexOf(s(R.string.att_title).uppercase()) < all.indexOf(name) && all.indexOf(name) < all.indexOf(s(R.string.att_add)))
+        assertTrue("$all", canClick(s(R.string.nat_later_withdraw, name)))
+    }
+
+    /** The heading of the card with what was chosen for a new task. */
+    private val card get() = s(R.string.nat_att_not_sent).uppercase()
+
     // ---------- the app is ended ----------
 
     private fun ended(vararg names: String = arrayOf("one.txt", "two.txt"), end: Life.() -> Unit) {
@@ -192,6 +205,10 @@ class AddedFilesTest {
             run.life.writesLeft = writes
             run.panel { pick(run, "one.txt", "two.txt") }
             if (run.life.over) ended++
+            // Ended or not, the phone knows both or none of them: as an attachment, or as something that waits.
+            val on = runBlocking { run.repo.task(TASK) }!!.let(Attachment::of).map { it.name }
+            val waits = run.waits()
+            assertTrue("write $writes: $on, $waits", waits.size + on.count { it !in waits } != 1)
             arrives("one.txt", "two.txt", how = "ended at write $writes")
         }
         assertTrue("$ended", ended in 6..39)
@@ -261,7 +278,8 @@ class AddedFilesTest {
         run.panel {
             pick(run, "one.txt", "two.txt")
             assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
-            assertTrue("${all()}", has(s(R.string.nat_att_not_sent).uppercase()) && has("one.txt") && has("two.txt"))
+            for (name in listOf("one.txt", "two.txt")) waitsInBlock(name)
+            assertTrue("${all()}", has(s(R.string.nat_later_wait_connection)) && !has(s(R.string.nat_att_retry)))
             assertEquals(mapOf("nat_unsent_files" to 2), run.unsent())
             assertEquals("the app has its own copy", 0, app.contentResolver.persistedUriPermissions.size)
             // One is taken back.
@@ -271,7 +289,8 @@ class AddedFilesTest {
             runBlocking { run.repo.refresh() }
             settle()
             assertEquals(listOf("two.txt"), onServer)
-            assertFalse("${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
+            assertFalse("the line went, the attachment is there: ${all()}", has("two.txt"))
+            assertTrue("${all()}", has(s(R.string.nat_att_open_named, "two.txt") + ", 7 B"))
         }
         arrives("two.txt")
     }
@@ -312,11 +331,69 @@ class AddedFilesTest {
             pick(run, "one.txt")
             assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
             assertTrue("${all()}", has(s(R.string.nat_later_trouble)))
+            waitsInBlock("one.txt")
             server.refuse = null
             click(s(R.string.nat_att_retry))
             assertEquals(listOf("one.txt"), onServer)
+            assertFalse("${all()}", has("one.txt") || has(s(R.string.nat_att_retry)))
         }
         arrives("one.txt")
+    }
+
+    /** At every frame from the pick on there is a line that waits, or the attachment. */
+    @Test fun `while it goes there is a bar where it was added, and no moment without the file`() {
+        val run = Run()
+        val gate = run.tick.slow(uploads)
+        run.panel {
+            run.pickers.next = listOf(Picked.file(app, "one.txt", "one.txt".toByteArray()))
+            val adding = thread { run.add(run.pickers.next.single()) }
+            gate.arrived()
+            until("on its way") { has("one.txt") }
+            waitsInBlock("one.txt")
+            assertTrue("${all()}", has(s(R.string.nat_later_sending)) && !has(s(R.string.nat_att_retry)))
+            val there = s(R.string.nat_att_open_named, "one.txt") + ", 7 B"
+            gate.release()
+            val until = System.nanoTime() + 20_000_000_000
+            while (adding.isAlive && System.nanoTime() < until) for (seen in frames(4) { all() }) {
+                assertTrue("$seen", there in seen || "one.txt" in seen)
+                assertFalse("said while it goes well: $seen", s(R.string.nat_later_trouble) in seen)
+            }
+            adding.join(20_000)
+            until("arrived") { has(there) && !has("one.txt") }
+        }
+        nothingWaits()
+    }
+
+    @Test fun `a completed task still shows what waits for it, until it went`() {
+        val run = Run()
+        offline(true)
+        run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+        runBlocking { run.repo.setDone(TASK) }
+        run.panel {
+            assertTrue("${all()}", has(s(R.string.att_title).uppercase()) && has("one.txt") && !has(card) && !has(s(R.string.att_add)))
+            offline(false)
+            run.later()
+            settle()
+            assertTrue("${all()}", has(s(R.string.nat_att_open_named, "one.txt") + ", 1 B") && !has("one.txt"))
+        }
+    }
+
+    @Test fun `with attachments switched off, or a server without files, what was added waits in the card`() {
+        for (server in listOf(false, true)) {
+            fresh()
+            val run = Run()
+            if (server) this.server.on = false
+            runBlocking { run.repo.refresh() }
+            offline(true)
+            run.add(Picked.file(app, "one.txt", "1".toByteArray()))
+            if (!server) run.tick.features.context.user.set(AttachmentsFeature.id, false)
+            run.panel {
+                assertFalse("${all()}", run.tick.features.isEnabled(AttachmentsFeature.id) || has(s(R.string.att_title).uppercase()))
+                assertTrue("${all()}", has(card) && all().count { it == "one.txt" } == 1)
+                click(s(R.string.nat_later_withdraw, "one.txt"))
+                assertFalse("${all()}", has(card) || has("one.txt"))
+            }
+        }
     }
 
     // ---------- it cannot be done ----------
@@ -405,9 +482,13 @@ class AddedFilesTest {
         run.panel {
             shoot(run)
             assertEquals(lastToast(s(R.string.nat_att_follows)), saidLast())
-            assertTrue("${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
-            assertFalse("once, not under the attachments as well: ${all()}", has(s(R.string.nat_att_not_sent)))
+            waitsInBlock(photoName(NOW))
+            assertFalse("once, not as one that was refused as well: ${all()}", has(s(R.string.nat_att_not_sent)))
             assertEquals(mapOf("nat_unsent_photos" to 1), run.unsent())
+            // It is nowhere else: the cross asks first.
+            click(s(R.string.nat_later_withdraw, photoName(NOW)))
+            click(s(R.string.dialog_cancel))
+            waitsInBlock(photoName(NOW))
         }
         offline(false)
         arrives(photoName(NOW))
@@ -430,7 +511,7 @@ class AddedFilesTest {
         run.panel {
             shoot(run)
             assertEquals(notAdded(photoName(NOW), R.string.err_storage_full, 20), saidLast())
-            assertFalse("it does not wait for its turn: ${all()}", has(s(R.string.nat_att_not_sent).uppercase()))
+            assertFalse("it does not wait for its turn: ${all()}", has(s(R.string.nat_later_withdraw, photoName(NOW))) || has(card))
             assertTrue("${all()}", has(s(R.string.nat_att_not_sent)))
             server.refuse = null
             click(s(R.string.nat_att_retry_named, photoName(NOW)))

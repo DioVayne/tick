@@ -19,12 +19,14 @@ import nl.detussenpartij.tick.feature.attachments.AttachHub
 import nl.detussenpartij.tick.feature.attachments.AttachPaths
 import nl.detussenpartij.tick.feature.attachments.AttachWork
 import nl.detussenpartij.tick.feature.attachments.AttachmentsFeature
+import nl.detussenpartij.tick.feature.attachments.KeptPhotos
 import nl.detussenpartij.tick.feature.attachments.Pick
 import nl.detussenpartij.tick.ui.AppStage
 import nl.detussenpartij.tick.ui.BackStack
 import nl.detussenpartij.tick.ui.Screen
 import nl.detussenpartij.tick.ui.Shell
 import nl.detussenpartij.tick.ui.appStage
+import nl.detussenpartij.tick.ui.nothingSaid
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -124,6 +126,8 @@ class AttachScreenshotTest {
         act: AppStage.(Rig, FakePickers, File) -> Unit,
     ) {
         dir.mkdirs()
+        // What waited in the picture before this one.
+        File(context.filesDir, KeptPhotos.FOLDER).deleteRecursively()
         val rig = Rig(lang, offline)
         val pickers = FakePickers(context)
         val stack = BackStack(screens)
@@ -197,8 +201,8 @@ class AttachScreenshotTest {
                 val sending = thread(name = "attach-screenshot-uploads") { runBlocking { AttachmentsFeature.add(context, rig.tick.repo, "passport", picks) } }
                 try {
                     assertTrue("the second upload reached the server", arrived.await(30, TimeUnit.SECONDS))
-                    // What waits stands under the sentences, above the description.
                     settle()
+                    toEnd()
                     capture(file)
                     // Still on its way when the picture was taken: one file on the server, two in the line.
                     assertEquals(1, rig.server.of("passport").size)
@@ -235,6 +239,19 @@ class AttachScreenshotTest {
         // What the phone never fetched cannot be drawn: a grey square. A file can still be added.
         shot("attach-offline", "en", night = false, tasks(), task("parcel"), offline = true, end = true)
         shot("attach-offline", "nl", night = true, tasks(), task("parcel"), offline = true, end = true)
+        // One that is added now waits above "Add photo or file".
+        for ((lang, night, scale) in listOf(Triple("en", true, 1f), Triple("nl", false, 1f), Triple("nl", false, 2f))) {
+            shot("attach-waits", lang, night, tasks(), task("passport"), fontScale = scale, offline = true) { rig, _ ->
+                val nl = lang == "nl"
+                val picks = listOf(
+                    Picked.file(context, if (nl) "pasfoto.jpg" else "passport photo.jpg", SamplePictures.jpeg(600, 800, 1)),
+                    Picked.file(context, if (nl) "aanvraagformulier.pdf" else "application form.pdf", ByteArray(40_000)),
+                )
+                runBlocking { AttachmentsFeature.add(context, rig.tick.repo, "passport", picks.map { Pick(it.toString()) }) }
+                nothingSaid()
+                toEnd()
+            }
+        }
         shot("attach-viewer-error", "nl", night = false, tasks(), task("parcel"), offline = true) { _, _ -> click(s(R.string.nat_att_open_named, "pakket.jpg")) }
         shot("attach-viewer-error", "en", night = true, tasks(), task("parcel"), offline = true) { _, _ -> click(s(R.string.nat_att_open_named, "parcel.jpg")) }
     }

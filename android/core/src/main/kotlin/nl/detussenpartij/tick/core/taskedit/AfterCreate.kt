@@ -76,6 +76,12 @@ interface AfterCreate {
     @Composable
     fun waiting(task: Task, part: JsonElement): Waiting? = null
 
+    /**
+     * [part] is shown by the feature itself, in its own block of the task, because it was added there. Everything else that
+     * waits stands together; so does this while the feature is off, and has no block.
+     */
+    fun inOwnBlock(part: JsonElement): Boolean = false
+
     /** Does the server have something that was taken back? */
     enum class There { YES, NO, MAYBE }
 

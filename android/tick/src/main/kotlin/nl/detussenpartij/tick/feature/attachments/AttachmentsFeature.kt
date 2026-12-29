@@ -147,6 +147,9 @@ object AttachmentsFeature : Feature, AfterCreate, KeepsUnsent {
         return Waiting(name, EditIcons.Clip, StepColors.attachment, progress, only = pick.camera) { PickPicture(hub, pick) }
     }
 
+    /** What was added to a task that was there already stands above "Add photo or file", where it was added. */
+    override fun inOwnBlock(part: JsonElement): Boolean = pick(part)?.added != null
+
     /** The photos and files that wait on the phone ([KeptPhotos]), and those that wait where they are. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? {
         val hub = AttachHub.of(context, repo)
