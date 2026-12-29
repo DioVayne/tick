@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.io.File
 import nl.detussenpartij.tick.FakeCalendars
+import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.BOX_GAP
@@ -219,7 +220,10 @@ class SettingsScreenshotTest {
             shot("set-warn-$name", "nl", false, today, settings(), group(group), fontScale = 1.5f, width = 360, sample = { full(it).also { tick -> tick.phone = facts } })
         }
         val retro = { it: String -> full(it).also { tick -> tick.phone = no; tick.look.change { look -> look.copy(palette = "retro") } } }
-        shot("set-warn-retro", "nl", false, today, settings(), group(SettingsGroup.Notify), sample = retro)
+        for (night in listOf(false, true)) {
+            shot("set-warn-retro", "nl", night, today, settings(), group(SettingsGroup.Notify), sample = retro)
+            shot("set-warn-retro-permissions", "nl", night, today, settings(), Screen.Destination(LegacyPhone.SCREEN), sample = retro)
+        }
         shot("set-warn-wide", "nl", false, today, settings(), group(SettingsGroup.Notify), width = 900, sample = { full(it).also { tick -> tick.phone = no } })
         shot("set-warn-places-phone-off", "nl", false, today, settings(), group(SettingsGroup.Places), sample = {
             full(it).also { shadowOf(RuntimeEnvironment.getApplication().getSystemService(LocationManager::class.java)).setLocationEnabled(false) }
@@ -247,7 +251,7 @@ class SettingsScreenshotTest {
         WarningGroup {
             WarningRow(TickIcons.Bell, "Je krijgt geen meldingen", "Sta meldingen toe.", RowButton("Toestaan") {}, about = "meldingen")
             WarningRow(TickIcons.Clock, "Herinneringen kunnen te laat komen", "Sta wekkers en herinneringen toe.", RowButton("Open telefooninstellingen", outside = true) {}, filled = false)
-            WarningRow(TickIcons.Battery, "Android remt Tick af", "De widget kan achterlopen.", RowButton("Toestaan") {}, filled = false, about = "batterij", other = RowButton("Zo laten") {})
+            WarningRow(TickIcons.Battery, "Android remt Tick af", "Wijzigingen komen soms later binnen.", RowButton("Toestaan") {}, filled = false, about = "batterij", other = RowButton("Zo laten") {})
         }
     }
 
