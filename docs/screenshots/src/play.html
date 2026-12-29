@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- The pictures of Google Play, rendered by play-compose.mjs from raw screens of the native app (1080 × 2466).
+     ?type=shot&img=<file>&h=<heading>&s=<line under it>              1080 × 1920
+     ?type=feature&img=<front>&img2=<behind>&h=<words|on lines>&s=<line|line>   1024 × 500
+     The font of the headings is Segoe UI Variable Display, which only Windows 11 has: render on Windows.
+     bar=<hex>[,<hex>]: the colour at the top of each screen. The status bar of the emulator goes under a drawn one. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { position: relative; overflow: hidden; font-family: 'Segoe UI Variable Display', sans-serif; color: #fff; }
+  body.shot { width: 1080px; height: 1920px; background: linear-gradient(#1e293b, #0f172a); text-align: center; }
+  .shot h1 { position: absolute; left: 0; right: 0; top: 114px; font-size: 81px; line-height: 96px; font-weight: 700; white-space: nowrap; }
+  .shot p { position: absolute; left: 0; right: 0; top: 233px; font-size: 40px; line-height: 52px; color: #cbd5e1; white-space: nowrap; }
+
+  /* --s: the size of the phone; 1 is 680 px wide with a screen of 640 px. All lengths of the phone go by it. */
+  .phone { position: absolute; width: calc(680px * var(--s)); height: calc(1482px * var(--s)); background: #0b0d12;
+    border: calc(3px * var(--s)) solid #475569; border-radius: calc(96px * var(--s)); padding: calc(17px * var(--s));
+    box-shadow: 0 calc(30px * var(--s)) calc(80px * var(--s)) rgb(0 0 0 / .45); }
+  .scr { position: relative; width: 100%; height: 100%; border-radius: calc(78px * var(--s)); overflow: hidden; }
+  .scr img { display: block; width: 100%; margin-top: calc(-19px * var(--s)); }
+  .bar { position: absolute; left: 0; right: 0; top: 0; }
+  .bar b { position: absolute; left: calc(58px * var(--s)); top: calc(17px * var(--s)); font: 600 calc(23px * var(--s)) / calc(28px * var(--s)) 'Segoe UI', sans-serif; letter-spacing: 0; }
+  .bar svg { position: absolute; right: calc(58px * var(--s)); top: calc(20px * var(--s)); height: calc(20px * var(--s)); width: calc(62px * var(--s)); }
+  .hole { position: absolute; left: 50%; top: calc(17px * var(--s)); width: calc(26px * var(--s)); height: calc(26px * var(--s)); margin-left: calc(-13px * var(--s)); border-radius: 50%; background: #000; }
+
+  body.feature { width: 1024px; height: 500px; background: radial-gradient(420px 320px at 62% 78%, #facc1518, transparent), linear-gradient(135deg, #1e293b, #0f172a); }
+  .feature .logo { position: absolute; left: 72px; top: 101px; width: 100px; height: 100px; border-radius: 24px; border: 1.5px solid #475569; overflow: hidden; }
+  .feature .logo img { position: absolute; left: -21px; top: -21px; width: 140px; }
+  .feature .phone { border-width: 2px; }
+  .feature .name { position: absolute; left: 194px; top: 101px; font-size: 86px; line-height: 100px; font-weight: 700; }
+  .feature h1 { position: absolute; left: 72px; top: 230px; font-size: 41px; line-height: 47px; font-weight: 700; white-space: pre; }
+  .feature p { position: absolute; left: 72px; top: 337px; font-size: 24px; line-height: 31px; color: #cbd5e1; white-space: pre; }
+  .feature .back { filter: brightness(.6); }
+</style>
+</head>
+<body>
+<script>
+  const q = new URLSearchParams(location.search), type = q.get('type'), bars = q.get('bar').split(',');
+  document.body.className = type;
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  // The emulator's own status bar (128 px of 1080 wide, so 76 px here) goes: 19 px are cut off, the drawn bar of 57 px covers the rest
+  function phone(img, bar, s, x, y, cls) {
+    const p = el('div', 'phone ' + (cls || ''));
+    p.style.cssText = `--s:${s};left:${x}px;top:${y}px`;
+    p.innerHTML = `<div class="scr" style="background:#${bar}"><img src="${img}"><div class="bar" style="background:#${bar};height:${57 * s}px"><b>16:20</b>
+      <svg viewBox="0 0 62 20" fill="none"><path d="M18 1v18H0z" fill="#fff"/><rect x="28" y="2" width="33" height="16" rx="3" stroke="#fff" stroke-width="2"/><rect x="31" y="5" width="23" height="10" rx="1" fill="#fff"/></svg></div><i class="hole"></i></div>`;
+    document.body.append(p);
+  }
+  const lines = (k) => q.get(k).replaceAll('|', '\n');
+  if (type === 'shot') {
+    document.body.append(el('h1', '', q.get('h')), el('p', '', q.get('s')));
+    phone(q.get('img'), bars[0], 1, 200, 389);
+  } else {
+    const logo = el('div', 'logo');
+    logo.append(Object.assign(new Image(), { src: q.get('logo') }));
+    document.body.append(logo, el('span', 'name', 'Tick'), el('h1', '', lines('h')), el('p', '', lines('s')));
+    phone(q.get('img2'), bars[1], 0.338, 600, 130, 'back');
+    phone(q.get('img'), bars[0], 0.3971, 740, 60);
+  }
+</script>
+</body>
+</html>
