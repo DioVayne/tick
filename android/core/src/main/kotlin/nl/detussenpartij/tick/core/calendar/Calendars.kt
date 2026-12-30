@@ -63,6 +63,37 @@ data class CalendarState(
     }
 }
 
+/**
+ * One linked calendar as the server lists it (`list` in the answer of `POST /api/calendar/refresh`): where it comes
+ * from and when that last worked. It never says which login sends it, only the name of the device.
+ *
+ * @property device the device that sends it; null for a calendar that is linked by its address ([host]).
+ * @property sentAt when its appointments last came in well (ms): so far ahead they go. Null: never.
+ * @property newest the last sign of life of it (ms), as the server itself measures the silence of a device.
+ */
+data class LinkedCalendar(val id: String, val name: String, val device: String?, val host: String, val sentAt: Long?, val newest: Long)
+
+/**
+ * Everything that is known about the linked calendars, to compare with the calendars on this phone.
+ *
+ * @property list the linked calendars; null when the server never said (only [Calendars.refresh] with `renew` asks it).
+ * @property at when the server said that (ms).
+ * @property events the appointments per calendar, by [LinkedCalendar.id].
+ * @property eventsAt when those came (ms).
+ * @property full the server gave as many appointments as it ever gives: the last ones may be missing.
+ */
+data class LinkedCalendars(
+    val list: List<LinkedCalendar>? = null,
+    val at: Long = 0,
+    val events: Map<String, List<Appointment>> = emptyMap(),
+    val eventsAt: Long = 0,
+    val full: Boolean = false,
+) {
+    companion object {
+        val NONE = LinkedCalendars()
+    }
+}
+
 /** How fetching the appointments ended. */
 enum class CalendarLoad {
     /** The server answered; what the phone has is fresh. */
@@ -108,6 +139,10 @@ class Calendars internal constructor(
     val state: Flow<CalendarState> =
         combine(store.meta(KEY), store.meta(Meta.OWNER)) { kept, owner -> read(kept, owner) }.distinctUntilChanged().flowOn(io)
 
+    /** The linked calendars with where they come from; see [LinkedCalendars]. */
+    val linked: Flow<LinkedCalendars> =
+        combine(store.meta(KEY), store.meta(Meta.OWNER)) { kept, owner -> linked(kept, owner) }.distinctUntilChanged().flowOn(io)
+
     private val last = SessionValue<CalendarLoad?>(sessions, null)
 
     /**
@@ -139,19 +174,36 @@ class Calendars internal constructor(
         put("free", free)
     }) { keep(this, it) }
 
+    /**
+     * Removes the linked calendar [id] that another device sent (`DELETE /api/calendar/feeds/:id`). Only a server that
+     * says `calendarUnlink` lets the app do that, and only when that device has been silent for two days
+     * ([SILENT_MS]); any other time it refuses with `err.calendar_phone_active` and nothing changes. A calendar that is
+     * not there (any more) is what was asked for.
+     */
+    suspend fun unlink(id: String): Online {
+        val res = online("DELETE", "/api/calendar/feeds/$id", null) { 1 }
+        return if (res is Online.Refused && res.key == "err.not_found") Online.Ok() else res
+    }
+
     private suspend fun keep(mark: SessionMark, res: ApiResult.Ok): Int {
-        val answer = res.obj ?: return 0
-        if (answer["feeds"] !is JsonArray) return 0
+        val whole = res.obj ?: return 0
+        if (whole["feeds"] !is JsonArray) return 0
+        val answer = JsonObject(whole - "list")
         val now = clock()
         store.write(mark) { tx ->
             val owner = tx.meta(Meta.OWNER) ?: return@write
             val before = parse(tx.meta(KEY))
+            // Only a refresh says where the calendars come from; what an earlier one said stays, with when that was.
+            val mine = before?.takeIf { it.text("owner") == owner }
+            val list = whole["list"] as? JsonArray
             // The same answer again: only the moment moves on, and that at most once a while (a write wakes every reader).
-            if (before?.text("owner") == owner && before.child("answer") == answer && now - (before.number("at")?.toLong() ?: 0L) < TOUCH_MS) return@write
+            if (before?.text("owner") == owner && before.child("answer") == answer && (list == null || before["list"] == list) && now - (before.number("at")?.toLong() ?: 0L) < TOUCH_MS) return@write
             tx.setMeta(KEY, buildJsonObject {
                 put("owner", owner)
                 put("at", now)
                 put("answer", answer)
+                (list ?: mine?.get("list") as? JsonArray)?.let { put("list", it) }
+                (if (list != null) now else mine?.number("listAt")?.toLong())?.let { put("listAt", it) }
             }.toString())
         }
         return 1
@@ -166,6 +218,46 @@ class Calendars internal constructor(
 
         private const val TOUCH_MS = 60_000L
 
+        /** So many appointments the server gives at most (`eventsOf` in src/calendar.ts). */
+        const val MAX_EVENTS = 2000
+
+        /**
+         * So long without a word a device counts as silent (`PHONE_SILENT_MS` in src/calendar.ts): two days, and the
+         * hour the server's moment may lag while nothing in the calendar changed.
+         */
+        const val SILENT_MS = 49 * 3_600_000L
+
+        /** The kept answer as [linked] gives it; nothing when it is of another account than [owner]. */
+        fun linked(kept: String?, owner: String?): LinkedCalendars {
+            val o = parse(kept) ?: return LinkedCalendars.NONE
+            if (owner == null || o.text("owner") != owner) return LinkedCalendars.NONE
+            val answer = o.child("answer") ?: return LinkedCalendars.NONE
+            // A calendar that is gone from the newest answer is gone, also when the list is of before that.
+            val there = (answer["feeds"] as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { (it as? JsonObject)?.text("id") }
+            fun at(f: JsonObject, name: String) = IsoTime.parse(f.text(name))?.toEpochMilli()
+            val list = (o["list"] as? JsonArray)?.mapNotNull { el ->
+                val f = el as? JsonObject ?: return@mapNotNull null
+                val id = f.text("id")?.takeIf { it in there } ?: return@mapNotNull null
+                val made = at(f, "created_at") ?: 0
+                val ok = at(f, "ok_at")
+                val fetched = at(f, "fetched_at")
+                if (f.text("source") == "phone") LinkedCalendar(id, f.text("name").orEmpty(), f.text("device").orEmpty(), "", ok, listOfNotNull(ok, fetched, made).max())
+                // An address that was fetched well and had nothing new only gets a new `fetched_at` (`storeEvents`).
+                else (if (f.text("status") == "ok") listOfNotNull(ok, fetched).maxOrNull() else ok).let { well ->
+                    LinkedCalendar(id, f.text("name").orEmpty(), null, f.text("host").orEmpty(), well, well ?: made)
+                }
+            }
+            val events = appointments(answer)
+            return LinkedCalendars(list, o.number("listAt")?.toLong() ?: 0, events.groupBy { it.feed }, o.number("at")?.toLong() ?: 0, events.size >= MAX_EVENTS)
+        }
+
+        private fun appointments(answer: JsonObject): List<Appointment> = (answer["events"] as? JsonArray).orEmpty().mapNotNull { el ->
+            val e = el as? JsonObject ?: return@mapNotNull null
+            val start = IsoTime.parse(e.text("start")) ?: return@mapNotNull null
+            val end = IsoTime.parse(e.text("end")) ?: return@mapNotNull null
+            Appointment(e.text("feed").orEmpty(), e.text("title").orEmpty(), start, end, e.flag("allDay") == true, e.flag("free") == true, info = e.flag("info") == true)
+        }
+
         /** The kept answer as the screens use it; nothing when it is of another account than [owner]. */
         fun read(kept: String?, owner: String?): CalendarState {
             val o = parse(kept) ?: return CalendarState.NONE
@@ -179,12 +271,7 @@ class Calendars internal constructor(
                 val f = el as? JsonObject ?: return@mapNotNull null
                 CalendarFeed(f.text("id") ?: return@mapNotNull null, f.text("name"), f.number("color"), f.text("color"), f.flag("info") == true)
             }
-            val events = (answer["events"] as? JsonArray).orEmpty().mapNotNull { el ->
-                val e = el as? JsonObject ?: return@mapNotNull null
-                val start = IsoTime.parse(e.text("start")) ?: return@mapNotNull null
-                val end = IsoTime.parse(e.text("end")) ?: return@mapNotNull null
-                Appointment(e.text("feed").orEmpty(), e.text("title").orEmpty(), start, end, e.flag("allDay") == true, e.flag("free") == true, info = e.flag("info") == true)
-            }
+            val events = appointments(answer)
             val marked = (answer["freeTitles"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
             return CalendarState(true, Appointments.take(feeds, events, marked), Appointments.sources(feeds), at, feeds.size)
         }
