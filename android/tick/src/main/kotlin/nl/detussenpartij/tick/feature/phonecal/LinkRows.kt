@@ -58,8 +58,8 @@ private fun Context.missing(link: CalendarLink): String? = when (link.missing) {
  * - not in Tick through anything else: a switch, as always;
  * - in Tick already: a check mark, and through what; a tap explains ([LinkWindow]);
  * - in Tick through something that went silent: a warning with the button to take it over;
- * - from this phone and through something else: its switch, with the warning that it is there twice (or, while taking
- *   it over could not be sent yet, that Tick tries again);
+ * - from this phone and through something else: its switch, with the warning that it is there twice;
+ * - ticked, but in Tick only through something else: its switch, and what is so;
  * - fallen away: the question whether this phone takes it over.
  */
 @Composable
@@ -67,11 +67,15 @@ internal fun CalendarRow(row: PhoneCalRow, link: CalendarLink?, onToggle: (Boole
     val context = LocalContext.current
     if (link == null) return SwitchRow(row.name, row.checked, row.account, onChange = onToggle)
     val via = context.via(link.via, link.sameDevice)
-    when (link.kind) {
-        CalendarLink.Kind.TWICE -> SplitRow(
+    if (link.kind == CalendarLink.Kind.TWICE || (link.kind == CalendarLink.Kind.IN && link.unsent)) {
+        return SplitRow(
             row.name, row.account, row.checked, onOpen = onOpen,
-            warning = listOfNotNull(if (link.unsent) stringResource(R.string.nat_phonecal_take_not_sent) else stringResource(R.string.nat_phonecal_twice, via), context.wrong(link)).joinToString("\n"), onChange = onToggle,
+            warning = listOfNotNull(stringResource(R.string.nat_phonecal_twice, via).takeIf { !link.unsent }
+                ?: if (link.taking) stringResource(R.string.nat_phonecal_take_not_sent) else stringResource(R.string.nat_phonecal_in, via), context.wrong(link)).joinToString("\n"), onChange = onToggle,
         )
+    }
+    when (link.kind) {
+        CalendarLink.Kind.TWICE -> Unit
         CalendarLink.Kind.GONE -> WarningRow(
             TickIcons.Info, row.name, stringResource(R.string.nat_phonecal_gone, row.name, via),
             RowButton(stringResource(R.string.nat_phonecal_use)) { onToggle(true) }, other = RowButton(stringResource(R.string.nat_phonecal_leave), onClick = onForget),
@@ -140,15 +144,15 @@ internal fun LinkWindow(link: CalendarLink, toPage: Boolean, onClose: () -> Unit
         }
     }
     val text = listOfNotNull(
-        if (link.unsent) stringResource(R.string.nat_phonecal_take_not_sent)
+        if (link.unsent && link.taking) stringResource(R.string.nat_phonecal_take_not_sent)
         else if (twice) stringResource(R.string.nat_phonecal_twice_text, via)
         else stringResource(R.string.nat_phonecal_in_text, via, link.lastAt?.let { LegacyPhone.whenText(context, it) } ?: "?"),
         context.wrong(link) ?: context.missing(link),
         link.takeFrom?.takeIf { !twice && link.sameDevice }?.let { stringResource(R.string.nat_phonecal_from, LegacyPhone.whenText(context, it)) },
     ).joinToString("\n\n")
-    TickDialog(onClose, stringResource(if (twice && !link.unsent) R.string.nat_phonecal_twice_title else R.string.nat_phonecal_in_title, name), text) {
+    TickDialog(onClose, stringResource(if (twice) R.string.nat_phonecal_twice_title else R.string.nat_phonecal_in_title, name), text) {
         if (link.take != null) DialogButton(stringResource(R.string.nat_phonecal_take), kind = if (link.take == Take.TAP) ButtonKind.Primary else ButtonKind.Ghost, onClick = onTake)
-        if (twice) DialogButton(stringResource(R.string.nat_phonecal_remove), kind = ButtonKind.Ghost) { onToggle(false) }
+        if (twice || link.taking) DialogButton(stringResource(R.string.nat_phonecal_remove), kind = ButtonKind.Ghost) { onToggle(false) }
         else DialogButton(stringResource(R.string.nat_phonecal_also), kind = ButtonKind.Ghost) { onToggle(true) }
         if (onPage != null) DialogButton(stringResource(R.string.nat_linked_cal), kind = ButtonKind.Ghost, onClick = onPage)
         DialogButton(stringResource(R.string.cal_close), kind = if (link.take == Take.TAP) ButtonKind.Ghost else ButtonKind.Primary, onClick = onClose)

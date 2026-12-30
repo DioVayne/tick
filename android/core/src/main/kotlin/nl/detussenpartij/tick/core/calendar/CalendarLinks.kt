@@ -31,8 +31,10 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
      *
      * @property added the calendar was not ticked before: when the other device turns out to be alive the tick goes again.
      * @property refused the server would not remove it, and trying again by itself makes no sense.
+     * @property sent since the tap the server said that it has [cal] from this phone. When that is gone later, somebody
+     *   unlinked it meanwhile, and taking over is called off.
      */
-    data class Taking(val cal: String, val feed: String, val added: Boolean, val tried: Long = 0, val refused: Boolean = false)
+    data class Taking(val cal: String, val feed: String, val added: Boolean, val tried: Long = 0, val refused: Boolean = false, val sent: Boolean = false)
 
     /**
      * Somebody went to unlink [feed] on the page Linked calendars, for this phone to take [cal] over as soon as it is gone.
@@ -53,7 +55,7 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
             }
         }))
         put("hidden", JsonArray(hidden.map(::JsonPrimitive)))
-        taking?.let { t -> put("taking", buildJsonObject { put("cal", t.cal); put("feed", t.feed); put("added", t.added); put("tried", t.tried); put("refused", t.refused) }) }
+        taking?.let { t -> put("taking", buildJsonObject { put("cal", t.cal); put("feed", t.feed); put("added", t.added); put("tried", t.tried); put("refused", t.refused); put("sent", t.sent) }) }
         waiting?.let { w -> put("waiting", buildJsonObject { put("cal", w.cal); put("feed", w.feed); put("at", w.at); put("asked", w.asked) }) }
     }.toString()
 
@@ -72,7 +74,7 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
             return LinkMemory(
                 links,
                 (o["hidden"] as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.contentOrNull },
-                o.child("taking")?.let { t -> Taking(t.text("cal") ?: return@let null, t.text("feed") ?: return@let null, t.flag("added") == true, t.number("tried")?.toLong() ?: 0, t.flag("refused") == true) },
+                o.child("taking")?.let { t -> Taking(t.text("cal") ?: return@let null, t.text("feed") ?: return@let null, t.flag("added") == true, t.number("tried")?.toLong() ?: 0, t.flag("refused") == true, t.flag("sent") == true) },
                 o.child("waiting")?.let { w -> Waiting(w.text("cal") ?: return@let null, w.text("feed") ?: return@let null, w.number("at")?.toLong() ?: 0, w.number("asked")?.toLong() ?: 0) },
             )
         }
@@ -86,6 +88,7 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
  * @property ticked the ones that go to Tick from this phone.
  * @property own the linked calendars this login sends itself, by the number of the calendar on this phone; null when
  *   the server has not said that yet (right after the switch-over).
+ * @property ownAt when the server said that (ms): a list of before that does not have to name all of them.
  * @property device the name of this phone, as the server gets it.
  * @property loginAt when somebody logged in here (ms); null when that is not known.
  * @property mayUnlink the server lets this login remove the calendar of a silent device (`calendarUnlink`, with the app's own key).
@@ -99,6 +102,7 @@ class LinkFacts(
     val device: String,
     val loginAt: Long?,
     val mayUnlink: Boolean,
+    val ownAt: Long = 0,
 )
 
 /** How somebody takes a calendar over from a device that went silent. */
@@ -121,7 +125,8 @@ enum class Take {
  * @property takeFrom the moment from which one tap can do it, when it stays as silent as it is.
  * @property missing so many appointments of this phone are not in Tick; [apart] when that has been so for a while.
  * @property failed taking over was tried, and the other calendar could not be removed.
- * @property unsent taking over is under way, but this phone could not send it yet: ticked, and in Tick only once.
+ * @property unsent ticked, but Tick does not have it from this phone: not sent yet, or unlinked on the computer.
+ * @property taking taking it over is under way.
  */
 data class CalendarLink(
     val kind: Kind,
@@ -138,15 +143,16 @@ data class CalendarLink(
     val apart: Boolean = false,
     val failed: Boolean = false,
     val unsent: Boolean = false,
+    val taking: Boolean = false,
 ) {
     enum class Kind {
-        /** In Tick through something else; this phone does not send it. */
+        /** In Tick through something else, and not from this phone (also when it is ticked: [unsent]). */
         IN,
 
         /** In Tick through something else, and from this phone too. */
         TWICE,
 
-        /** It was in Tick through something else, and is not any more. */
+        /** It was in Tick through something else, and is not any more; and not from this phone either. */
         GONE,
     }
 }
@@ -214,6 +220,12 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
             // Which calendars are sent by this login itself? Until the server said so, those with the name of this phone may be.
             val unsure = facts.own == null && facts.ticked.isNotEmpty()
             val mine = facts.own.orEmpty().values.toSet()
+            // Ticked, and as far as is known in Tick from this phone. The phone's own notes are not enough for that: it can
+            // be unlinked on the computer, which a list of the server from after those notes shows.
+            val ids = list.mapTo(HashSet()) { it.id }
+            val sends = facts.ticked.filterTo(HashSet()) { cal ->
+                if (facts.own == null) memory.taking?.cal != cal else facts.own[cal]?.let { it in ids || facts.linked.at < facts.ownAt } == true
+            }
             val known = memory.links.values.mapTo(HashSet()) { it.feed }
             val others = list.filter { it.id !in mine && (it.id in known || !(unsure && it.device == facts.device)) }
             val byId = others.associateBy { it.id }
@@ -233,10 +245,10 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
                 val found = matches[cal]
                 val feed = found ?: before?.let { byId[it.feed] }
                 if (feed == null) {
-                    // From this phone it goes anyway; or nothing was ever known.
-                    if (before == null || ticked) continue
+                    // It is in Tick from this phone; or nothing was ever known.
+                    if (before == null || cal in sends) continue
                     links[cal] = before
-                    rows[cal] = CalendarLink(CalendarLink.Kind.GONE, before.feed, before.name, before.via, before.via.device == facts.device)
+                    rows[cal] = CalendarLink(CalendarLink.Kind.GONE, before.feed, before.name, before.via, before.via.device == facts.device, unsent = ticked)
                     continue
                 }
                 var missing = 0
@@ -244,7 +256,7 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
                     val entry = phone?.get(cal)
                     val seen = if (fresh && entry != null) SameCalendar.missing(entry, feed, facts.linked, now) else null
                     // Both are in Tick and they are not equal any more: that they are twice is no longer certain.
-                    if (ticked && taking == null && (seen ?: 0) > 0) continue
+                    if (cal in sends && taking == null && (seen ?: 0) > 0) continue
                     missing = seen ?: before!!.missing
                 }
                 val since = if (missing > 0) before?.since ?: now else null
@@ -256,17 +268,18 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
                 val may = facts.mayUnlink && device != null
                 val fell = days == null && feed.device == facts.device && facts.loginAt != null && feed.newest < facts.loginAt && clock - feed.newest >= ALIVE_MS
                 rows[cal] = CalendarLink(
-                    if (ticked) CalendarLink.Kind.TWICE else CalendarLink.Kind.IN, feed.id, feed.name, via, feed.device == facts.device,
+                    if (cal in sends) CalendarLink.Kind.TWICE else CalendarLink.Kind.IN, feed.id, feed.name, via, feed.device == facts.device,
                     lastAt = feed.newest.takeIf { it > 0 },
                     silentDays = days,
                     sinceLogin = fell,
                     // Not silent long enough for the server: by hand it can be done at once.
-                    take = if (days == null) Take.PAGE.takeIf { fell && !ticked } else if (may && silent(device!!) != null) Take.TAP else Take.PAGE,
+                    take = if (days == null) Take.PAGE.takeIf { fell && cal !in sends } else if (may && silent(device!!) != null) Take.TAP else Take.PAGE,
                     takeFrom = if (days == null && may) device!! + Calendars.SILENT_MS else null,
                     missing = missing,
                     apart = since != null && now - since >= APART_MS,
                     failed = taking?.refused == true,
-                    unsent = ticked && taking != null && facts.own?.containsKey(cal) != true,
+                    unsent = ticked && cal !in sends,
+                    taking = taking != null,
                 )
             }
             val told = links.values.mapTo(HashSet()) { it.feed }
@@ -275,7 +288,7 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
 
             // "Leave it" holds for as long as it goes on; when it starts again it is said again.
             val now1 = rows.values.filter { it.silentDays != null }.map { it.feed } + stale.map { it.feed } + rows.values.filter { it.missing > 0 }.map { APART + it.feed }
-            val waiting = memory.waiting?.takeIf { now - it.at in 0..WAIT_MS && it.cal !in facts.ticked }
+            val waiting = memory.waiting?.takeIf { now - it.at in 0..WAIT_MS && it.cal !in sends }
             val takeNow = waiting?.cal?.takeIf { facts.linked.at >= waiting.at && list.none { it.id == waiting.feed } && phone?.containsKey(it) != false }
             return LinkPlan(rows, stale, memory.copy(links = links, hidden = memory.hidden.intersect(now1.toSet()), taking = memory.taking?.takeIf { it.cal in facts.ticked }, waiting = waiting), takeNow)
         }

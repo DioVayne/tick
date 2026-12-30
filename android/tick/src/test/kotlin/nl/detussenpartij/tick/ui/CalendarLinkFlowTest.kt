@@ -93,6 +93,26 @@ class CalendarLinkFlowTest {
         }
     }
 
+    @Test fun `its own one was unlinked on the computer - the page does not say twice, and one tap leaves it in Tick from this phone`() {
+        val sample = LinkSample {
+            mine("1", workName, work)
+            calendars.link(workName, work, device = "Tablet", ago = 3 * LinkSample.DAY)
+        }
+        // What the server said when this phone sent it last.
+        sample.prefs().edit().putString("phoneCalsOwn", """{"1":"own1"}""").commit()
+        on(sample, page) {
+            until("twice") { all().any { s(R.string.nat_phonecal_twice, "Tablet") in it } }
+            sample.calendars.feeds.removeAll { it.key == CalendarTick.ME }
+            runBlocking { sample.tick.repo.calendars.refresh() }
+            until("what is so") { all().any { s(R.string.nat_phonecal_in, "Tablet") + "\n" in it } }
+            assertTrue(all().none { s(R.string.nat_phonecal_twice, "Tablet") in it })
+            click(all().first { s(R.string.nat_phonecal_in, "Tablet") + "\n" in it })
+            until("the window") { has(s(R.string.nat_phonecal_in_title, "Work")) }
+            click(s(R.string.nat_phonecal_take))
+            until("from this phone") { sample.calendars.feeds.singleOrNull()?.key == CalendarTick.ME }
+        }
+    }
+
     @Test fun `taking over without a connection - it says that sending did not work, not that it is there twice`() {
         val sample = LinkSample { calendars.link(workName, work, device = here, ago = 3 * LinkSample.DAY) }
         on(sample, page) {
