@@ -5,7 +5,7 @@ On a phone held upright, a bar at the bottom of the screen takes you everywhere,
 - **Today** or **Tasks**: one button that swaps. On your list it says **Today**, with the number of tasks due today (red when something is overdue), and takes you to [Today](#today). On Today it says **Tasks** and takes you back to your list. From Calendar, Settings, Completed or Trash it takes you back to the one you came from.
 - **Calendar**: your tasks by date, see [Reminders](reminders.md#the-calendar).
 - **+** in the middle: a new task. It opens the field at the top of the list, also from another page.
-- **Tidy up**: [the round along old tasks](tickmanager.md), with the number of old tasks. Not there when you turned Tidy up off; **More** then takes its place.
+- **Tidy up**: [the round along old tasks](tickmanager.md), with the number of old tasks. Not there when you turned Tidy up off: in the browser **More** then gets the whole right side, in the Android app **Today** and **Tasks** each get a button of their own.
 - **More**: your lists, Completed, Trash, Settings and Help (the drawer that ☰ opens on a tablet).
 
 At the top right, after search, sit the gear for [Settings](settings.md) and, at the far right, a moon or sun to switch to a [dark or light screen](settings.md#display-this-device).
