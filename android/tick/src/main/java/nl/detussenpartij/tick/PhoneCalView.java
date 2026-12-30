@@ -110,10 +110,13 @@ final class PhoneCalView {
         if (Prefs.phoneCalsDirty(c)) return c.getString(R.string.nat_phonecal_sending);
         long sent = Prefs.phoneCalsSent(c);
         if (sent == 0) return c.getString(R.string.nat_phonecal_status_waiting);
-        Date when = new Date(sent);
-        String time = (DateFormat.is24HourFormat(c) ? new java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
-                : new java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())).format(when);
         return c.getString(selected.size() == 1 ? R.string.nat_phonecal_status_on_one : R.string.nat_phonecal_status_on_many,
-                String.valueOf(selected.size()), time);
+                String.valueOf(selected.size()), whenText(c, sent));
+    }
+
+    /** "wo 11:02", zoals de telefoon de tijd schrijft. */
+    static String whenText(Context c, long ms) {
+        return (DateFormat.is24HourFormat(c) ? new java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
+                : new java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())).format(new Date(ms));
     }
 }

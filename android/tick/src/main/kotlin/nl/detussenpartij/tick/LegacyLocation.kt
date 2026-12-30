@@ -130,6 +130,8 @@ object LegacyLocation {
         val app = context.applicationContext
         Prefs.setDeviceStatus(app, "", 0)
         Prefs.phoneCals(app).let { if (it.isNotEmpty()) Prefs.setPhoneCals(app, it, true) }
+        // Which calendars in Tick are of this login: its new key may have others.
+        Prefs.setPhoneCalsOwn(app, null)
     }
 
     /** Somebody logged in: "on time on the road" starts again when it is switched on (the places follow the first sync). */

@@ -105,6 +105,12 @@ class FakeTick : HttpTransport {
     /** Does this Tick offer calendars (`calendarFeeds` in /config.js)? */
     @Volatile var calendars = false
 
+    /** Does this Tick let the app remove the calendar of a silent device (`calendarUnlink` in /config.js)? */
+    @Volatile var unlink = false
+
+    /** The linked calendars of this Tick, for a test in which they come and go ([CalendarTick]); after [answers]. */
+    @Volatile var linked: CalendarTick? = null
+
     /** Answers by `METHOD /path` (without the query) that go before the fake's own: `/api/places`, a refusal, a failure. */
     val answers = java.util.concurrent.ConcurrentHashMap<String, HttpResponse>()
 
@@ -143,12 +149,13 @@ class FakeTick : HttpTransport {
         if (r.method == "POST" && path == "/api/pair/redeem") return answers["POST $path"] ?: HttpResponse(404, """{"error":"no","key":"err.pair_invalid","vars":{}}""")
         if (r.headers["Authorization"] != "Bearer $key") return HttpResponse(401, """{"error":"no","key":"err.unauthorized","vars":{}}""")
         answers["${r.method} $path"]?.let { return it }
+        linked?.answer(r)?.let { return it }
         return when {
             r.method == "GET" && path == "/api/tasks" && uri.rawQuery.orEmpty().contains("done=1") -> HttpResponse(200, JsonArray(tasks.values.filter { it.flag("done") == true }).toString())
             r.method == "GET" && path == "/api/tasks" -> HttpResponse(200, JsonArray(tasks.values.filter { it.flag("done") != true }).toString())
             r.method == "GET" && path == "/api/lists" -> HttpResponse(200, JsonArray(lists.map { buildJsonObject { put("name", it) } }).toString())
             r.method == "GET" && path == "/api/config" -> HttpResponse(200, """{"testFeatures":["placecheck"]}""")
-            r.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u1\",\"userName\":\"Sam\",\"calendarFeeds\":$calendars};\n")
+            r.method == "GET" && path == "/config.js" -> HttpResponse(200, "export default {\"timeZone\":\"Europe/Amsterdam\",\"userId\":\"u1\",\"userName\":\"Sam\",\"calendarFeeds\":$calendars,\"calendarUnlink\":$unlink};\n")
             r.method == "POST" && path == "/api/tasks" -> {
                 val body = TickJson.parseToJsonElement(r.body ?: "{}") as JsonObject
                 val id = body.text("id") ?: return HttpResponse(400, """{"error":"no","key":"err.id_uuid","vars":{}}""")

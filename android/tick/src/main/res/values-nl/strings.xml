@@ -1052,6 +1052,64 @@
     <string name="nat_phonecal_error_send">Sturen lukte niet: %1$s. Tick probeert het bij de volgende verversing opnieuw.</string>
     <string name="nat_phonecal_error_read">De agenda\'s op je telefoon waren net niet te lezen. In Tick verandert niets; bij de volgende verversing probeert Tick het opnieuw.</string>
     <string name="nat_phonecal_settings_hint">Sta “Agenda” toe bij Rechten</string>
+    <!-- {device} -->
+    <string name="nat_phonecal_via_app">een andere Tick-app op %1$s</string>
+    <!-- {host} -->
+    <string name="nat_phonecal_via_host">%1$s (gekoppeld met een adres)</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_in">Al in Tick via %1$s</string>
+    <string name="nat_phonecal_in_status_one">1 agenda staat al in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_in_status_many">%1$s agenda\'s staan al in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_quiet">Al %1$s dagen niets gestuurd: nieuwe afspraken ontbreken</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_quiet_host">Al %1$s dagen niet opgehaald: nieuwe afspraken ontbreken</string>
+    <string name="nat_phonecal_since_login">Niets gestuurd sinds je hier inlogde</string>
+    <string name="nat_phonecal_missing_one">1 afspraak van deze telefoon staat niet in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_missing_many">%1$s afspraken van deze telefoon staan niet in Tick</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice">Staat dubbel in Tick, ook via %1$s</string>
+    <string name="nat_phonecal_take_failed">Het weghalen van de andere lukte niet</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_gone">%1$s kwam binnen via %2$s en staat niet meer in Tick.</string>
+    <string name="nat_phonecal_use">Deze telefoon gebruiken</string>
+    <string name="nat_phonecal_leave">Laat maar</string>
+    <string name="nat_phonecal_take">Voortaan van deze telefoon</string>
+    <string name="nat_phonecal_look">Bekijken</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_in_title">%1$s staat al in Tick</string>
+    <!-- {via}, {when} -->
+    <string name="nat_phonecal_in_text">De afspraken komen binnen via %1$s, laatst %2$s. Deze telefoon stuurt ze niet nog een keer, anders staat alles dubbel.</string>
+    <!-- {when} -->
+    <string name="nat_phonecal_from">Komt er niets meer vandaan, dan kan deze telefoon het vanaf %1$s overnemen. Eerder? Ontkoppel hem dan bij Gekoppelde agenda\'s en kies hier voor deze telefoon.</string>
+    <string name="nat_phonecal_also">Toch ook van deze telefoon</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_twice_title">%1$s staat dubbel in Tick</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_text">De afspraken komen van deze telefoon en via %1$s.</string>
+    <string name="nat_phonecal_remove">Van deze telefoon weghalen</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_page_text">Ontkoppel op de volgende pagina %1$s (%2$s). Kom dan hier terug: deze telefoon neemt het meteen over. Zo staat er niets dubbel en raakt er niets kwijt.</string>
+    <!-- {calendar}, {n}, {via} -->
+    <string name="nat_phonecal_page_twice">Deze telefoon stuurt %1$s al. Ontkoppel op de volgende pagina degene die al %2$s dagen niets kreeg (%3$s).</string>
+    <!-- {via}, {n} -->
+    <string name="nat_phonecal_stale">Kwam binnen via %1$s. Al %2$s dagen niets nieuws: wat in Tick staat, kan verouderd zijn.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_taken">%1$s komt voortaan van deze telefoon.</string>
+    <string name="nat_phonecal_take_not_sent">Sturen lukte niet. Tick probeert het opnieuw en haalt pas daarna de andere weg.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_take_later">Deze telefoon stuurt %1$s nu. De andere kon nog niet weg; Tick probeert het opnieuw.</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_take_awake">%1$s komt nog binnen via %2$s. Er is niets veranderd.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_take_refused">Deze telefoon stuurt %1$s nu, maar de andere kon niet weg. Hij staat dubbel tot je die ontkoppelt.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_notice_apart_one">1 afspraak van %1$s staat niet in Tick.</string>
+    <!-- {n}, {calendar} -->
+    <string name="nat_phonecal_notice_apart_many">%1$s afspraken van %2$s staan niet in Tick.</string>
+    <string name="nat_phonecal_notice_title">Een agenda heeft je aandacht nodig</string>
     <!-- {text} -->
     <string name="nat_voice_heard">Gehoord: “%1$s”</string>
     <string name="nat_voice_no_mic">Tick mag de microfoon niet gebruiken. Sta het toe in de instellingen van je telefoon (Apps → Tick → Rechten) en probeer het opnieuw.</string>

@@ -190,7 +190,6 @@ import nl.detussenpartij.tick.core.tasklist.TopCard
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.tasklist.rememberTaskData
 import nl.detussenpartij.tick.core.tasknotes.LocalNotesTexts
-import nl.detussenpartij.tick.logic.Slot
 import java.io.Serializable
 
 /**
@@ -726,27 +725,16 @@ fun Shell(
                                     }
                                 }
                             }
-                            val slot = ShellNav.slot(places)
                             val here = screen.within?.let { Screen.Destination(it) } ?: places.last()
                             if (bar) BottomBar(
-                                slot = when {
-                                    hasToday && hasTasks -> slot.target
-                                    hasToday -> Slot.TODAY
-                                    hasTasks -> Slot.TASKS
-                                    else -> null
-                                },
-                                // With both task screens the slot points at the other one and is never "here"; with one it is a plain entry.
-                                slotSelected = !(hasToday && hasTasks) && ShellNav.isTaskScreen(places.last()),
+                                plan = ShellNav.bar(hasToday, pages.map { it.id }, places, here),
                                 counts = counts,
                                 entries = pages,
-                                current = here.id,
-                                moreSelected = ShellNav.moreSelected(here, pages.map { it.id }),
                                 moreMark = menuMark,
-                                onSlot = {
-                                    val back = slot.back
+                                onTasks = { spot ->
                                     when {
-                                        hasToday && hasTasks && back != null -> backStack.popTo(back)
-                                        hasToday && (!hasTasks || slot.target == Slot.TODAY) -> go(Screen.Destination(Dest.TODAY))
+                                        spot.back != null -> backStack.popTo(spot.back)
+                                        spot.id == Dest.TODAY -> go(Screen.Destination(Dest.TODAY))
                                         else -> go(tasks())
                                     }
                                 },
@@ -1150,20 +1138,18 @@ private fun MarkBusy(label: String) {
 }
 
 /**
- * The bar at the bottom, as public/bottombar.js: one slot that swaps between Today (with the number of tasks for today,
- * red when one is overdue) and Tasks (without a number), the round "+" in the middle and More, which opens
- * the drawer. Other screens that features put in the bar stand left of the "+" (order below 50) or right of it.
+ * The bar at the bottom: the round "+" in the middle and as many buttons on its left as on its right, whatever is
+ * switched off. Which ones, and which of them you are on, says [plan] ([ShellNav.bar]). Today carries the number of
+ * tasks for today, red when one is overdue; Tasks has no number; the pages of features ([entries]) bring their own
+ * mark; More opens the drawer.
  */
 @Composable
 private fun BottomBar(
-    slot: Slot?,
-    slotSelected: Boolean,
+    plan: ShellNav.BarPlan,
     counts: Counts,
     entries: List<Destination>,
-    current: String,
-    moreSelected: Boolean,
     moreMark: BarMark?,
-    onSlot: () -> Unit,
+    onTasks: (ShellNav.BarSpot) -> Unit,
     onOpen: (Destination) -> Unit,
     onAdd: (() -> Unit)?,
     onMore: () -> Unit,
@@ -1182,21 +1168,7 @@ private fun BottomBar(
                 .semantics { contentDescription = label },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when (slot) {
-                Slot.TODAY -> {
-                    // The number can be switched off (Settings, "Counter on the icon"), as in public/bottombar.js.
-                    val look by LocalLookStore.current.look.collectAsState()
-                    val due = if (look.counter) counts.due else 0
-                    val description = if (due == 0) stringResource(R.string.bb_today) else if (counts.late > 0) stringResource(R.string.today_open_count_late, counts.due, counts.late) else stringResource(R.string.today_open_count, counts.due)
-                    BarItem(
-                        label = stringResource(R.string.bb_today), icon = TickIcons.Sun, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f),
-                        badge = ShellNav.badge(due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, badgeInk = if (counts.late > 0) colors.bg else colors.accentText, description = description,
-                    )
-                }
-                Slot.TASKS -> BarItem(label = stringResource(R.string.bb_tasks), icon = TickIcons.Checkbox, selected = slotSelected, onClick = onSlot, modifier = Modifier.weight(1f))
-                null -> Unit
-            }
-            for (entry in entries) if (entry.order < 50) EntryItem(entry, current, surface, onOpen)
+            for (spot in plan.left) SpotItem(spot, counts, entries, surface, moreMark, onTasks, onOpen, onMore)
             if (onAdd != null) {
                 val add = stringResource(R.string.ui_new_task)
                 Box(Modifier.width(72.dp).heightIn(min = 58.dp), contentAlignment = Alignment.Center) {
@@ -1219,13 +1191,44 @@ private fun BottomBar(
                     }
                 }
             }
-            for (entry in entries) if (entry.order >= 50) EntryItem(entry, current, surface, onOpen)
+            for (spot in plan.right) SpotItem(spot, counts, entries, surface, moreMark, onTasks, onOpen, onMore)
+        }
+    }
+}
+
+/** The button [spot] of the bar, as what it goes to looks. */
+@Composable
+private fun RowScope.SpotItem(
+    spot: ShellNav.BarSpot,
+    counts: Counts,
+    entries: List<Destination>,
+    surface: Color,
+    moreMark: BarMark?,
+    onTasks: (ShellNav.BarSpot) -> Unit,
+    onOpen: (Destination) -> Unit,
+    onMore: () -> Unit,
+) {
+    val colors = TickTheme.colors
+    when (spot.id) {
+        Dest.TODAY -> {
+            // The number can be switched off (Settings, "Counter on the icon"), as in public/bottombar.js.
+            val look by LocalLookStore.current.look.collectAsState()
+            val due = if (look.counter) counts.due else 0
+            val description = if (due == 0) stringResource(R.string.bb_today) else if (counts.late > 0) stringResource(R.string.today_open_count_late, counts.due, counts.late) else stringResource(R.string.today_open_count, counts.due)
+            BarItem(
+                label = stringResource(R.string.bb_today), icon = TickIcons.Sun, selected = spot.selected, onClick = { onTasks(spot) }, modifier = Modifier.weight(1f),
+                badge = ShellNav.badge(due), badgeColor = if (counts.late > 0) colors.danger else colors.accent, badgeInk = if (counts.late > 0) colors.bg else colors.accentText, description = description,
+            )
+        }
+        Dest.TASKS -> BarItem(label = stringResource(R.string.bb_tasks), icon = TickIcons.Checkbox, selected = spot.selected, onClick = { onTasks(spot) }, modifier = Modifier.weight(1f))
+        ShellNav.MORE -> {
             val more = stringResource(R.string.bb_more)
             BarItem(
-                more, TickIcons.Menu, selected = moreSelected, onClick = onMore, modifier = Modifier.weight(1f),
+                more, TickIcons.Menu, selected = spot.selected, onClick = onMore, modifier = Modifier.weight(1f),
                 dot = moreMark != null, description = moreMark?.description?.let { "$more: $it" },
             )
         }
+        else -> entries.firstOrNull { it.id == spot.id }?.let { EntryItem(it, spot.selected, surface, onOpen) }
     }
 }
 
@@ -1234,11 +1237,11 @@ private fun BottomBar(
  * number, what a screen reader says, another colour for the icon (as "Tidy up" in public/bottombar.css).
  */
 @Composable
-private fun RowScope.EntryItem(entry: Destination, current: String, surface: Color, onOpen: (Destination) -> Unit) {
+private fun RowScope.EntryItem(entry: Destination, selected: Boolean, surface: Color, onOpen: (Destination) -> Unit) {
     val colors = TickTheme.colors
     val mark = entry.mark?.invoke()
     BarItem(
-        entry.label(), entry.icon, selected = entry.id == current, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f),
+        entry.label(), entry.icon, selected = selected, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f),
         badge = ShellNav.badge(mark?.count ?: 0), badgeColor = colors.text.copy(alpha = 0.09f).compositeOver(surface),
         description = mark?.description, badgeInk = colors.text.copy(alpha = 0.7f), iconTint = mark?.tint,
     )

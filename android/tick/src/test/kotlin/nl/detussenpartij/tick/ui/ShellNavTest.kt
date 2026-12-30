@@ -9,7 +9,6 @@ import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
-import nl.detussenpartij.tick.logic.Slot
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -26,22 +25,25 @@ class ShellNavTest {
     private val settings = Screen.Destination(Dest.SETTINGS)
     private val done = tasks(TaskView.Done)
 
+    /** The first button of the bar with everything on. */
+    private fun first(vararg stack: Screen.Destination) = ShellNav.bar(today = true, listOf("calendar", "manager"), stack.toList()).left.first()
+
     @Test fun `the first slot of the bar points at the other task screen`() {
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = null), ShellNav.slot(listOf(today)))
-        assertEquals(ShellNav.SlotState(Slot.TODAY, back = null), ShellNav.slot(listOf(tasks())))
-        assertEquals(ShellNav.SlotState(Slot.TODAY, back = null), ShellNav.slot(listOf(tasks(TaskView.OneList("Home")))))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = null), first(today))
+        assertEquals(ShellNav.BarSpot(Dest.TODAY, back = null), first(tasks()))
+        assertEquals(ShellNav.BarSpot(Dest.TODAY, back = null), first(tasks(TaskView.OneList("Home"))))
         // A list opened from a pill on Today: you are looking at a list now.
-        assertEquals(ShellNav.SlotState(Slot.TODAY, back = null), ShellNav.slot(listOf(today, tasks(TaskView.OneList("Home")))))
+        assertEquals(ShellNav.BarSpot(Dest.TODAY, back = null), first(today, tasks(TaskView.OneList("Home"))))
     }
 
     @Test fun `with a page in front the slot goes back to the task screen underneath`() {
-        assertEquals(ShellNav.SlotState(Slot.TODAY, back = today), ShellNav.slot(listOf(today, settings)))
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = tasks()), ShellNav.slot(listOf(tasks(), settings)))
+        assertEquals(ShellNav.BarSpot(Dest.TODAY, back = today), first(today, settings))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = tasks()), first(tasks(), settings))
         val home = tasks(TaskView.OneList("Home"))
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = home), ShellNav.slot(listOf(today, home, settings)))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = home), first(today, home, settings))
         // Completed came from the drawer and is the only screen: no task screen to go back to, so on to the tasks.
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = null), ShellNav.slot(listOf(done)))
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = null), ShellNav.slot(listOf(done, settings)))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = null), first(done))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = null), first(done, settings))
     }
 
     @Test fun `Today and the lists are task screens, Completed and Settings are pages behind More`() {
@@ -208,7 +210,7 @@ class ShellNavTest {
         assertFalse(ShellNav.moreSelected(calendar, listOf("calendar", "manager")))
         assertTrue(ShellNav.moreSelected(trash, listOf("calendar", "manager")))
         assertFalse(ShellNav.moreSelected(tasks(), listOf("calendar", "manager")))
-        assertEquals(ShellNav.SlotState(Slot.TASKS, back = tasks()), ShellNav.slot(listOf(tasks(), search)))
+        assertEquals(ShellNav.BarSpot(Dest.TASKS, back = tasks()), first(tasks(), search))
         assertEquals("a new task from the search goes to the list underneath", TaskView.OneList("Home"), ShellNav.addView(listOf(tasks(TaskView.OneList("Home")), search)))
     }
 

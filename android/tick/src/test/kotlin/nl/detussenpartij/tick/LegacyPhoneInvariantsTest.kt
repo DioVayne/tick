@@ -31,6 +31,10 @@ class LegacyPhoneInvariantsTest {
         Prefs.setPhoneCalsSent(app, 5)
         Prefs.setPhoneCalsError(app, "no")
         Prefs.setPhoneCalsOffSent(app, true)
+        // New in this app; the old one leaves them alone and has no use for them.
+        Prefs.setPhoneCalsOwn(app, "{}")
+        Prefs.setPhoneCalsLinks(app, "{}")
+        Prefs.setPhoneCalsLogin(app, 4)
         Prefs.setUpdateCheckedAt(app, 6)
         Prefs.setUpdateNotified(app, "1.2.3")
         prefs.edit().putString("pairNonce", "abc").putLong("pairNonceAt", 7).commit()
