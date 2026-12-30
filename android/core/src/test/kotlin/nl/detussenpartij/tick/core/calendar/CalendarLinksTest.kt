@@ -309,7 +309,7 @@ class CalendarLinksTest {
     @Test fun `what is remembered is read back, and rubbish is nothing`() {
         val m = LinkMemory(
             mapOf("1" to LinkMemory.Link("f", "Work", Via(here, "")), "2" to LinkMemory.Link("g", "", Via(null, "x.test"), 3, 7)),
-            setOf("f", "apart:g"), LinkMemory.Taking("1", "f", true, 5, true), LinkMemory.Waiting("2", "g", 9),
+            setOf("f", "apart:g"), LinkMemory.Taking("1", "f", true, 5, true), LinkMemory.Waiting("2", "g", 9, 11),
         )
         assertEquals(m, LinkMemory.of(m.text()))
         assertEquals(LinkMemory(), LinkMemory.of(LinkMemory().text()))

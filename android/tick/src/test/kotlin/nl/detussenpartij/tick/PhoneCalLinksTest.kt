@@ -385,6 +385,57 @@ class PhoneCalLinksTest {
         assertEquals(1, mine().size)
     }
 
+    /** Somebody went to the page Linked calendars to unlink this one, and [back] comes back from it. */
+    private fun waiting(): CalendarTick.Feed {
+        rig.server.unlink = false
+        sync()
+        val old = tick.link("Work", work, device = here, ago = 3 * day)
+        val row = open().rows.getValue("1")
+        runBlocking { PhoneCalLinks.waitFor(app, "1", row, rig.now) }
+        tick.asked.clear()
+        return old
+    }
+
+    private fun back() = runBlocking { PhoneCalLinks.backFromPage(app, rig.repo, System.currentTimeMillis()) }
+
+    @Test fun `back from the page without a connection - the first round with one takes over, though the page was read a moment ago`() {
+        val old = waiting()
+        sync()
+        tick.feeds -= old
+        rig.server.offline = true
+        back()
+        assertEquals("", Prefs.phoneCals(app))
+        rig.server.offline = false
+        sync()
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+    }
+
+    @Test fun `back without having unlinked - one question, and the rounds after it ask nothing for a while`() {
+        val old = waiting()
+        back()
+        repeat(5) { sync() }
+        assertEquals(listOf("POST refresh"), tick.asked)
+        assertEquals(listOf(old), tick.feeds)
+        assertNotNull("still waited for", memory().waiting)
+    }
+
+    @Test fun `a server that fails is not asked again every round`() {
+        waiting()
+        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(503, "")
+        val before = rig.server.lines().count { "calendar/refresh" in it }
+        back()
+        repeat(5) { sync() }
+        assertEquals(1, rig.server.lines().count { "calendar/refresh" in it } - before)
+    }
+
+    @Test fun `back from the page with nobody waiting - only the appointments are asked`() {
+        tick.link("Work", work)
+        open()
+        tick.asked.clear()
+        back()
+        assertEquals(listOf("GET events"), tick.asked)
+    }
+
     @Test fun `a login that came along from the old app may not remove anything, and is not offered it`() {
         LegacyFakes.reset()
         start(LegacyRig.ACCOUNT)

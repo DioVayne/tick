@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.calendar.CalendarLink
+import nl.detussenpartij.tick.core.calendar.CalendarLoad
 import nl.detussenpartij.tick.core.calendar.Entry
 import nl.detussenpartij.tick.core.calendar.LinkFacts
 import nl.detussenpartij.tick.core.calendar.LinkMemory
@@ -124,8 +125,8 @@ internal object PhoneCalLinks {
      */
     suspend fun renew(context: Context, repo: TickRepository, now: Long, maxAge: Long = STALE_MS) = ours(context) { c ->
         val linked = repo.calendars.linked.first()
-        val waits = memory(c).waiting != null
-        if (linked.list == null || waits || now - linked.at !in 0 until maxAge) repo.calendars.refresh()
+        if (memory(c).waiting != null) askWaiting(c, repo, now)
+        else if (linked.list == null || now - linked.at !in 0 until maxAge) repo.calendars.refresh()
     }
 
     /** Ticks [cal], in one step with forgetting that somebody was waiting for it. False: there are ten already. */
@@ -146,6 +147,22 @@ internal object PhoneCalLinks {
 
     /** Somebody goes to unlink [link] on the page Linked calendars, for this phone to take [cal] over. */
     suspend fun waitFor(context: Context, cal: String, link: CalendarLink, now: Long) = change(context) { it.copy(waiting = LinkMemory.Waiting(cal, link.feed, now)) }
+
+    /**
+     * Back from the page Linked calendars. That page lies over the settings of the calendars, so those do not notice it
+     * themselves. When a calendar is waited for ([waitFor]) the server has to say where the calendars come from now:
+     * only that answer lets this phone take over (see [check], by the screen under the page). Without an answer the
+     * next round of the sync asks it. Otherwise the appointments are enough. One request.
+     */
+    suspend fun backFromPage(context: Context, repo: TickRepository, now: Long) = ours(context) { c ->
+        if (memory(c).waiting == null) repo.calendars.refresh(renew = false) else askWaiting(c, repo, now)
+    }
+
+    /** Asks the server for the calendar that is waited for, and keeps when; without a connection it was not asked. */
+    private suspend fun askWaiting(c: Context, repo: TickRepository, now: Long) {
+        val asked = if (repo.calendars.refresh() == CalendarLoad.OFFLINE) 0 else now
+        change(c) { m -> m.copy(waiting = m.waiting?.copy(asked = asked)) }
+    }
 
     /** How taking over went. */
     enum class Taken {
@@ -231,8 +248,8 @@ internal object PhoneCalLinks {
                     finish(c, repo) in setOf(Taken.DONE, Taken.AWAKE)
                 }
                 if (done) repo.calendars.refresh()
-                if (memory(c).waiting != null && now - repo.calendars.linked.first().at !in 0 until AGAIN_MS) {
-                    repo.calendars.refresh()
+                if (memory(c).waiting?.let { now - it.asked !in 0 until AGAIN_MS } == true) {
+                    askWaiting(c, repo, now)
                     check(c, repo, now)
                 }
             }

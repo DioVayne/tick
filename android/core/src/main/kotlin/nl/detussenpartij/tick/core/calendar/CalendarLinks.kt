@@ -34,8 +34,12 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
      */
     data class Taking(val cal: String, val feed: String, val added: Boolean, val tried: Long = 0, val refused: Boolean = false)
 
-    /** Somebody went to unlink [feed] on the page Linked calendars, for this phone to take [cal] over as soon as it is gone. */
-    data class Waiting(val cal: String, val feed: String, val at: Long)
+    /**
+     * Somebody went to unlink [feed] on the page Linked calendars, for this phone to take [cal] over as soon as it is gone.
+     *
+     * @property asked when the server was last asked for this; 0: the next round of the sync asks it.
+     */
+    data class Waiting(val cal: String, val feed: String, val at: Long, val asked: Long = 0)
 
     fun text(): String = buildJsonObject {
         put("links", JsonObject(links.mapValues { (_, l) ->
@@ -50,7 +54,7 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
         }))
         put("hidden", JsonArray(hidden.map(::JsonPrimitive)))
         taking?.let { t -> put("taking", buildJsonObject { put("cal", t.cal); put("feed", t.feed); put("added", t.added); put("tried", t.tried); put("refused", t.refused) }) }
-        waiting?.let { w -> put("waiting", buildJsonObject { put("cal", w.cal); put("feed", w.feed); put("at", w.at) }) }
+        waiting?.let { w -> put("waiting", buildJsonObject { put("cal", w.cal); put("feed", w.feed); put("at", w.at); put("asked", w.asked) }) }
     }.toString()
 
     companion object {
@@ -69,7 +73,7 @@ data class LinkMemory(val links: Map<String, Link> = emptyMap(), val hidden: Set
                 links,
                 (o["hidden"] as? JsonArray).orEmpty().mapNotNullTo(LinkedHashSet()) { (it as? JsonPrimitive)?.contentOrNull },
                 o.child("taking")?.let { t -> Taking(t.text("cal") ?: return@let null, t.text("feed") ?: return@let null, t.flag("added") == true, t.number("tried")?.toLong() ?: 0, t.flag("refused") == true) },
-                o.child("waiting")?.let { w -> Waiting(w.text("cal") ?: return@let null, w.text("feed") ?: return@let null, w.number("at")?.toLong() ?: 0) },
+                o.child("waiting")?.let { w -> Waiting(w.text("cal") ?: return@let null, w.text("feed") ?: return@let null, w.number("at")?.toLong() ?: 0, w.number("asked")?.toLong() ?: 0) },
             )
         }
     }

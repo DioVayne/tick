@@ -1,11 +1,16 @@
 package nl.detussenpartij.tick.ui
 
 import android.app.Application
+import android.webkit.WebView
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.CalendarTick
 import nl.detussenpartij.tick.LegacyPhone
+import nl.detussenpartij.tick.PhoneCalLinks
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
@@ -86,6 +91,75 @@ class CalendarLinkFlowTest {
             click(s(R.string.nat_linked_cal), last = true)
             until("the page") { stack.current != page }
         }
+    }
+
+    /** Somebody went to the page Linked calendars to unlink Work, for this phone to take it over; the page of the Tick lies over Settings. */
+    private fun onLinkedPage(act: AppStage.(LinkSample, CalendarTick.Feed, BackStack) -> Unit) {
+        lateinit var old: CalendarTick.Feed
+        val sample = LinkSample(unlink = false) { old = calendars.link(workName, work, device = here, ago = 3 * LinkSample.DAY) }
+        sample.use {
+            val stack = BackStack(listOf(tasks, page))
+            appStage(sample.tick, "en", dialogs = true, content = { CompositionLocalProvider(LocalClock provides { sample.tick.now }) { Shell(sample.tick.features, stack) } }) {
+                until("the warning") { all().any { s(R.string.nat_phonecal_quiet, "3") in it } }
+                sample.tick.now += 60_000
+                click(s(R.string.nat_phonecal_take))
+                until("what to do") { has(s(R.string.nat_phonecal_page_text, "Work", via(sample))) }
+                click(s(R.string.nat_linked_cal), last = true)
+                until("the page") { stack.current != page && view(WebView::class.java) != null }
+                sample.tick.now += 2 * 60_000
+                sample.calendars.asked.clear()
+                act(sample, old, stack)
+            }
+        }
+    }
+
+    private fun gone(sample: LinkSample) = s(R.string.nat_phonecal_gone, "Work", via(sample))
+
+    @Test fun `unlinked there and back - this phone takes over at once, whichever way back`() {
+        val ways = mapOf<String, AppStage.() -> Unit>("the arrow" to { click(s(R.string.nat_back), last = true) }, "the cross" to { click(s(R.string.nat_web_close)) }, "Back of the phone" to { back() })
+        for ((way, goBack) in ways) onLinkedPage { sample, old, stack ->
+            sample.calendars.feeds -= old
+            goBack()
+            until("$way: Settings again") { stack.current == page }
+            until("$way: from this phone, ${sample.calendars.asked}; ${all()}") { sample.calendars.feeds.singleOrNull()?.key == CalendarTick.ME }
+            until("$way: an ordinary switch") { all().none { gone(sample) in it || s(R.string.nat_phonecal_quiet, "3") in it } }
+            rest(200)
+            assertEquals("$way: asked, sent, and asked how it is now", listOf("POST refresh", "PUT", "POST refresh"), sample.calendars.asked)
+        }
+    }
+
+    @Test fun `back without having unlinked - nothing changes, it is still offered, and one question is asked`() = onLinkedPage { sample, old, stack ->
+        click(s(R.string.nat_back), last = true)
+        until("Settings again") { stack.current == page }
+        rest(200)
+        assertEquals(listOf("POST refresh"), sample.calendars.asked)
+        assertEquals(listOf(old), sample.calendars.feeds)
+        assertTrue(has(s(R.string.nat_phonecal_take)))
+        assertEquals("", sample.prefs().getString("phoneCals", ""))
+    }
+
+    @Test fun `back without a connection - nothing is claimed, and the next round takes over`() = onLinkedPage { sample, old, stack ->
+        sample.calendars.feeds -= old
+        sample.tick.server.offline = true
+        click(s(R.string.nat_back), last = true)
+        until("Settings again") { stack.current == page }
+        rest(200)
+        assertTrue("as it was", has(s(R.string.nat_phonecal_take)) && all().none { gone(sample) in it })
+        sample.tick.server.offline = false
+        runBlocking { PhoneCalLinks.afterSync(RuntimeEnvironment.getApplication(), sample.tick.now) }
+        until("from this phone") { sample.calendars.feeds.singleOrNull()?.key == CalendarTick.ME }
+        until("an ordinary switch") { all().none { s(R.string.nat_phonecal_quiet, "3") in it } }
+    }
+
+    @Test fun `the app was ended while the page was open - it takes over when it is there again, and says nothing fell away`() = onLinkedPage { sample, old, _ ->
+        sample.calendars.feeds -= old
+        turn(411)
+        until("from this phone") { sample.calendars.feeds.singleOrNull()?.key == CalendarTick.ME }
+        click(s(R.string.nat_web_close))
+        rest(200)
+        assertTrue(all().none { gone(sample) in it })
+        assertEquals(1, sample.calendars.asked.count { it == "PUT" })
+        assertTrue("${sample.calendars.asked}", sample.calendars.asked.size <= 4)
     }
 
     @Test fun `the names the page uses are those of the features they are of`() {
