@@ -248,6 +248,8 @@
     <string name="err_move_file_failed">An attachment could not be copied.</string>
     <string name="err_calendar_url">Paste the secret iCal address of your calendar (it starts with https:// or webcal://).</string>
     <string name="err_calendar_exists">This calendar is already linked.</string>
+    <string name="err_calendar_phone_active">This calendar still comes from your other device. You can take it over once that device has sent nothing for 2 days.</string>
+    <string name="err_calendar_this_phone">This calendar comes from this phone. Turn it off here instead.</string>
     <!-- {max} -->
     <string name="err_calendar_free_too_many">You can mark at most %1$s appointment names as not busy.</string>
     <!-- {max} -->

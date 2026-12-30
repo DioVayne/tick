@@ -920,6 +920,8 @@ app.get('/config.js', async (c) => {
     attachments: !!c.env.FILES, maxUploadMb: maxUpload(c.env) / 1024 / 1024,
     maxAccountMb: c.env.FILES && maxAccount(c.env) !== null ? maxAccount(c.env)! / 1024 / 1024 : null,
     calendarFeeds: calendarOn(c.env), testFeatures: testFeatures(c.env),
+    // Q-129: deze Tick laat de native app een stille agenda van een ander toestel weghalen ("Voortaan van deze telefoon").
+    calendarUnlink: calendarOn(c.env),
     voiceTasks: mayUseVoice(c.env, user), // voicetasks: de microfoonknop in de invoerkaart
     makeSmaller: mayMakeSmaller(c.env, user), // makesmaller: de knop Maak kleiner bij de subtaken
     aiDuration: mayEstimate(c.env, user), // aiduration: de geschatte duur bij een taak

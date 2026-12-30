@@ -332,6 +332,8 @@ calendarApi.use('*', async (c, next) => {
 // Q-95: "telt niet als bezet" mag ook met de sleutel van de native app zelf (de Agenda van de app); elke andere sleutel niet.
 calendarApi.use('*', async (c, next) => {
   if (c.req.method === 'PUT' && c.req.path === '/api/calendar/free') return sessionOrApp(c, next);
+  // Q-129: en een stille agenda van een ander toestel weghalen (welke precies: `dropSilentPhoneFeed`).
+  if (c.req.method === 'DELETE' && c.req.path.startsWith('/api/calendar/feeds/')) return sessionOrApp(c, next);
   const readOnly = (c.req.method === 'GET' && c.req.path.endsWith('/events')) || (c.req.method === 'POST' && c.req.path.endsWith('/refresh'));
   if (readOnly && c.get('auth')?.kind === 'token') return next();
   // Q-64: de agenda's van de telefoon stuurt alleen de Android-app zelf (volledige sleutel).
@@ -371,9 +373,45 @@ calendarApi.post('/feeds', async (c) => {
   return c.json(view(await refreshFeed(c.env, row, c.get('prefs').timeZone)), 201);
 });
 
+/**
+ * Q-129: zo lang moet een toestel niets gestuurd hebben voor de app op een ander toestel zijn agenda mag weghalen.
+ * `ok_at` loopt bij ongewijzigde agenda's tot UNCHANGED_TOUCH_MS achter op de laatste keer sturen (`storeEvents`); dat
+ * uur komt er dus bij, anders telt een toestel dat 47 uur geleden nog stuurde al als twee dagen stil.
+ */
+export const PHONE_SILENT_MS = 2 * DAY + UNCHANGED_TOUCH_MS;
+
+/**
+ * Q-129: "Voortaan van deze telefoon" in de native app. Zijn sleutel mag alleen een agenda weghalen die een ANDER toestel
+ * van dezelfde gebruiker stuurde, en alleen als dat hele toestel stil is (geen van zijn agenda's, niet alleen deze) of
+ * als zijn sleutel niet meer bestaat. Een iCal-adres blijft 403. De voorwaarde staat ook in het wissen zelf: stuurt het
+ * toestel net op dat moment weer, dan blijft alles staan. De oude API_TOKEN ('env-…') staat niet in `api_keys` en geldt
+ * daarom nooit als verdwenen.
+ */
+async function dropSilentPhoneFeed(db: D1Database, userId: string, keyId: string, id: string, now: number) {
+  const feed = await db.prepare('SELECT key_id FROM calendar_feeds WHERE id = ? AND user_id = ?').bind(id, userId).first<{ key_id: string | null }>();
+  if (!feed) throw new HttpError(404, 'err.not_found');
+  if (!feed.key_id) throw new HttpError(403, 'err.forbidden');
+  if (feed.key_id === keyId) throw new HttpError(409, 'err.calendar_this_phone');
+  const silent = `SELECT f.id FROM calendar_feeds f WHERE f.id = ?1 AND f.user_id = ?2 AND f.key_id IS NOT NULL AND f.key_id <> ?3 AND (
+    (f.key_id NOT LIKE 'env-%' AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.id = f.key_id))
+    OR NOT EXISTS (SELECT 1 FROM calendar_feeds o WHERE o.user_id = f.user_id AND o.key_id = f.key_id
+      AND MAX(o.created_at, COALESCE(o.ok_at, ''), COALESCE(o.fetched_at, '')) > ?4))`;
+  const args = [id, userId, keyId, new Date(now - PHONE_SILENT_MS).toISOString()];
+  const [, del] = await db.batch([
+    db.prepare(`DELETE FROM calendar_events WHERE feed_id IN (${silent})`).bind(...args),
+    db.prepare(`DELETE FROM calendar_feeds WHERE id IN (${silent})`).bind(...args),
+  ]);
+  if (!del.meta.changes) throw new HttpError(409, 'err.calendar_phone_active');
+}
+
 calendarApi.delete('/feeds/:id', async (c) => {
   const user = c.get('user');
   const id = c.req.param('id');
+  const auth = c.get('auth');
+  if (auth?.kind === 'token') {
+    await dropSilentPhoneFeed(c.env.DB, user.id, auth.keyId, id, Date.now());
+    return c.json({ ok: true });
+  }
   const [, del] = await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM calendar_events WHERE feed_id = ? AND user_id = ?').bind(id, user.id),
     c.env.DB.prepare('DELETE FROM calendar_feeds WHERE id = ? AND user_id = ?').bind(id, user.id),
