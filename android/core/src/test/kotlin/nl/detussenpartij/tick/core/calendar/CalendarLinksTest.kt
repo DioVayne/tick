@@ -207,7 +207,7 @@ class CalendarLinksTest {
         assertNull(left.notice)
         assertTrue(left.rows.getValue("1").apart)
         // Ticked here by now: both are in Tick, and that they are the same is no longer said.
-        assertTrue(plan(other, linked(feed("f") to work), memory, ticked = setOf("1")).rows.isEmpty())
+        assertTrue(plan(other, linked(feed("f") to work, feed("mine") to other.single().entries!!), memory, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.isEmpty())
     }
 
     @Test fun `a calendar that fell away is asked about, on the page and in the Calendar`() {
@@ -217,7 +217,7 @@ class CalendarLinksTest {
         assertEquals(CalendarNotice.Gone("1", plan.rows.getValue("1")), plan.notice)
         assertEquals("Tablet", plan.rows.getValue("1").via.device)
         assertEquals("it stays asked", Kind.GONE, plan(phone, linked(), plan.memory).rows.getValue("1").kind)
-        assertTrue("sent from here: nothing to ask", plan(phone, linked(), memory, ticked = setOf("1")).rows.isEmpty())
+        assertTrue("sent from here: nothing to ask", plan(phone, linked(feed("mine") to work), memory, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.isEmpty())
         assertEquals("the other device logged in again", "g", plan(phone, linked(feed("g", device = "Tablet") to work), memory).rows.getValue("1").feed)
         assertTrue("the calendar left this phone", plan(phone.drop(1), linked(), memory).memory.links.isEmpty())
         assertEquals("the phone may not be read now: still known", setOf("1"), plan(null, linked(), memory).memory.links.keys)
@@ -292,7 +292,7 @@ class CalendarLinksTest {
         assertNull("still there", plan(phone, linked(feed("f", ago = 3 * day) to work), before).takeNow)
         assertEquals("1", plan(phone, linked(), before).takeNow)
         assertNull(plan(phone, linked(at = now + 25 * hour), before, at = now + 25 * hour).takeNow)
-        assertNull(plan(phone, linked(), before, ticked = setOf("1")).memory.waiting)
+        assertNull("sent from here by now", plan(phone, linked(feed("mine") to work), before, ticked = setOf("1"), own = mapOf("1" to "mine")).memory.waiting)
         assertNull("the calendar left this phone", plan(phone.drop(1), linked(), before).takeNow)
     }
 
@@ -306,10 +306,32 @@ class CalendarLinksTest {
         assertNull("unticked by hand: called off", plan(phone, both, memory).memory.taking)
     }
 
+    @Test fun `taking over that could not be sent yet is not there twice`() {
+        val once = linked(feed("f", ago = 3 * day) to work)
+        val memory = LinkMemory(mapOf("1" to LinkMemory.Link("f", "Work", Via(here, ""))), taking = LinkMemory.Taking("1", "f", added = true))
+        for (own in listOf(null, emptyMap(), mapOf("2" to "x"))) assertTrue("$own", plan(phone, once, memory, ticked = setOf("1"), own = own).rows.getValue("1").unsent)
+        assertFalse(plan(phone, linked(feed("mine", ago = 0) to work, feed("f", ago = 3 * day) to work), memory, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.getValue("1").unsent)
+    }
+
+    @Test fun `ticked, but the server does not have it from this phone any more - not twice, and never without a word`() {
+        val f = feed("f", ago = 3 * day)
+        val known = LinkMemory(mapOf("1" to LinkMemory.Link("f", "Work", Via(here, ""))))
+        val own = mapOf("1" to "mine")
+        val one = plan(phone, linked(f to work), known, ticked = setOf("1"), own = own).rows.getValue("1")
+        assertEquals(Triple(Kind.IN, Take.TAP, true), Triple(one.kind, one.take, one.unsent))
+        val none = plan(phone, linked(), known, ticked = setOf("1"), own = own)
+        assertEquals(Kind.GONE, none.rows.getValue("1").kind)
+        assertEquals("and still when the tick is gone", Kind.GONE, plan(phone, linked(), none.memory).rows.getValue("1").kind)
+        // A list from before the server took it from this phone does not say that it is gone.
+        val older = LinkPlan.of(known, LinkFacts(now, linked(f to work), phone, setOf("1"), own, here, null, true, ownAt = now + 1))
+        assertEquals(Kind.TWICE, older.rows.getValue("1").kind)
+        assertTrue("it is there from this phone", plan(phone, linked(feed("mine") to work), known, ticked = setOf("1"), own = own).rows.isEmpty())
+    }
+
     @Test fun `what is remembered is read back, and rubbish is nothing`() {
         val m = LinkMemory(
             mapOf("1" to LinkMemory.Link("f", "Work", Via(here, "")), "2" to LinkMemory.Link("g", "", Via(null, "x.test"), 3, 7)),
-            setOf("f", "apart:g"), LinkMemory.Taking("1", "f", true, 5, true), LinkMemory.Waiting("2", "g", 9),
+            setOf("f", "apart:g"), LinkMemory.Taking("1", "f", true, 5, true, true), LinkMemory.Waiting("2", "g", 9, 11),
         )
         assertEquals(m, LinkMemory.of(m.text()))
         assertEquals(LinkMemory(), LinkMemory.of(LinkMemory().text()))

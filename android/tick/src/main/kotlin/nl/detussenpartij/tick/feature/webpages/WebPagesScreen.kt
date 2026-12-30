@@ -5,11 +5,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.PhoneCalLinks
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.nav.rememberClose
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
+import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebPage
@@ -35,6 +37,8 @@ internal val WebPageTexts = WebTexts(
 internal fun WebPageScreen(entry: WebPageEntry?) {
     val close = rememberClose()
     val repo = LocalRepository.current
+    val context = LocalContext.current
+    val clock = LocalClock.current
     // Not the scope of this screen: it closes first.
     val scope = LocalEditScope.current
     if (entry == null) {
@@ -52,7 +56,7 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
             // and that logs the app out the usual way.
             if (WebAddress.accountMayHaveChanged(reason) || entry.id == KEYS_PAGE) scope.launch { repo.refresh() }
             // A calendar may have been linked, changed or taken away there.
-            if (entry.path == CALENDAR_PAGE) scope.launch { repo.calendars.refresh(renew = false) }
+            if (entry.path == CALENDAR_PAGE) scope.launch { PhoneCalLinks.backFromPage(context, repo, clock()) }
             // Another photo, or none: the settings of the account say which, and what lies behind the lists follows them.
             if (entry.id == WebPagesFeature.BACKGROUND) scope.launch { repo.settings.load(changed = true) }
         },

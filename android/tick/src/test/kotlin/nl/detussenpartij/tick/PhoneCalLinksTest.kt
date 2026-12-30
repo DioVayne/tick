@@ -385,6 +385,199 @@ class PhoneCalLinksTest {
         assertEquals(1, mine().size)
     }
 
+    /** Somebody went to the page Linked calendars to unlink this one, and [back] comes back from it. */
+    private fun waiting(): CalendarTick.Feed {
+        rig.server.unlink = false
+        sync()
+        val old = tick.link("Work", work, device = here, ago = 3 * day)
+        val row = open().rows.getValue("1")
+        runBlocking { PhoneCalLinks.waitFor(app, "1", row, rig.now) }
+        tick.asked.clear()
+        return old
+    }
+
+    private fun back() = runBlocking { PhoneCalLinks.backFromPage(app, rig.repo, System.currentTimeMillis()) }
+
+    @Test fun `back from the page without a connection - the first round with one takes over, though the page was read a moment ago`() {
+        val old = waiting()
+        sync()
+        tick.feeds -= old
+        rig.server.offline = true
+        back()
+        assertEquals("", Prefs.phoneCals(app))
+        rig.server.offline = false
+        sync()
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+    }
+
+    @Test fun `back without having unlinked - one question, and the rounds after it ask nothing for a while`() {
+        val old = waiting()
+        back()
+        repeat(5) { sync() }
+        assertEquals(listOf("POST refresh"), tick.asked)
+        assertEquals(listOf(old), tick.feeds)
+        assertNotNull("still waited for", memory().waiting)
+    }
+
+    @Test fun `a server that fails is not asked again every round`() {
+        waiting()
+        rig.server.answers["POST /api/calendar/refresh"] = HttpResponse(503, "")
+        val before = rig.server.lines().count { "calendar/refresh" in it }
+        back()
+        repeat(5) { sync() }
+        assertEquals(1, rig.server.lines().count { "calendar/refresh" in it } - before)
+    }
+
+    @Test fun `back from the page with nobody waiting - only the appointments are asked`() {
+        tick.link("Work", work)
+        open()
+        tick.asked.clear()
+        back()
+        assertEquals(listOf("GET events"), tick.asked)
+    }
+
+    // ---------- this phone's own one was unlinked on the computer ----------
+
+    /** This phone and a silent other device both have Work in Tick. */
+    private fun doubled(): CalendarTick.Feed {
+        toggle("1")
+        val old = tick.link("Work", work, device = here, ago = 3 * day)
+        rig.now += 6 * 60_000
+        assertEquals(Kind.TWICE to Take.TAP, open().rows.getValue("1").let { it.kind to it.take })
+        return old
+    }
+
+    /** On the computer: the one this phone sends goes. */
+    private fun unlinkMine() = tick.feeds.removeAll { it.key == CalendarTick.ME }
+
+    private fun deletes() = tick.asked.count { it.startsWith("DELETE") }
+
+    @Test fun `its own one unlinked on the computer - the tap sends it again before the other one goes`() {
+        val old = doubled()
+        unlinkMine()
+        tick.asked.clear()
+        tick.before = { what -> if (what.startsWith("DELETE")) assertEquals("it is there", 1, mine().size) }
+        assertEquals(Taken.DONE, take(feed = old.id))
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+        assertTrue(tick.asked.indexOf("PUT") in 0 until tick.asked.indexOf("DELETE ${old.id}"))
+        assertEquals("1", Prefs.phoneCals(app))
+    }
+
+    @Test fun `the tap brings back only that one, not another calendar that was unlinked on the computer`() {
+        toggle("2")
+        val old = doubled()
+        unlinkMine()
+        assertEquals(Taken.DONE, take(feed = old.id))
+        assertEquals(listOf("1"), mine().map { it.cal })
+        assertEquals("1", Prefs.phoneCals(app))
+    }
+
+    @Test fun `its own one unlinked - it is not said to be there twice, and the tick going off leaves a row`() {
+        val old = doubled()
+        unlinkMine()
+        rig.now += 6 * 60_000
+        assertEquals(Kind.IN, open().rows.getValue("1").kind)
+        later(20 * 60_000)
+        sync()
+        assertEquals("", Prefs.phoneCals(app))
+        val row = open().rows.getValue("1")
+        assertEquals(Triple(Kind.IN, Take.TAP, 3), Triple(row.kind, row.take, row.silentDays))
+        assertEquals(listOf(old), tick.feeds)
+    }
+
+    @Test fun `both unlinked - it is asked about, before and after the tick went off, and one tap brings it back`() {
+        val old = doubled()
+        unlinkMine()
+        tick.feeds -= old
+        rig.now += 6 * 60_000
+        assertEquals(Kind.GONE, open().rows.getValue("1").kind)
+        later(20 * 60_000)
+        sync()
+        assertEquals("", Prefs.phoneCals(app))
+        rig.now += 6 * 60_000
+        assertEquals(Kind.GONE, open().rows.getValue("1").kind)
+        toggle("1")
+        rig.now += 6 * 60_000
+        assertTrue(open().rows.isEmpty())
+        assertEquals(1, mine().size)
+    }
+
+    @Test fun `unlinked before a tap without a connection - the next round sends it again and only then removes the other`() {
+        val old = doubled()
+        unlinkMine()
+        rig.server.offline = true
+        assertEquals(Taken.NOT_SENT, take(feed = old.id))
+        rig.server.offline = false
+        tick.before = { what -> if (what.startsWith("DELETE")) assertEquals("it is there", 1, mine().size) }
+        sync()
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+        assertEquals(1, deletes())
+    }
+
+    @Test fun `unlinked after it was sent, while the removing still had to be done - the other one stays`() {
+        val old = tick.link("Work", work, device = here, ago = 3 * day)
+        open()
+        val path = "DELETE /api/calendar/feeds/${old.id}"
+        rig.server.answers[path] = HttpResponse(503, "")
+        assertEquals(Taken.LATER, take(feed = old.id))
+        rig.server.answers.clear()
+        unlinkMine()
+        sync()
+        assertEquals("the brake of 14 minutes on sending does not make it trust its own notes", listOf(old), tick.feeds)
+        rig.now += 6 * 60_000
+        assertEquals(Kind.IN to Take.TAP, open().rows.getValue("1").let { it.kind to it.take })
+    }
+
+    @Test fun `what an earlier version left to do is not done on its word either`() {
+        val old = doubled()
+        unlinkMine()
+        prefs.edit().putString("phoneCalsLinks", """{"links":{"1":{"feed":"${old.id}","name":"Work","device":"$here","host":""}},"taking":{"cal":"1","feed":"${old.id}","added":false,"tried":0,"refused":false}}""").commit()
+        tick.before = { what -> if (what.startsWith("DELETE")) assertEquals("it is there", 1, mine().size) }
+        sync()
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+    }
+
+    @Test fun `unlinked in the very moment between sending and removing - it is asked about`() {
+        val old = doubled()
+        tick.before = { what -> if (what.startsWith("DELETE")) unlinkMine() }
+        take(feed = old.id)
+        tick.before = {}
+        assertTrue(tick.feeds.isEmpty())
+        rig.now += 6 * 60_000
+        assertEquals(Kind.GONE, open().rows.getValue("1").kind)
+        later(20 * 60_000)
+        sync()
+        rig.now += 6 * 60_000
+        assertEquals("also after the tick went off", Kind.GONE, open().rows.getValue("1").kind)
+    }
+
+    @Test fun `the answer to sending gets lost - nothing is removed, and the next round finishes it`() {
+        val old = tick.link("Work", work, device = here, ago = 3 * day)
+        open()
+        rig.server.answers["PUT /api/calendar/phone"] = HttpResponse(503, "")
+        assertEquals(Taken.NOT_SENT, take(feed = old.id))
+        assertEquals(0, deletes())
+        rig.server.answers.clear()
+        sync()
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+    }
+
+    @Test fun `with ten ticks, its own one unlinked - it takes its own place again`() {
+        val old = doubled()
+        prefs.edit().putString("phoneCals", (listOf(1) + (11..19)).joinToString(",")).commit()
+        unlinkMine()
+        assertEquals(Taken.DONE, take(feed = old.id))
+        assertEquals(listOf(CalendarTick.ME), tick.feeds.map { it.key })
+    }
+
+    @Test fun `the other one woke up after this phone's own was unlinked - it is there once, as before the tap`() {
+        val old = doubled()
+        unlinkMine()
+        tick.before = { what -> if (what.startsWith("DELETE")) old.ok = rig.now }
+        assertEquals(Taken.AWAKE, take(feed = old.id))
+        assertEquals(listOf(old), tick.feeds)
+    }
+
     @Test fun `a login that came along from the old app may not remove anything, and is not offered it`() {
         LegacyFakes.reset()
         start(LegacyRig.ACCOUNT)

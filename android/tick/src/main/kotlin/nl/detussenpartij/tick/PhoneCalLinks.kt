@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.core.calendar.CalendarLink
+import nl.detussenpartij.tick.core.calendar.CalendarLoad
 import nl.detussenpartij.tick.core.calendar.Entry
 import nl.detussenpartij.tick.core.calendar.LinkFacts
 import nl.detussenpartij.tick.core.calendar.LinkMemory
@@ -91,6 +92,7 @@ internal object PhoneCalLinks {
         loginAt = Prefs.phoneCalsLogin(c).takeIf { it > 0 },
         // A key of the app itself: a login from the old app may not do it (`sessionOrApp` in src/guards.ts).
         mayUnlink = repo.serverConfig.first().flag(UNLINK_FLAG) && repo.appLogin.value,
+        ownAt = Prefs.phoneCalsSent(c),
     )
 
     /** What was known the last time: at once, without reading an appointment or asking the server. */
@@ -124,8 +126,8 @@ internal object PhoneCalLinks {
      */
     suspend fun renew(context: Context, repo: TickRepository, now: Long, maxAge: Long = STALE_MS) = ours(context) { c ->
         val linked = repo.calendars.linked.first()
-        val waits = memory(c).waiting != null
-        if (linked.list == null || waits || now - linked.at !in 0 until maxAge) repo.calendars.refresh()
+        if (memory(c).waiting != null) askWaiting(c, repo, now)
+        else if (linked.list == null || now - linked.at !in 0 until maxAge) repo.calendars.refresh()
     }
 
     /** Ticks [cal], in one step with forgetting that somebody was waiting for it. False: there are ten already. */
@@ -147,6 +149,22 @@ internal object PhoneCalLinks {
     /** Somebody goes to unlink [link] on the page Linked calendars, for this phone to take [cal] over. */
     suspend fun waitFor(context: Context, cal: String, link: CalendarLink, now: Long) = change(context) { it.copy(waiting = LinkMemory.Waiting(cal, link.feed, now)) }
 
+    /**
+     * Back from the page Linked calendars. That page lies over the settings of the calendars, so those do not notice it
+     * themselves. When a calendar is waited for ([waitFor]) the server has to say where the calendars come from now:
+     * only that answer lets this phone take over (see [check], by the screen under the page). Without an answer the
+     * next round of the sync asks it. Otherwise the appointments are enough. One request.
+     */
+    suspend fun backFromPage(context: Context, repo: TickRepository, now: Long) = ours(context) { c ->
+        if (memory(c).waiting == null) repo.calendars.refresh(renew = false) else askWaiting(c, repo, now)
+    }
+
+    /** Asks the server for the calendar that is waited for, and keeps when; without a connection it was not asked. */
+    private suspend fun askWaiting(c: Context, repo: TickRepository, now: Long) {
+        val asked = if (repo.calendars.refresh() == CalendarLoad.OFFLINE) 0 else now
+        change(c) { m -> m.copy(waiting = m.waiting?.copy(asked = asked)) }
+    }
+
     /** How taking over went. */
     enum class Taken {
         /** This phone sends it, and the calendar of the other device is gone. */
@@ -163,6 +181,9 @@ internal object PhoneCalLinks {
 
         /** The other device turned out to be alive: a tick that was set for this is gone again. */
         AWAKE,
+
+        /** Unticked by hand or unlinked meanwhile: the other one stays. */
+        CALLED_OFF,
 
         /** The server would not remove it. It is there twice, and the page says so and keeps offering it. */
         REFUSED,
@@ -185,37 +206,52 @@ internal object PhoneCalLinks {
         }.also { repo.calendars.refresh() }
     }
 
+    /**
+     * Does what [LinkMemory.Taking] says. The calendar of the other device only goes when the server has said in this
+     * very attempt that it has the one of this phone: what the phone noted earlier does not count, because it can be
+     * unlinked on the computer meanwhile. So at worst a calendar is there twice, with a warning, and never not at all.
+     */
     private suspend fun finish(c: Context, repo: TickRepository): Taken {
-        val memory = memory(c)
-        val taking = memory.taking ?: return Taken.DONE
-        fun keep(m: LinkMemory) = Prefs.setPhoneCalsLinks(c, m.text())
-        if (taking.cal !in ticked(c)) {
-            keep(memory.copy(taking = null)) // unticked by hand, or unlinked on the computer: called off
-            return Taken.DONE
+        var taking = memory(c).taking ?: return Taken.DONE
+        fun keep(t: LinkMemory.Taking?) = Prefs.setPhoneCalsLinks(c, memory(c).copy(taking = t).text())
+        // Unticked by hand, or unlinked on the computer after it was sent: the other one stays.
+        fun off() = Taken.CALLED_OFF.also { keep(null) }
+        if (taking.cal !in ticked(c)) return off()
+        // As an ordinary sending when the ticks did not change, so what else was unlinked on the computer stays away.
+        var there = PhoneCal.send(c, true) ?: return Taken.NOT_SENT
+        if (taking.cal !in there) {
+            // The ticks were changed by hand just now, or it was sent before and is gone since.
+            if (Prefs.phoneCalsDirty(c) || taking.sent) return off()
+            // Unlinked before the tap, and the tap asks for it: ticked anew, which does bring it back.
+            val on = ticked(c)
+            if (on.size >= PhoneCalPlan.MAX_CALENDARS) return off()
+            taking = taking.copy(added = true)
+            Prefs.setPhoneCalsAndLinks(c, PhoneCalPlan.join(on + taking.cal), memory(c).copy(taking = taking).text())
+            there = PhoneCal.send(c, true) ?: return Taken.NOT_SENT
+            if (taking.cal !in there) return off()
         }
-        fun sent() = !Prefs.phoneCalsDirty(c) && own(c)?.containsKey(taking.cal) == true
-        if (!sent()) PhoneCal.sync(c)
-        if (taking.cal !in ticked(c) || !sent()) return Taken.NOT_SENT
-        val done = memory.copy(taking = null, links = memory.links - taking.cal)
+        if (taking.cal !in ticked(c)) return off()
+        taking = taking.copy(sent = true)
+        keep(taking)
         val res = repo.calendars.unlink(taking.feed)
         return when {
-            res is Online.Ok || (res is Online.Refused && res.key == "err.calendar_this_phone") -> Taken.DONE.also { keep(done) }
+            // What is remembered of the other one goes when the server's list shows this phone's own (LinkPlan).
+            res is Online.Ok || (res is Online.Refused && res.key == "err.calendar_this_phone") -> Taken.DONE.also { keep(null) }
             res is Online.Refused && res.key == "err.calendar_phone_active" -> {
-                val left = memory.copy(taking = null).text()
                 if (taking.added) {
                     // Only ticked for this: it goes again, so nothing stays doubled. When that cannot be sent now, the
                     // next refresh does it, as with every tick that is taken away.
-                    Prefs.setPhoneCalsAndLinks(c, PhoneCalPlan.join(ticked(c) - taking.cal), left)
+                    Prefs.setPhoneCalsAndLinks(c, PhoneCalPlan.join(ticked(c) - taking.cal), memory(c).copy(taking = null).text())
                     PhoneCal.sync(c)
-                } else Prefs.setPhoneCalsLinks(c, left)
+                } else keep(null)
                 Taken.AWAKE
             }
-            res is Online.Refused && !res.passing -> Taken.REFUSED.also { keep(memory.copy(taking = taking.copy(refused = true))) }
+            res is Online.Refused && !res.passing -> Taken.REFUSED.also { keep(taking.copy(refused = true)) }
             else -> Taken.LATER
         }
     }
 
-    /** After a round of the sync: what was left of taking a calendar over. Nothing at all when nobody is doing that. */
+    /** After a round of the sync, before the ordinary sending (which would untick what was unlinked): what was left of taking a calendar over. Nothing at all when nobody is doing that. */
     suspend fun afterSync(context: Context, now: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
         val memory = memory(app)
@@ -228,11 +264,11 @@ internal object PhoneCalLinks {
                     val m = memory(c)
                     val taking = m.taking?.takeIf { !it.refused && now - it.tried !in 0 until AGAIN_MS } ?: return@withLock false
                     Prefs.setPhoneCalsLinks(c, m.copy(taking = taking.copy(tried = now)).text())
-                    finish(c, repo) in setOf(Taken.DONE, Taken.AWAKE)
+                    finish(c, repo) in setOf(Taken.DONE, Taken.AWAKE, Taken.CALLED_OFF)
                 }
                 if (done) repo.calendars.refresh()
-                if (memory(c).waiting != null && now - repo.calendars.linked.first().at !in 0 until AGAIN_MS) {
-                    repo.calendars.refresh()
+                if (memory(c).waiting?.let { now - it.asked !in 0 until AGAIN_MS } == true) {
+                    askWaiting(c, repo, now)
                     check(c, repo, now)
                 }
             }

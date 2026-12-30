@@ -147,7 +147,7 @@ internal fun PhoneCalSettings() {
     fun take(id: String, link: CalendarLink) = send {
         val taken = PhoneCalLinks.take(context, repo, id, link.feed)
         state = LegacyPhone.phoneCalState(context)
-        Tell.show(context.applicationContext, context.taken(taken, link), ok = taken == PhoneCalLinks.Taken.DONE)
+        context.taken(taken, link)?.let { Tell.show(context.applicationContext, it, ok = taken == PhoneCalLinks.Taken.DONE) }
     }
 
     fun forget(id: String) {
@@ -207,8 +207,8 @@ internal fun PhoneCalSettings() {
 
 private fun Context.tooMany(): String = getString(R.string.nat_phonecal_too_many, LegacyPhone.MAX_PHONE_CALS.toString())
 
-/** What taking [link] over came to, in words. */
-private fun Context.taken(how: PhoneCalLinks.Taken, link: CalendarLink): String {
+/** What taking [link] over came to, in words; null: nothing to say, the rows show it. */
+private fun Context.taken(how: PhoneCalLinks.Taken, link: CalendarLink): String? {
     val name = nameOf(link.name)
     return when (how) {
         PhoneCalLinks.Taken.DONE -> getString(R.string.nat_phonecal_taken, name)
@@ -216,6 +216,7 @@ private fun Context.taken(how: PhoneCalLinks.Taken, link: CalendarLink): String 
         PhoneCalLinks.Taken.NOT_SENT -> getString(R.string.nat_phonecal_take_not_sent)
         PhoneCalLinks.Taken.LATER -> getString(R.string.nat_phonecal_take_later, name)
         PhoneCalLinks.Taken.AWAKE -> getString(R.string.nat_phonecal_take_awake, name, via(link.via, link.sameDevice))
+        PhoneCalLinks.Taken.CALLED_OFF -> null
         PhoneCalLinks.Taken.REFUSED -> getString(R.string.nat_phonecal_take_refused, name)
     }
 }

@@ -96,15 +96,24 @@ final class PhoneCal {
 
     /** Blokkeert (netwerk): niet op de hoofdthread. Slikt alle fouten, zodat de gewone sync niet breekt. */
     static void sync(Context c) {
+        send(c, false);
+    }
+
+    /**
+     * Als sync, en zegt welke agenda's (nummers op de telefoon) Tick volgens dit antwoord van deze telefoon heeft. Null:
+     * er is nu niets gestuurd, of er kwam geen goed antwoord. always: ook als er net nog gestuurd is, voor wie het zeker
+     * moet weten (PhoneCalLinks haalt pas daarna een andere agenda weg).
+     */
+    static Set<String> send(Context c, boolean always) {
         synchronized (LOCK) {
             final String key = Prefs.token(c);
-            if (key.isEmpty()) return;
+            if (key.isEmpty()) return null;
             LegacyTasks tick = LegacyTasks.of(c);
             // Geen agenda's op deze Tick (of het antwoord van de server is er nog niet): het adres bestaat dan niet.
-            if (!tick.serverFlag(Features.CALENDARS)) return;
+            if (!tick.serverFlag(Features.CALENDARS)) return null;
             if (!Features.on(c, Features.PHONECAL)) {
                 forget(c, tick);
-                return;
+                return null;
             }
             Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(c));
             // Net weer aangezet: de server is alles vergeten, dus de hele lijst gaat opnieuw mee.
@@ -112,10 +121,10 @@ final class PhoneCal {
             // Na de overstap weet de app nog niet welke agenda's in Tick van hemzelf zijn: het antwoord zegt dat, dus een keer
             // meteen sturen.
             boolean unknown = !selected.isEmpty() && Prefs.phoneCalsOwn(c) == null;
-            if (!unknown && !PhoneCalPlan.due(selected, dirty, Prefs.phoneCalsSent(c), System.currentTimeMillis())) return;
+            if (!always && !unknown && !PhoneCalPlan.due(selected, dirty, Prefs.phoneCalsSent(c), System.currentTimeMillis())) return null;
             if (!permitted(c)) {
                 Prefs.setPhoneCalsError(c, c.getString(R.string.nat_phonecal_error_permission));
-                return;
+                return null;
             }
             try {
                 Map<String, String> names = new HashMap<>();
@@ -133,18 +142,20 @@ final class PhoneCal {
                 if (!cals.isEmpty()) readEvents(c.getContentResolver(), byId);
                 String body = PhoneCalPlan.body(DeviceStatus.deviceName(Build.MANUFACTURER, Build.MODEL), dirty || cals.size() < selected.size(), cals);
                 LegacyTasks.Answer res = tick.call("PUT", "/api/calendar/phone", body);
-                if (res.status == LegacyTasks.Answer.NO_ACCOUNT) return;
+                if (res.status == LegacyTasks.Answer.NO_ACCOUNT) return null;
                 if (!res.getOk()) {
                     Prefs.setPhoneCalsError(c, c.getString(R.string.nat_phonecal_error_send, reason(c, res.status)));
-                    return;
+                    return null;
                 }
-                Set<String> keep = PhoneCalPlan.keep(selected, PhoneCalPlan.known(res.body));
+                Set<String> known = PhoneCalPlan.known(res.body);
+                Set<String> keep = PhoneCalPlan.keep(selected, known);
                 // Tegelijk een nieuw vinkje gezet, of opnieuw ingelogd (de server kent ze onder de oude sleutel)? Dan niet
                 // overschrijven; de volgende ronde stuurt dat.
                 if (key.equals(Prefs.token(c)) && Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
                 if (key.equals(Prefs.token(c))) Prefs.setPhoneCalsOwn(c, PhoneCalPlan.own(res.body));
                 Prefs.setPhoneCalsOffSent(c, false);
                 Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
+                return key.equals(Prefs.token(c)) ? known : null;
             } catch (ReadException e) {
                 // Niets gestuurd: Tick houdt wat hij had, en de vinkjes blijven staan.
                 Log.w("Tick", "Agenda's van de telefoon lezen mislukt", e);
@@ -153,6 +164,7 @@ final class PhoneCal {
                 Log.w("Tick", "Agenda's van de telefoon sturen mislukt", e);
                 Prefs.setPhoneCalsError(c, c.getString(R.string.nat_phonecal_error_send, reason(c, 500)));
             }
+            return null;
         }
     }
 

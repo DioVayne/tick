@@ -98,8 +98,8 @@ object LegacyPhone {
             BatteryChoice.saw(context, Battery.unrestricted(context))
             HiddenLine.sawPhone(context)
             if (round.result == SyncResult.Ok) {
-                withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
                 PhoneCalLinks.afterSync(context)
+                withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
             }
         }
         SyncHooks.loggedIn += { context -> PhoneCalLinks.loggedIn(context) }
