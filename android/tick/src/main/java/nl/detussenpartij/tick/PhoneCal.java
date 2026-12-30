@@ -109,7 +109,10 @@ final class PhoneCal {
             Set<String> selected = PhoneCalPlan.split(Prefs.phoneCals(c));
             // Net weer aangezet: de server is alles vergeten, dus de hele lijst gaat opnieuw mee.
             boolean dirty = Prefs.phoneCalsDirty(c) || Prefs.phoneCalsOffSent(c);
-            if (!PhoneCalPlan.due(selected, dirty, Prefs.phoneCalsSent(c), System.currentTimeMillis())) return;
+            // Na de overstap weet de app nog niet welke agenda's in Tick van hemzelf zijn: het antwoord zegt dat, dus een keer
+            // meteen sturen.
+            boolean unknown = !selected.isEmpty() && Prefs.phoneCalsOwn(c) == null;
+            if (!unknown && !PhoneCalPlan.due(selected, dirty, Prefs.phoneCalsSent(c), System.currentTimeMillis())) return;
             if (!permitted(c)) {
                 Prefs.setPhoneCalsError(c, c.getString(R.string.nat_phonecal_error_permission));
                 return;
@@ -139,6 +142,7 @@ final class PhoneCal {
                 // Tegelijk een nieuw vinkje gezet, of opnieuw ingelogd (de server kent ze onder de oude sleutel)? Dan niet
                 // overschrijven; de volgende ronde stuurt dat.
                 if (key.equals(Prefs.token(c)) && Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
+                if (key.equals(Prefs.token(c))) Prefs.setPhoneCalsOwn(c, PhoneCalPlan.own(res.body));
                 Prefs.setPhoneCalsOffSent(c, false);
                 Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
             } catch (ReadException e) {
@@ -171,6 +175,22 @@ final class PhoneCal {
     private static String reason(Context c, int status) {
         return status == LegacyTasks.Answer.OFFLINE ? c.getString(R.string.nat_error_offline)
                 : c.getString(R.string.nat_error_server, String.valueOf(status));
+    }
+
+    /**
+     * Alle agenda's van de telefoon met wat de app ervan zou sturen, ook de agenda's die niet zijn aangevinkt: om op de
+     * telefoon te vergelijken met wat al in Tick staat (PhoneCalLinks). Er gaat niets van naar de server.
+     */
+    static List<PhoneCalPlan.Cal> all(Context c) throws Exception {
+        List<PhoneCalPlan.Cal> out = new ArrayList<>();
+        Map<String, PhoneCalPlan.Cal> byId = new HashMap<>();
+        for (Info i : calendars(c)) {
+            PhoneCalPlan.Cal cal = new PhoneCalPlan.Cal(i.id, i.name);
+            out.add(cal);
+            byId.put(i.id, cal);
+        }
+        if (!out.isEmpty()) readEvents(c.getContentResolver(), byId);
+        return out;
     }
 
     /** De afspraken (herhalingen uitgeschreven, via Instances) van de gekozen agenda's in het venster. */

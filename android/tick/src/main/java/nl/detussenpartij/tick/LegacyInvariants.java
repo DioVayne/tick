@@ -75,7 +75,9 @@ package nl.detussenpartij.tick;
  *     het account en gaan dan weg.
  * <li>Agenda's van deze telefoon (PhoneCal): {@code phoneCals} (de aangevinkte agenda's, de nummers op de telefoon
  *     met komma's), {@code phoneCalsDirty}, {@code phoneCalsSent}, {@code phoneCalsError}; horen bij het account en gaan
- *     dan weg. Nieuw in deze app: {@code phoneCalsOffSent} (de functie staat uit en de server weet dat).
+ *     dan weg. Nieuw in deze app: {@code phoneCalsOffSent} (de functie staat uit en de server weet dat),
+ *     {@code phoneCalsOwn} (welke agenda's in Tick deze login stuurt), {@code phoneCalsLinks} (welke er al via iets anders
+ *     in staan) en {@code phoneCalsLogin} (wanneer hier is ingelogd).
  * <li>De updatecheck: {@code updateCheckedAt}, {@code updateNotified}; horen bij het toestel en blijven.
  * <li>Het koppelgeheim van de oude app: {@code pairNonce}, {@code pairNonceAt}; blijven tot er gekoppeld is.
  * </ul>
@@ -139,7 +141,8 @@ final class LegacyInvariants {
      * Agenda's van deze telefoon, inspreken, de updatecheck en de koppellink (mijlpaal 4C). Sleutels in het bestand
      * tick: van het account (gaan weg als het vergeten wordt) en van het toestel (blijven).
      */
-    static final String[] PHONE_WIPED = {"phoneCals", "phoneCalsDirty", "phoneCalsSent", "phoneCalsError", "phoneCalsOffSent"};
+    static final String[] PHONE_WIPED = {"phoneCals", "phoneCalsDirty", "phoneCalsSent", "phoneCalsError", "phoneCalsOffSent",
+        "phoneCalsOwn", "phoneCalsLinks", "phoneCalsLogin"};
     static final String[] PHONE_KEPT = {"updateCheckedAt", "updateNotified", "pairNonce", "pairNonceAt"};
     /** Het kanaal van de updatemelding, en haar meldings-id (ook de request-code van haar PendingIntent). */
     static final String UPDATE_CHANNEL = "updates";

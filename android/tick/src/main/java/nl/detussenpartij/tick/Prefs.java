@@ -81,7 +81,8 @@ final class Prefs {
                 .remove("pending").remove("pendingRemind").remove("pendingShown").remove("pendingLine").remove("agenda")
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
-                .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent");
+                .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent")
+                .remove("phoneCalsOwn").remove("phoneCalsLinks").remove("phoneCalsLogin");
         // Wat de app van voor de overstap van het account bewaarde (docs/switch-over.md); er is er geen, dan doet dit niets.
         for (String key : LegacyInvariants.OLD_WIPED) e.remove(key);
         if (!mayReturn) {
@@ -632,6 +633,42 @@ final class Prefs {
     static void setPhoneCalsOffSent(Context c, boolean sent) {
         if (sent) mine(sp(c).edit().putBoolean("phoneCalsOffSent", true));
         else mine(sp(c).edit().remove("phoneCalsOffSent"));
+    }
+
+    /**
+     * Welke agenda's in Tick deze login zelf stuurt (JSON: nummer op de telefoon naar nummer op de server), uit het
+     * laatste antwoord. Null zolang de server dat nog niet zei: de oude app bewaarde het niet. Nieuw in deze app.
+     */
+    static String phoneCalsOwn(Context c) {
+        return sp(c).getString("phoneCalsOwn", null);
+    }
+
+    static void setPhoneCalsOwn(Context c, String json) {
+        if (json != null) mine(sp(c).edit().putString("phoneCalsOwn", json));
+        else mine(sp(c).edit().remove("phoneCalsOwn"));
+    }
+
+    /** Wat de app onthoudt over agenda's die al via iets anders in Tick staan (LinkMemory in :core). Nieuw in deze app. */
+    static synchronized String phoneCalsLinks(Context c) {
+        return sp(c).getString("phoneCalsLinks", "");
+    }
+
+    static synchronized void setPhoneCalsLinks(Context c, String json) {
+        mineNow(sp(c).edit().putString("phoneCalsLinks", json));
+    }
+
+    /** Vinkjes en wat erover onthouden wordt in een stap: stopt de app hier, dan horen ze nog bij elkaar. */
+    static synchronized void setPhoneCalsAndLinks(Context c, String ids, String json) {
+        mineNow(sp(c).edit().putString("phoneCals", ids).putBoolean("phoneCalsDirty", true).putString("phoneCalsLinks", json));
+    }
+
+    /** Wanneer (ms) hier is ingelogd, of 0 als dat niet bekend is (ingelogd in een oudere versie of in de oude app). */
+    static long phoneCalsLogin(Context c) {
+        return sp(c).getLong("phoneCalsLogin", 0);
+    }
+
+    static void setPhoneCalsLogin(Context c, long ms) {
+        mine(sp(c).edit().putLong("phoneCalsLogin", ms));
     }
 
     /** Wanneer (ms) de app voor het laatst keek of er een nieuwe versie is (Updates). Hoort bij het toestel. */

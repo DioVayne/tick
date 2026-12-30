@@ -101,6 +101,17 @@ final class PhoneCalPlan {
         return out;
     }
 
+    /** Het nummer dat elke agenda van deze telefoon in Tick heeft, uit hetzelfde antwoord als known: {"3":"…"}. */
+    static String own(String response) throws JSONException {
+        JSONObject out = new JSONObject();
+        JSONArray feeds = new JSONObject(response).getJSONArray("feeds");
+        for (int i = 0; i < feeds.length(); i++) {
+            String id = feeds.getJSONObject(i).optString("id");
+            if (!id.isEmpty()) out.put(feeds.getJSONObject(i).getString("cal"), id);
+        }
+        return out.toString();
+    }
+
     /**
      * De vinkjes na een gelukte sync: wat de server niet (meer) heeft, gaat uit. Zo werkt ontkoppelen op de pc ook op
      * de telefoon, en kan een gewone sync een op de pc ontkoppelde agenda niet terugbrengen.

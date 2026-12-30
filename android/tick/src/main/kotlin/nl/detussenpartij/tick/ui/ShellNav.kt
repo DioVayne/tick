@@ -8,8 +8,6 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.ListFollow
 import nl.detussenpartij.tick.core.tasklist.TaskView
-import nl.detussenpartij.tick.logic.Slot
-import nl.detussenpartij.tick.logic.Today
 
 /** How the shell stands around a screen. */
 enum class Frame {
@@ -69,24 +67,56 @@ object ShellNav {
     fun isTaskScreen(s: Screen.Destination): Boolean = s.id == Dest.TODAY || (s.id == Dest.TASKS && TaskView.parse(s.arg) != TaskView.Done)
 
     /**
-     * The first slot of the bottom bar.
+     * One button of the bottom bar.
      *
-     * @property target the screen its label names and it goes to.
+     * @property id the screen it names and goes to: [Dest.TODAY], [Dest.TASKS], the id of a page in the bar, or [MORE].
+     * @property selected you are there.
      * @property back the task screen in the stack that it goes back to because a page stands in front of it; null when
-     *   it switches the main screen instead.
+     *   it switches the main screen, or opens a page, instead.
      */
-    data class SlotState(val target: Slot, val back: Screen.Destination?)
+    data class BarSpot(val id: String, val selected: Boolean = false, val back: Screen.Destination? = null)
+
+    /** The buttons on both sides of the "+": always as many [left] as [right], so the "+" stands in the middle. */
+    data class BarPlan(val left: List<BarSpot>, val right: List<BarSpot>)
+
+    /** The last button of the bar: it opens the menu. */
+    const val MORE = "more"
 
     /**
-     * Where the first slot of the bar goes, for the screens up to the one that is drawn ([stack], the start screen
-     * first). On Today it says Tasks and on a list it says Today; with a page in front (Settings, Completed) it goes
-     * back to the task screen underneath, or to the tasks when there is none.
+     * The buttons of the bottom bar. The order is always Today, Tasks, the pages features put there ([pages], in their
+     * order: the Calendar, Tidy up), More; what is off falls out ([today]: is the screen Today there?).
+     *
+     * An even number: a button each. An odd number: the first two share the first button, and it names the one of the two
+     * you are not on. With a page in front it goes back to the task screen underneath, or to the tasks when there is
+     * none ([stack]: the screens up to the one that is drawn, the start screen first). So with everything on the first
+     * button swaps between Today and Tasks, as in public/bottombar.js.
+     *
+     * [here]: the entry the drawn screen belongs to, when that is another one than itself (a round of Tidy up).
      */
-    fun slot(stack: List<Screen.Destination>): SlotState {
+    fun bar(today: Boolean, pages: List<String>, stack: List<Screen.Destination>, here: Screen.Destination = stack.last()): BarPlan {
+        val shown = stack.last()
+        val page = !isTaskScreen(shown)
         val under = stack.lastOrNull(::isTaskScreen)
-        val page = stack.lastOrNull()?.let { !isTaskScreen(it) } ?: false
-        val target = Today.slotTarget(page, today = under?.id == Dest.TODAY)
-        return SlotState(target, if (page) under else null)
+        fun spot(id: String) = BarSpot(
+            id,
+            selected = when (id) {
+                Dest.TODAY, Dest.TASKS -> !page && shown.id == id
+                MORE -> moreSelected(here, pages)
+                else -> here.id == id
+            },
+            back = under?.takeIf { page && it.id == id },
+        )
+        val all = listOfNotNull(Dest.TODAY.takeIf { today }, Dest.TASKS) + pages + MORE
+        val spots = if (all.size % 2 == 0) all.map(::spot) else {
+            val (first, second) = all
+            val target = when {
+                page -> under?.id?.takeIf { it == first || it == second } ?: Dest.TASKS
+                shown.id == first -> second
+                else -> first
+            }
+            listOf(spot(target)) + all.drop(2).map(::spot)
+        }
+        return BarPlan(spots.take(spots.size / 2), spots.drop(spots.size / 2))
     }
 
     /**

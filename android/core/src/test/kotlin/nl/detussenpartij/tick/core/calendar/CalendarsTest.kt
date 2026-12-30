@@ -205,6 +205,60 @@ class CalendarsTest {
         assertEquals(before, rig.calendar())
     }
 
+    // ---------- where the calendars come from ----------
+
+    private val listed = one.dropLast(1) + ""","list":[
+        {"id":"f1","name":"Work","host":"","created_at":"2030-01-01T09:00:00.000Z","fetched_at":"2030-01-07T08:00:00.000Z","status":"ok","error":null,"events":2,"color":null,"info":false,"source":"phone","device":"Pixel 9","ok_at":"2030-01-07T08:00:00.000Z"}]}"""
+
+    private suspend fun Rig.linked() = repo.calendars.linked.first()
+
+    @Test fun `only a refresh says where the calendars come from, and that stays when the appointments are fetched again`() = runBlocking {
+        val rig = rig()
+        rig.repo.calendars.refresh(renew = false)
+        assertNull("not said yet", rig.linked().list)
+        rig.server.intercept = { r -> if (r.line().startsWith("POST /api/calendar/refresh")) json(listed) else if ("/api/calendar/" in r.line()) json(one) else null }
+        rig.repo.calendars.refresh()
+        val said = rig.now
+        val seen = Instant.parse("2030-01-07T08:00:00Z").toEpochMilli()
+        assertEquals(listOf(LinkedCalendar("f1", "Work", "Pixel 9", "", seen, seen)), rig.linked().list)
+        rig.now += 20 * 60_000L
+        rig.repo.calendars.refresh(renew = false)
+        val later = rig.linked()
+        assertEquals(1, later.list!!.size)
+        assertEquals(said, later.at)
+        assertEquals(rig.now, later.eventsAt)
+        assertEquals(listOf("Stand-up", "Weekend away"), later.events.getValue("f1").map { it.title })
+        // Gone from the newest answer: gone, whatever the older list says.
+        rig.server.intercept = { r -> if ("/api/calendar/" in r.line()) json("""{"feeds":[],"events":[],"freeTitles":[]}""") else null }
+        rig.repo.calendars.refresh(renew = false)
+        assertEquals(emptyList<LinkedCalendar>(), rig.linked().list)
+        assertEquals(LinkedCalendars.NONE, Calendars.linked(rig.store.read { it.meta(Calendars.KEY) }, "somebody else"))
+    }
+
+    @Test fun `when a calendar last came in is read as the server means it`() {
+        fun one(fields: String) = Calendars.linked("""{"owner":"me","at":5,"listAt":5,"answer":{"feeds":[{"id":"f"}],"events":[]},"list":[{"id":"f","name":"Work","created_at":"2030-01-01T00:00:00.000Z",$fields}]}""", "me").list!!.single()
+        fun day(n: Int) = Instant.parse("2030-01-0${n}T00:00:00Z").toEpochMilli()
+        // Made, and nothing ever came: silent since it was made, as the server counts.
+        one(""""source":"phone","device":"Pixel","ok_at":null,"fetched_at":null""").let { assertEquals(null to day(1), it.sentAt to it.newest) }
+        // An address with nothing new only gets a new "fetched"; one that fails too, and that is no sign of life.
+        one(""""source":"ical","host":"x.test","status":"ok","ok_at":"2030-01-02T00:00:00.000Z","fetched_at":"2030-01-05T00:00:00.000Z"""").let { assertEquals(day(5) to day(5), it.sentAt to it.newest); assertNull(it.device) }
+        one(""""source":"ical","host":"x.test","status":"error","ok_at":"2030-01-02T00:00:00.000Z","fetched_at":"2030-01-05T00:00:00.000Z"""").let { assertEquals(day(2) to day(2), it.sentAt to it.newest) }
+    }
+
+    @Test fun `a calendar that is not there any more is removed, a refusal says why`() = runBlocking {
+        val rig = rig()
+        var answer = json("""{"ok":true}""")
+        rig.server.intercept = { answer }
+        assertEquals(Online.Ok(1), rig.repo.calendars.unlink("f1"))
+        assertEquals(listOf("DELETE /api/calendar/feeds/f1"), rig.transport.lines())
+        answer = refusal(404, "err.not_found")
+        assertTrue(rig.repo.calendars.unlink("f1") is Online.Ok)
+        answer = refusal(409, "err.calendar_phone_active")
+        assertEquals("err.calendar_phone_active", (rig.repo.calendars.unlink("f1") as Online.Refused).key)
+        rig.server.offline = true
+        assertEquals(Online.Offline, rig.repo.calendars.unlink("f1"))
+    }
+
     /** `tasksByDay` in public/calendar.js through the app's own task: a weekly task stands on its coming days too. */
     @Test fun `a task on the calendar brings its reminder and its rhythm`() {
         val zone = ZoneId.of("Europe/Amsterdam")
