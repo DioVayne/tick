@@ -40,6 +40,7 @@ class AndroidNoticesTest {
     )
 
     @Before fun texts() {
+        Ringing.cancelAll(context) // it remembers what the test before this one did
         // Any two texts will do for the channel: the real ones are the app's (`reminders.channel`, …).
         Notices.texts = NoticeTexts(android.R.string.ok, android.R.string.cancel, android.R.string.ok, android.R.string.ok, android.R.string.ok, android.R.string.ok, android.R.string.ok)
     }
@@ -59,7 +60,7 @@ class AndroidNoticesTest {
     @Test fun `a reminder is one notification per task, with the pin icon and its buttons`() {
         assertTrue(board.show(reminder))
         assertTrue(board.show(reminder.copy(body = "Changed")))
-        val posted = manager.activeNotifications.single()
+        val posted = manager.shown().single()
         assertEquals("t1", posted.tag)
         assertEquals(Notices.ID, posted.id)
         val n = posted.notification
@@ -73,19 +74,19 @@ class AndroidNoticesTest {
 
         // A second task is a second notification.
         board.show(reminder.copy(tag = "t2", taskId = "t2"))
-        assertEquals(setOf("t1", "t2"), manager.activeNotifications.map { it.tag }.toSet())
+        assertEquals(setOf("t1", "t2"), manager.shown().map { it.tag }.toSet())
         assertEquals(setOf("t1", "t2"), board.active().map { it.notice.tag }.toSet())
         assertEquals(reminder.copy(body = "Changed"), board.active().single { it.notice.tag == "t1" }.notice.copy(at = 0))
 
         board.cancel(board.active().single { it.notice.taskId == "t1" }.notice)
-        assertEquals(listOf("t2"), manager.activeNotifications.map { it.tag })
+        assertEquals(listOf("t2"), manager.shown().map { it.tag })
         board.cancelAll()
-        assertEquals(0, manager.activeNotifications.size)
+        assertEquals(0, manager.shown().size)
     }
 
     @Test fun `each button is its own broadcast to the app, carrying the notification`() {
         board.show(reminder)
-        val actions = manager.activeNotifications.single().notification.actions
+        val actions = manager.shown().single().notification.actions
         val intents = actions.map { shadowOf(it.actionIntent) }
         assertTrue(actions.all { it.actionIntent.isBroadcast })
         val sent = intents.map { it.savedIntent }
@@ -96,7 +97,7 @@ class AndroidNoticesTest {
         assertFalse("two buttons are two different intents", sent[0].filterEquals(sent[1]))
         // The buttons of another task do not overwrite these.
         board.show(reminder.copy(tag = "t2", taskId = "t2"))
-        val other = manager.activeNotifications.single { it.tag == "t2" }.notification.actions.first().actionIntent
+        val other = manager.shown().single { it.tag == "t2" }.notification.actions.first().actionIntent
         assertFalse(shadowOf(other).savedIntent.filterEquals(sent[0]))
     }
 
@@ -107,8 +108,8 @@ class AndroidNoticesTest {
         shadowOf(context.packageManager).addIntentFilterForActivity(launcher, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
 
         board.show(reminder)
-        val open = shadowOf(manager.activeNotifications.single().notification.contentIntent)
-        assertTrue(manager.activeNotifications.single().notification.contentIntent.isActivity)
+        val open = shadowOf(manager.shown().single().notification.contentIntent)
+        assertTrue(manager.shown().single().notification.contentIntent.isActivity)
         assertEquals("t1", open.savedIntent.getStringExtra(Notices.EXTRA_TASK))
         assertFalse(open.savedIntent.getBooleanExtra(Notices.EXTRA_WHEN, false))
         assertEquals("/", open.savedIntent.getStringExtra(Notices.EXTRA_URL))
@@ -119,7 +120,7 @@ class AndroidNoticesTest {
             actions = listOf(NoticeAction(Notice.RESCHEDULE, "Reschedule"), NoticeAction(Notice.FREE, "To free moment")),
         )
         board.show(clash)
-        val n = manager.activeNotifications.single { it.tag == "t1" }.notification
+        val n = manager.shown().single { it.tag == "t1" }.notification
         assertTrue(shadowOf(n.contentIntent).savedIntent.getBooleanExtra(Notices.EXTRA_WHEN, false))
         val reschedule = shadowOf(n.actions[0].actionIntent)
         assertTrue(n.actions[0].actionIntent.isActivity)
@@ -131,23 +132,71 @@ class AndroidNoticesTest {
         shadowOf(manager).setNotificationsEnabled(false)
         assertFalse(board.allowed())
         assertFalse(board.show(reminder))
-        assertEquals(0, manager.activeNotifications.size)
+        assertEquals(0, manager.shown().size)
         shadowOf(manager).setNotificationsEnabled(true)
         assertTrue(board.allowed())
         assertTrue(board.show(reminder))
     }
 
+    /** Android lets [n] ring, also with others standing: a member of the group, and the summary that is there does not ring in its place. */
+    private fun rings(n: Notification) = n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0 && n.groupAlertBehavior == Notification.GROUP_ALERT_ALL &&
+        n.group == Ringing.GROUP && manager.summary()?.notification?.let { it.group == n.group && it.groupAlertBehavior == Notification.GROUP_ALERT_CHILDREN } == true
+
     @Test fun `the answer to a button does not ring, also when it is posted anew`() {
         board.show(reminder.copy(body = "That didn't work: no connection. Try again.", silent = true))
-        val n = manager.activeNotifications.single().notification
+        val n = manager.shown().single().notification
         assertTrue(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
-        assertEquals(Notification.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
-        assertFalse("it is not the summary of its group, so it stays quiet", n.flags and Notification.FLAG_GROUP_SUMMARY != 0)
-        // A reminder itself rings.
+        assertEquals("only the summary may ring, and that one does not", Notification.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, manager.summary()!!.notification.groupAlertBehavior)
+        // A reminder itself rings, and the answer on top of it is quiet again.
         board.show(reminder.copy(tag = "t2", taskId = "t2"))
-        val loud = manager.activeNotifications.single { it.tag == "t2" }.notification
-        assertEquals(Notification.GROUP_ALERT_ALL, loud.groupAlertBehavior)
-        assertNull(loud.group)
+        assertTrue(rings(manager.shown().single { it.tag == "t2" }.notification))
+        board.show(board.active().single { it.tag == "t2" }.notice.copy(silent = true))
+        assertFalse(rings(manager.shown().single { it.tag == "t2" }.notification))
+    }
+
+    @Test fun `the summary comes with the first, is nobody's notification, and goes with the last`() {
+        board.show(reminder)
+        board.show(reminder.copy(tag = "share-5", taskId = null))
+        assertTrue(manager.shown().all { rings(it.notification) })
+        val summary = manager.summary()!!
+        assertEquals(Notices.CHANNEL, summary.notification.channelId)
+        assertEquals("not one of the app's own to look at, tick or clean up", setOf("t1", "share-5"), board.active(setOf("t1")).map { it.tag }.toSet())
+        // Not while another one stands there: Android would take that one along.
+        board.cancel(board.active().single { it.tag == "t1" }.notice)
+        assertNotNull(manager.summary())
+        board.remove(board.active().single())
+        assertEquals("nothing left, not even an empty line", 0, manager.activeNotifications.size)
+        // Again, and everything at once (logging out).
+        board.show(reminder)
+        board.cancelAll()
+        assertEquals(0, manager.activeNotifications.size)
+        // One that was left alone somehow goes in the next round.
+        board.show(reminder)
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 20_000)
+        manager.cancel("t1", Notices.ID)
+        assertNotNull(manager.summary())
+        board.tidy()
+        assertEquals(0, manager.activeNotifications.size)
+    }
+
+    @Test fun `a notification that is still under way keeps the summary, or Android would take it along`() {
+        board.show(reminder)
+        // Android has not put it in its list yet, and something else goes.
+        manager.cancel("t1", Notices.ID)
+        Ringing.cancel(context, "t2", Notices.ID)
+        assertNotNull(manager.summary())
+        // It turns out to be gone for good (swiped away at once): then the summary goes a little later.
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(12))
+        assertEquals(0, manager.activeNotifications.size)
+    }
+
+    @Test @Config(sdk = [31]) fun `before Android 16 a notification that rings has no group, so the phone still puts many together`() {
+        board.show(reminder)
+        assertNull(manager.activeNotifications.single().notification.group)
+        board.show(board.active().single().notice.copy(silent = true))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, manager.activeNotifications.single().notification.groupAlertBehavior)
+        assertEquals(Ringing.SILENT_GROUP, manager.activeNotifications.single().notification.group)
     }
 
     @Test fun `without the app's texts nothing is shown`() {

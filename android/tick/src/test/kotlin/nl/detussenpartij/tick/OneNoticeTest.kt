@@ -25,6 +25,7 @@ import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.PrefsReminderLedger
 import nl.detussenpartij.tick.core.notify.ReminderAlarm
 import nl.detussenpartij.tick.core.notify.Reminders
+import nl.detussenpartij.tick.core.notify.Ringing
 import nl.detussenpartij.tick.core.notify.TaskNotes
 import nl.detussenpartij.tick.core.notify.asReminderTask
 import nl.detussenpartij.tick.core.store.Meta
@@ -40,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * One task has at most one notification of the app, whatever it is about: a newer one takes the place of the older
@@ -75,7 +77,7 @@ class OneNoticeTest {
     /** A phone with one task, that repeats every day and is due in ten minutes. */
     private fun phone() {
         LegacyFakes.reset()
-        nm.cancelAll()
+        Ringing.cancelAll(app)
         for (file in listOf("tick", "tick_reminders")) app.getSharedPreferences(file, Context.MODE_PRIVATE).edit().clear().commit()
         rig = LegacyRig()
         rig.now = System.currentTimeMillis()
@@ -169,10 +171,11 @@ class OneNoticeTest {
     )
 
     private fun text(n: StatusBarNotification) = n.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-    private fun texts() = nm.activeNotifications.map(::text)
+    private fun texts() = nm.shown().map(::text)
 
-    /** Rings when it is put there: on top of another one too, and in a channel with sound. */
+    /** Rings when it is put there: on top of another one too, with others standing (on Android 16 only in a group with a quiet summary), and in a channel with sound. */
     private fun rings(n: Notification): Boolean = n.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0 && n.groupAlertBehavior == Notification.GROUP_ALERT_ALL &&
+        n.group != null && nm.summary()?.notification?.let { it.group == n.group && it.groupAlertBehavior == Notification.GROUP_ALERT_CHILDREN } == true &&
         nm.getNotificationChannel(n.channelId).importance == NotificationManager.IMPORTANCE_HIGH
 
     @Test fun `two notifications of one task, of whatever kinds and in whatever order - the newest stands there alone, and rings`() {
@@ -185,7 +188,7 @@ class OneNoticeTest {
             val case = "$first, then $second"
             // The task itself says "time"; what was typed for the snooze stays its text.
             val expected = if (second == "time" && first == "after In 1 hour") first else second
-            if (texts() != listOf(expected)) wrong += "$case: ${texts()}" else if (!rings(nm.activeNotifications.single().notification)) wrong += "$case: silent"
+            if (texts() != listOf(expected)) wrong += "$case: ${texts()}" else if (!rings(nm.shown().single().notification)) wrong += "$case: silent"
         }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
@@ -197,11 +200,11 @@ class OneNoticeTest {
             val moment = at(rig.now)
             if (pushFirst) push("push", remindAt = moment)
             reminders.replan()
-            val before = nm.activeNotifications.single()
+            val before = nm.shown().single()
             if (!pushFirst) push("push", remindAt = moment)
             reminders.replan()
             assertEquals("push first: $pushFirst", listOf(if (pushFirst) "push" else "time"), texts())
-            assertTrue("nothing was put there again", before.notification === nm.activeNotifications.single().notification)
+            assertTrue("nothing was put there again", before.notification === nm.shown().single().notification)
         }
     }
 
@@ -214,6 +217,21 @@ class OneNoticeTest {
         assertEquals(setOf("time", "Alex ticked it", "Alex gave it a place", "Sanne shares a list"), texts().toSet())
         kinds.getValue("trigger")()
         assertEquals(setOf("trigger", "Alex ticked it", "Alex gave it a place", "Sanne shares a list"), texts().toSet())
+        // Every one of them rings with the others standing, a place alert of another task too.
+        assertTrue(Notify.location(app, "0a000000-0000-4000-8000-000000000002", place, null, "Buy stamps", "At the shop"))
+        assertEquals(5, nm.shown().size)
+        assertEquals(emptyList<String>(), nm.shown().filterNot { rings(it.notification) }.map(::text))
+        AndroidNoticeBoard(app).cancelAll()
+        assertEquals("logged out: nothing left behind", 0, nm.activeNotifications.size)
+    }
+
+    @Test fun `every notification of the app comes and goes through Ringing`() {
+        val sources = listOf("../core/src", "src").flatMap { File(it).listFiles().orEmpty().toList() }.filterNot { it.name.startsWith("test") }
+        assertTrue("run from android/tick", sources.size > 5)
+        val direct = Regex("""\.(notify|notifyAsUser)\(|(nm|manager)\??\.cancel""")
+        val found = sources.flatMap { it.walkTopDown().filter { f -> f.extension == "kt" || f.extension == "java" } }
+            .filter { f -> f.readText().let { "NotificationManager" in it && direct.containsMatchIn(it) } }.map { it.name }
+        assertEquals(listOf("Ringing.kt"), found)
     }
 
     // ---------- what an older version left ----------
@@ -289,7 +307,7 @@ class OneNoticeTest {
         AndroidNoticeBoard(app).ensureChannel()
         m6k(null, remindAt = at(task.remindAt!!.toEpochMilli()))
         m6k("hatrigger")
-        val old = Notice.fromJson(nm.activeNotifications.first { it.tag == id }.notification.extras.getString(Notices.EXTRA_NOTICE))!!
+        val old = Notice.fromJson(nm.shown().first { it.tag == id }.notification.extras.getString(Notices.EXTRA_NOTICE))!!
         rig.server.offline = true // the small server of the tests knows no repeating tasks
         reminders.buttons.press(old, Notice.DONE)
         assertEquals(emptyList<String>(), texts())
@@ -308,7 +326,7 @@ class OneNoticeTest {
             },
             "in the widget or on a place alert" to { Notify.cancel(app, id, task.repeat!!.at) },
             "with its own button" to {
-                val shown = nm.activeNotifications.single().notification.extras.getString(Notices.EXTRA_NOTICE)
+                val shown = nm.shown().single().notification.extras.getString(Notices.EXTRA_NOTICE)
                 runBlocking { reminders.buttons.press(Notice.fromJson(shown)!!, Notice.DONE) }
             },
             "deleted" to { runBlocking { rig.repo.deleteTask(id); reminders.replan() } },
@@ -352,10 +370,10 @@ class OneNoticeTest {
     @Test fun `swiping away what came in the place of a place alert still sets the place again`() {
         phone()
         kinds.getValue("place")()
-        val swiped = nm.activeNotifications.single().notification.deleteIntent
+        val swiped = nm.shown().single().notification.deleteIntent
         for (kind in listOf("trigger", "time")) {
             kinds.getValue(kind)()
-            assertEquals(swiped, nm.activeNotifications.single().notification.deleteIntent)
+            assertEquals(swiped, nm.shown().single().notification.deleteIntent)
         }
     }
 
@@ -367,12 +385,12 @@ class OneNoticeTest {
         val tag = "p#https://tick.example.com/#1hatrigger-$id"
         nm.notify(tag, -1, note("browser").build())
         TaskNotes.handedOver(app, tag, -1)
-        assertEquals("under the name the browser looks for", listOf(tag), nm.activeNotifications.map { it.tag })
+        assertEquals("under the name the browser looks for", listOf(tag), nm.shown().map { it.tag })
         kinds.getValue("time")()
         assertEquals(listOf("time"), texts())
 
         // It does not say which time it is about; the task waiting for its trigger again does.
-        nm.cancelAll()
+        Ringing.cancelAll(app)
         browser("hatrigger")
         reminders.replan()
         assertEquals(1, texts().size)

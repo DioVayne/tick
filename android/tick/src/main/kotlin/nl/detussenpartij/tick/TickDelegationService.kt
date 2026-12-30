@@ -17,6 +17,7 @@ import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.notify.Ringing
 import nl.detussenpartij.tick.core.notify.TaskNotes
 import nl.detussenpartij.tick.core.sync.Aftermath
 import java.io.ByteArrayInputStream
@@ -90,7 +91,7 @@ class TickDelegationService : Service() {
         private fun answer(code: Int, args: Bundle?): Bundle? = when (code) {
             ENABLED -> result(allowed(args?.getString(CHANNEL_NAME)))
             NOTIFY -> result(notify(args))
-            CANCEL -> null.also { manager.cancel(args?.getString(TAG), args?.getInt(ID) ?: 0) }
+            CANCEL -> null.also { Ringing.cancel(app, args?.getString(TAG), args?.getInt(ID) ?: 0) }
             // The browser looks here for its own ones only: those of the app itself have other names.
             ACTIVE -> Bundle().apply { putParcelableArray(ACTIVE_ONES, manager.activeNotifications.filter { it.tag?.startsWith("p#") == true }.toTypedArray()) }
             // Never nothing: the browser reads this answer without looking whether there is one, and stops altogether.
@@ -136,7 +137,7 @@ class TickDelegationService : Service() {
             val shown = Notification.Builder.recoverBuilder(app, note).setChannelId(channel)
             // A task has one notification, and the newest rings (TaskNotes). This one keeps the browser's name: it looks for it.
             if (TaskNotes.browserTask(tag) != null) shown.setOnlyAlertOnce(false)
-            manager.notify(tag, id, shown.build())
+            Ringing.post(app, tag, id, shown)
             TaskNotes.handedOver(app, tag, id)
         } catch (e: RuntimeException) {
             Log.w("Tick", "a notification of the browser could not be shown: ${e.javaClass.simpleName}")

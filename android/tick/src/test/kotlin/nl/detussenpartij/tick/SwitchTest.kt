@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Parcel
 import android.util.Base64
 import nl.detussenpartij.tick.core.notify.Notices
+import nl.detussenpartij.tick.core.notify.Ringing
 import nl.detussenpartij.tick.ui.LinkActivity
 import nl.detussenpartij.tick.ui.NextActivity
 import nl.detussenpartij.tick.ui.OpenRequests
@@ -208,6 +209,7 @@ class SwitchTest {
     }
 
     @Test fun `a notification of the browser that the app does not say itself is shown as it was`() {
+        Ringing.cancelAll(app) // it remembers what a test before this one did
         store(token(app.packageName, print))
         val note = Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Alex shared Holiday").build()
         val args = Bundle().apply {
@@ -218,8 +220,9 @@ class SwitchTest {
         }
         assertTrue((call(TickDelegationService.NOTIFY, args, bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
         val until = System.nanoTime() + 10_000_000_000
-        while (nm.activeNotifications.isEmpty() && System.nanoTime() < until) Thread.sleep(20)
-        assertEquals("general_channel_id", nm.activeNotifications.single().notification.channelId)
+        while (nm.shown().isEmpty() && System.nanoTime() < until) Thread.sleep(20)
+        assertEquals("general_channel_id", nm.shown().single().notification.channelId)
+        assertEquals("rings with others standing, also on Android 16", nm.summary()!!.notification.group, nm.shown().single().notification.group)
         val there = call(TickDelegationService.ACTIVE, null, bundle) as Bundle
         @Suppress("DEPRECATION")
         assertEquals(1, there.getParcelableArray(TickDelegationService.ACTIVE_ONES)!!.size)
@@ -230,14 +233,15 @@ class SwitchTest {
         val id = "0a000000-0000-4000-8000-000000000001"
         assertTrue(Notify.location(app, id, "52.0|4.9|200.0|enter", null, "Water the plants", "Arrived at Home"))
         args.putString(TickDelegationService.TAG, "p#https://tick.example.com/#1hatrigger-$id")
-        args.putParcelable(TickDelegationService.NOTE, Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Water the plants").setOnlyAlertOnce(true).build())
+        args.putParcelable(TickDelegationService.NOTE, Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Water the plants").setOnlyAlertOnce(true).setGroup("the browser's").build())
         call(TickDelegationService.NOTIFY, args, bundle)
-        fun tags() = nm.activeNotifications.map { it.tag }
+        fun tags() = nm.shown().map { it.tag }
         val then = System.nanoTime() + 10_000_000_000
         while (tags() != listOf("p#https://tick.example.com/#1hatrigger-$id") && System.nanoTime() < then) Thread.sleep(20)
         assertEquals(listOf("p#https://tick.example.com/#1hatrigger-$id"), tags())
-        assertEquals(0, nm.activeNotifications.single().notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
-        nm.cancelAll()
+        assertEquals(0, nm.shown().single().notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        assertEquals("a group without a summary is not safe on Android 16", nm.summary()!!.notification.group, nm.shown().single().notification.group)
+        Ringing.cancelAll(app)
         assertEquals("a call without anything in it", false, (call(TickDelegationService.NOTIFY, null, bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
     }
 }

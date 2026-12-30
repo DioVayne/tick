@@ -199,7 +199,7 @@ class LegacyLocationTest {
         assertEquals(1, GeofenceReceiver.handle(app, listOf(rid), false, null, false))
         settle()
         val nm = app.getSystemService(NotificationManager::class.java)
-        val shown = shadowOf(nm).allNotifications.single()
+        val shown = nm.shown().single().notification
         assertEquals("Task a", shadowOf(shown).contentTitle.toString())
         assertEquals("📍 Arrived at Work", shadowOf(shown).contentText.toString())
         assertEquals(Notify.CHANNEL, shown.channelId)
@@ -212,7 +212,7 @@ class LegacyLocationTest {
 
         // Android reports the same place again: no second notification.
         assertEquals(0, GeofenceReceiver.handle(app, listOf(rid), false, null, false))
-        assertEquals(1, shadowOf(nm).allNotifications.size)
+        assertEquals(1, nm.shown().size)
         // What the phone remembered about it is tidied once the server knows.
         assertFalse(Prefs.locFired(app).has("a"))
         assertEquals(key, key("a"))
