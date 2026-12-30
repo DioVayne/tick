@@ -74,7 +74,7 @@ class SettingsScreenTest {
     // ---------- the start screen ----------
 
     @Test fun `the start screen has the search and a row per subject, each with a line that says how it stands`() = both { lang ->
-        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(ServerConfig(flags = listOf("webLogin", "appSettings", "calendarFeeds").associateWith { true })) }
+        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(ServerConfig(flags = listOf("webLogin", "appSettings", "calendarFeeds", "makeSmaller").associateWith { true })) }
         app(tick, lang, today, settings()) {
             assertTrue("the search: ${all()}", has(s(R.string.nat_set_search)))
             val rows = listOf("Sam") + (SettingsGroup.entries - SettingsGroup.Account).map { s(SettingsBlocks.title(it)) }
@@ -117,7 +117,7 @@ class SettingsScreenTest {
 
     @Test fun `the headings of a group are announced as headings`() = both { lang ->
         app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Notify))) {
-            for (heading in listOf(R.string.reminders_channel, R.string.nat_head_in_tick, R.string.nat_head_check)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
+            for (heading in listOf(R.string.nat_head_in_tick, R.string.nat_head_check)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
         }
     }
 

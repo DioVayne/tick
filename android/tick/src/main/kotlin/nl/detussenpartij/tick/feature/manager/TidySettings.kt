@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,9 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.settings.SettingsGate
+import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
+import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.gateValue
 import nl.detussenpartij.tick.logic.ReviewRound
 import nl.detussenpartij.tick.rememberAccountPrefs
@@ -212,11 +215,17 @@ private const val OTHER = 0
 private fun DaysRow(id: String, title: String, pick: String, days: Int, enabled: Boolean, gate: SettingsGate, save: suspend (Int) -> Online, says: @Composable (Int) -> String) {
     val say = rememberSay()
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var typing by rememberSaveable { mutableStateOf(false) }
-    val errand = rememberErrand("tidy-days:$id") { { typing = false } }
+    val login = LocalEditScope.current.coroutineContext[SessionMark]
+    // Also open when the phone was turned with the window there: the page may then stand in another place ([TypedDays]).
+    var typing by rememberSaveable { mutableStateOf(TypedDays.of(login, id) != null) }
+    val stop = {
+        typing = false
+        TypedDays.forget()
+    }
+    val errand = rememberErrand("tidy-days:$id") { stop }
     val shown = errand.about as? Int ?: days
     val change: (Int) -> Unit = { want ->
-        if (want == days) typing = false
+        if (want == days) stop()
         else errand.run({ save(want) }, about = want) { res, close, _ ->
             if (res is Online.Ok) close()
             say(ManagerText.saved(res), res is Online.Ok)
@@ -230,14 +239,36 @@ private fun DaysRow(id: String, title: String, pick: String, days: Int, enabled:
             if (it == OTHER) typing = true else change(it)
         }
     }
-    if (typing) DaysWindow(pick, shown, errand.busy, onDismiss = { typing = false }, onSave = change)
+    if (typing) DaysWindow(pick, TypedDays.of(login, id) ?: shown.toString(), errand.busy, onTyped = { TypedDays.keep(login, id, it) }, onDismiss = stop, onSave = change)
 }
 
-/** The window to type a number of days in, from 1 to 365. A wrong one stays there to be put right. */
+/**
+ * What is typed in the window for a number of days, for as long as that is open. In a wide window a page of Settings stands
+ * beside the start screen and in a narrow one it is a screen of its own, so what Compose keeps of it does not come along
+ * when the phone is turned; this does.
+ */
+private object TypedDays {
+    private class Typed(val login: SessionMark?, val id: String, val text: String)
+
+    private var now: Typed? = null
+
+    fun of(login: SessionMark?, id: String): String? = now?.takeIf { it.login == login && it.id == id }?.text
+
+    fun keep(login: SessionMark?, id: String, text: String) {
+        now = Typed(login, id, text)
+    }
+
+    fun forget() {
+        now = null
+    }
+}
+
+/** The window to type a number of days in, from 1 to 365, with [start] in it. A wrong one stays there to be put right. */
 @Composable
-internal fun DaysWindow(title: String, days: Int, busy: Boolean, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(days.toString().let { TextFieldValue(it, TextRange(0, it.length)) }) }
+internal fun DaysWindow(title: String, start: String, busy: Boolean, onTyped: (String) -> Unit = {}, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
     var wrong by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(typed.text) { onTyped(typed.text) }
     val save = {
         val n = ReviewRound.days(typed.text)
         wrong = n == null

@@ -66,14 +66,14 @@ class SettingsSearchTest {
         "wachtwoord" to "web.account", "password" to "web.account", "backup" to "web.data", "back-up" to "web.data", "verhuizen" to "web.data", "tablet" to "devices",
         "uitloggen" to "logout", "sign out" to "logout", "version" to "about", "nieuws" to "news", "handleiding" to "help",
         "permission" to "phone", "toestemming" to "phone", "accu" to "battery", "logboek" to "geolog", "synchroniseren" to "sync", "proef" to "placecheck",
-        "smart home" to "web.hatrigger", "zapier" to "web.advanced", "claude" to "web.advanced", "tegoed" to "ai", "functies" to "features", "bijwerken" to "updates", "beheerder" to "web.admin",
+        "smart home" to "web.hatrigger", "zapier" to "web.advanced", "claude" to "web.advanced", "tegoed" to "ai.budget", "tokens" to "ai.budget", "this phone" to "phone", "deze telefoon" to "phone", "taakmanager" to "manager", "functies" to "features", "bijwerken" to "updates", "beheerder" to "web.admin",
     )
 
     @Test fun `everyday words lead there, in both languages of the app`() {
         for (lang in listOf("en", "nl")) {
             val entries = entries(lang)
             for ((query, id) in words) {
-                if (BuildConfig.PLAY_STORE && id in listOf("road", "voice", "ai", "updates")) continue
+                if (BuildConfig.PLAY_STORE && id in listOf("road", "voice", "updates")) continue
                 assertTrue("$lang: \"$query\" finds $id: ${entries.ids(query)}", id in entries.ids(query))
             }
         }

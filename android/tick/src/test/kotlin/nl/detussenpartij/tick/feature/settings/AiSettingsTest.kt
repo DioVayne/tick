@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AiSettingsTest {
-    private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
+    private fun s(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().let { if (args.isEmpty()) it.getString(id) else it.getString(id, *args) }
 
     private val today = Screen.Destination(Dest.TODAY)
     private val start = Screen.Destination(Dest.SETTINGS)

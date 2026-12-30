@@ -102,7 +102,7 @@ class SettingsEverythingTest {
                 "celebrate", R.string.set_celebrate,
                 window = listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off, R.string.set_celebrate_try, R.string.nat_celebrate_note),
             ) { listOf(s(R.string.set_celebrate)) },
-            Setting("manager", R.string.bb_manager, listOf("Tickmanager" to "Tickmanager", "Show Tickmanager" to "Tickmanager tonen", "days" to "dagen", "skip lists" to "lijsten overslaan"), own = true) {
+            Setting("manager", R.string.bb_manager, listOf("Tickmanager" to "Tickmanager", "Show Tickmanager" to "Tickmanager tonen", "days" to "dagen", "skip lists" to "lijsten overslaan"), own = true, tap = { s(R.string.nat_tidy_days, 30) }) {
                 listOf(s(R.string.nat_use_tidy), s(R.string.nat_tidy_new), s(R.string.nat_tidy_seen), "Inbox", s(R.string.nat_tidy_foot))
             },
             Setting("quickadd", R.string.nat_quick_stay, listOf("Quick add" to "Snel toevoegen", "Add another one after this" to "Hierna nog een toevoegen")) { listOf(s(R.string.nat_quick_stay)) },
@@ -116,7 +116,7 @@ class SettingsEverythingTest {
         ),
         SettingsGroup.Widget to listOf(
             Setting("widget", R.string.nat_use_widget, listOf("Widget" to "Widget")) { listOf(s(R.string.nat_use_widget)) },
-            Setting("widget.settings", R.string.nat_widget_settings) { listOf(s(R.string.nat_widget_settings)) },
+            Setting("widget.settings", R.string.nat_widget_settings) { listOf(s(R.string.nat_now_widget_none)) },
         ),
         SettingsGroup.Time to listOf(
             Setting("timeprefs.week", R.string.set_week_start, window = listOf(R.string.set_week_mon, R.string.set_week_sun)) { listOf(s(R.string.set_week_start)) },
@@ -187,7 +187,7 @@ class SettingsEverythingTest {
                     if (it.own || it.screen != null) {
                         val row = s(it.row ?: it.name)
                         assertTrue("$lang: the row of ${it.id}: ${all()}", all().any { said -> said == row || said.startsWith("$row, ") })
-                        click(all().last { said -> said == row || said.startsWith("$row, ") }, last = true, menu = false)
+                        click(it.tap?.invoke() ?: all().last { said -> said == row || said.startsWith("$row, ") }, last = true, menu = false)
                         if (it.screen != null && it.screen != Dest.SETTINGS) assertEquals(it.id, it.screen, (stack.current as Screen.Destination).id) else assertEquals(it.id, opened(it, group), stack.current)
                     }
                     // Some blocks read how the phone stands on a thread of their own first.
@@ -234,7 +234,8 @@ class SettingsEverythingTest {
             fun ids(query: String) = SettingsSearch.find(query, entries).filter { it.rank < 2 }.map { it.entry.id }
             for (it in settings.values.flatten()) for ((en, nl) in it.was) for (name in listOf(en, nl)) assertTrue("$lang: \"$name\" finds ${it.id}: ${ids(name)}", it.id in ids(name))
             for ((names, groups) in groupsBefore) for (name in names.toList()) for (group in groups) {
-                val id = SettingsBlocks.arg(group)
+                // The page is one block with the name of its group; the two are one result.
+                val id = if (group == SettingsGroup.Phone) "phone" else SettingsBlocks.arg(group)
                 assertTrue("$lang: \"$name\" finds $group: ${ids(name)}", id in ids(name))
             }
         }

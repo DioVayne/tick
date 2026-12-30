@@ -118,7 +118,7 @@ class TidySettingsTest {
 
     @Test fun `while it is off everything else on the page is there and rests`() = both { lang ->
         app(SettingsTick(lang) { tickmanager = false }, lang, today, page) {
-            for (row in listOf(R.string.nat_tidy_go, R.string.nat_tidy_new, R.string.nat_tidy_seen).map { s(it) } + "Inbox") assertTrue("$row: ${all()}", has(row) && !canClick(row))
+            for (row in listOf(R.string.nat_tidy_go, R.string.nat_tidy_new, R.string.nat_tidy_seen).map { s(it) } + "Inbox") assertTrue("$row: ${all()}", has(row) && !canTap(row))
             assertTrue(canClick(use))
         }
     }
@@ -127,7 +127,7 @@ class TidySettingsTest {
         val sample = SettingsTick(lang)
         sample.tick.server.offline = true
         app(sample, lang, today, page) { stack ->
-            for (row in listOf(use, s(R.string.nat_tidy_new), s(R.string.nat_tidy_seen), "Inbox")) assertTrue("$row: ${all()}", has(row) && !canClick(row))
+            for (row in listOf(use, s(R.string.nat_tidy_new), s(R.string.nat_tidy_seen), "Inbox")) assertTrue("$row: ${all()}", has(row) && !canTap(row))
             assertTrue("it says why: ${all()}", all().any { s(R.string.set_online_only) in it })
             click(s(R.string.nat_tidy_go))
             assertEquals(Dest.MANAGER, (stack.current as Screen.Destination).id)
