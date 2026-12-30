@@ -248,6 +248,8 @@
     <string name="err_move_file_failed">Een bijlage kon niet worden gekopieerd.</string>
     <string name="err_calendar_url">Plak het geheime iCal-adres van je agenda (het begint met https:// of webcal://).</string>
     <string name="err_calendar_exists">Deze agenda is al gekoppeld.</string>
+    <string name="err_calendar_phone_active">Deze agenda komt nog van je andere toestel. Overnemen kan zodra dat toestel 2 dagen niets heeft gestuurd.</string>
+    <string name="err_calendar_this_phone">Deze agenda komt van deze telefoon. Zet hem hier uit.</string>
     <!-- {max} -->
     <string name="err_calendar_free_too_many">Je kunt hooguit %1$s afspraaknamen op niet bezet zetten.</string>
     <!-- {max} -->
