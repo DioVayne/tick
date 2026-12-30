@@ -90,6 +90,7 @@ class TidySettingsTest {
         sample.tick.features.context.user.set(ManagerFeature.id, false)
         app(sample, lang, today, tasks) {
             assertTrue(all().toString(), has(s(R.string.nat_off_here)))
+            assertTrue("the foot of the page says it once: ${all()}", has(s(R.string.nat_info_celebrate_tidy)))
             click(s(R.string.nat_off_here))
             assertEquals(false, switchedOn(use))
             click(use)

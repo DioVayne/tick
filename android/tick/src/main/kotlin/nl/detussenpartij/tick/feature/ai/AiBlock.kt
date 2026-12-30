@@ -91,7 +91,7 @@ internal fun UsageBar(usage: AiUsage) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val shape = TickTheme.shapes.pill
         Box(
-            Modifier.fillMaxWidth().height(12.dp).clip(shape).background(colors.fill).semantics {
+            Modifier.fillMaxWidth().height(12.dp).clip(shape).background(colors.line).semantics {
                 contentDescription = label
                 stateDescription = says
                 progressBarRangeInfo = ProgressBarRangeInfo(share, 0f..1f)

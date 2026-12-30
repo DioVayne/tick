@@ -103,6 +103,7 @@ class SettingsScreenshotTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
+        shadowOf(android.appwidget.AppWidgetManager.getInstance(app)).setRequestPinAppWidgetSupported(true)
         val nl = lang == "nl"
         val calendars = FakeCalendars().calendar(1, if (nl) "Werk" else "Work", "sam@example.com").calendar(2, if (nl) "Thuis" else "Home", "sam@example.com").calendar(3, if (nl) "Feestdagen" else "Holidays", "")
         ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, calendars)
