@@ -72,6 +72,7 @@ import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.web.rememberRelogin
+import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.logic.Appointment
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
@@ -178,6 +179,8 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
         }
     }
     val tip = Appointments.linkTipShown(on = calendarOn, loaded = m.loaded, linked = m.linked, dismissed = tipHidden)
+    // A linked calendar that fell away, went silent or misses appointments of this phone.
+    val notice = rememberLinkNotice(on = calendarOn && enabled.orEmpty().any { it.id == PhoneCalFeature.id })
     var asked by remember { mutableStateOf<Appointment?>(null) }
 
     val onMode = { mode: CalendarMode ->
@@ -197,7 +200,7 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
 
     val marked = remember(m.lines, m.mode, focus) { if (focus == null || m.mode != CalendarMode.Agenda) -1 else m.lines.indexOfFirst { it.key == focus } }
     // What stands above the days in the list.
-    val before = 1 + (if (old && m.linked && m.fetchedAt != null) 1 else 0) + (if (tip) 1 else 0)
+    val before = 1 + (if (old && m.linked && m.fetchedAt != null) 1 else 0) + (if (notice != null) 1 else 0) + (if (tip) 1 else 0)
     if (marked >= 0) LaunchedEffect(CalendarFocus.asked) {
         list.scrollToItem(before + marked)
         val seen = list.layoutInfo
@@ -231,6 +234,11 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
             if (old && m.linked && at != null) {
                 item(key = "old", contentType = "text") {
                     Text(stringResource(R.string.nat_cal_as_of, times.full(Instant.ofEpochMilli(at))), style = type.meta, color = colors.muted, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp))
+                }
+            }
+            if (notice != null) {
+                item(key = "links", contentType = "links") {
+                    LinkNoticeCard(notice, Modifier.padding(bottom = 14.dp), onOpen = if (hasSettings) ({ nav.open(Dest.SETTINGS, CALENDAR_SETTINGS) }) else null)
                 }
             }
             if (tip) {

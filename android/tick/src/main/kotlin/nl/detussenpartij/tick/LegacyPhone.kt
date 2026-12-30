@@ -90,8 +90,12 @@ object LegacyPhone {
         SyncHooks.afterSync += { context, round ->
             BatteryChoice.saw(context, Battery.unrestricted(context))
             HiddenLine.sawPhone(context)
-            if (round.result == SyncResult.Ok) withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
+            if (round.result == SyncResult.Ok) {
+                withContext(Dispatchers.IO) { PhoneCal.sync(context.applicationContext) }
+                PhoneCalLinks.afterSync(context)
+            }
         }
+        SyncHooks.loggedIn += { context -> PhoneCalLinks.loggedIn(context) }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { GeneralParts.updateCheckIfDue(context.applicationContext) } }
         // The line on Today that was closed is of that account; whoever comes next has to see it.
         SyncHooks.accountWiped += { context -> if (!mayReturn) HiddenLine.forget(context) }
@@ -129,6 +133,9 @@ object LegacyPhone {
 
     /** Sends the ticked calendars now when there is something to send (after a tick). Waits for the server. */
     suspend fun sendPhoneCals(context: Context) = ours(context) { PhoneCal.sync(it) }
+
+    /** A moment as the block writes it: "Wed 11:02". */
+    fun whenText(context: Context, ms: Long): String = PhoneCalView.whenText(context, ms)
 
     // For the login of this moment, off the main thread.
     private suspend fun <T> ours(context: Context, work: (Context) -> T): T = withContext(Dispatchers.IO) {

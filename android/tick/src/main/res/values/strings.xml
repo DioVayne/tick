@@ -1051,6 +1051,64 @@
     <string name="nat_phonecal_error_send">Sending did not work: %1$s. Tick tries again at the next refresh.</string>
     <string name="nat_phonecal_error_read">Your phone\'s calendars could not be read just now. Nothing changes in Tick; it tries again at the next refresh.</string>
     <string name="nat_phonecal_settings_hint">Allow “Calendar” under Permissions</string>
+    <!-- {device} -->
+    <string name="nat_phonecal_via_app">another Tick app on %1$s</string>
+    <!-- {host} -->
+    <string name="nat_phonecal_via_host">%1$s (linked by address)</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_in">Already in Tick through %1$s</string>
+    <string name="nat_phonecal_in_status_one">1 calendar is already in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_in_status_many">%1$s calendars are already in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_quiet">Nothing sent for %1$s days: new appointments are missing</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_quiet_host">Not fetched for %1$s days: new appointments are missing</string>
+    <string name="nat_phonecal_since_login">Nothing sent since you logged in here</string>
+    <string name="nat_phonecal_missing_one">1 appointment on this phone is not in Tick</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_missing_many">%1$s appointments on this phone are not in Tick</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice">In Tick twice, also through %1$s</string>
+    <string name="nat_phonecal_take_failed">Removing the other one did not work</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_gone">%1$s came in through %2$s and is no longer in Tick.</string>
+    <string name="nat_phonecal_use">Use this phone</string>
+    <string name="nat_phonecal_leave">Leave it</string>
+    <string name="nat_phonecal_take">From this phone from now on</string>
+    <string name="nat_phonecal_look">View</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_in_title">%1$s is already in Tick</string>
+    <!-- {via}, {when} -->
+    <string name="nat_phonecal_in_text">Its appointments come in through %1$s, last on %2$s. This phone does not send them again, or everything would show twice.</string>
+    <!-- {when} -->
+    <string name="nat_phonecal_from">If nothing comes from there any more, this phone can take over from %1$s. Sooner? Then unlink it under Linked calendars and choose here to use this phone.</string>
+    <string name="nat_phonecal_also">Use this phone as well</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_twice_title">%1$s is in Tick twice</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_text">Its appointments come from this phone and through %1$s.</string>
+    <string name="nat_phonecal_remove">Remove from this phone</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_page_text">On the next page, unlink %1$s (%2$s). Then come back here: this phone takes over at once. That way nothing is there twice and nothing gets lost.</string>
+    <!-- {calendar}, {n}, {via} -->
+    <string name="nat_phonecal_page_twice">This phone sends %1$s already. On the next page, unlink the one that got nothing for %2$s days (%3$s).</string>
+    <!-- {via}, {n} -->
+    <string name="nat_phonecal_stale">Came in through %1$s. Nothing new for %2$s days: what is in Tick may be out of date.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_taken">%1$s comes from this phone from now on.</string>
+    <string name="nat_phonecal_take_not_sent">Sending did not work. Tick tries again, and only then removes the other one.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_take_later">This phone sends %1$s now. The other one could not be removed yet; Tick tries again.</string>
+    <!-- {calendar}, {via} -->
+    <string name="nat_phonecal_take_awake">%1$s is still coming in through %2$s. Nothing changed.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_take_refused">This phone sends %1$s now, but the other one could not be removed. It is in Tick twice until you unlink it.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_notice_apart_one">1 appointment of %1$s is not in Tick.</string>
+    <!-- {n}, {calendar} -->
+    <string name="nat_phonecal_notice_apart_many">%1$s appointments of %2$s are not in Tick.</string>
+    <string name="nat_phonecal_notice_title">A calendar needs your attention</string>
     <!-- {text} -->
     <string name="nat_voice_heard">Heard: “%1$s”</string>
     <string name="nat_voice_no_mic">Tick may not use the microphone. Allow it in your phone\'s settings (Apps → Tick → Permissions) and try again.</string>

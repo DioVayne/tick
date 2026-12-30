@@ -248,12 +248,14 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
                 // The server looks at the whole device. The app only sees its name, so all calendars of that name count.
                 val device = list.filter { feed.device != null && it.device == feed.device && it.id !in mine }.maxOfOrNull { it.newest }
                 val may = facts.mayUnlink && device != null
+                val fell = days == null && feed.device == facts.device && facts.loginAt != null && feed.newest < facts.loginAt && clock - feed.newest >= ALIVE_MS
                 rows[cal] = CalendarLink(
                     if (ticked) CalendarLink.Kind.TWICE else CalendarLink.Kind.IN, feed.id, feed.name, via, feed.device == facts.device,
                     lastAt = feed.newest.takeIf { it > 0 },
                     silentDays = days,
-                    sinceLogin = days == null && feed.device == facts.device && facts.loginAt != null && feed.newest < facts.loginAt && clock - feed.newest >= ALIVE_MS,
-                    take = if (days == null) null else if (may && silent(device!!) != null) Take.TAP else Take.PAGE,
+                    sinceLogin = fell,
+                    // Not silent long enough for the server: by hand it can be done at once.
+                    take = if (days == null) Take.PAGE.takeIf { fell && !ticked } else if (may && silent(device!!) != null) Take.TAP else Take.PAGE,
                     takeFrom = if (days == null && may) device!! + Calendars.SILENT_MS else null,
                     missing = missing,
                     apart = since != null && now - since >= APART_MS,

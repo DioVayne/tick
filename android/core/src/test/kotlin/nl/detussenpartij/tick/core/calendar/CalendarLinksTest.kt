@@ -257,6 +257,7 @@ class CalendarLinksTest {
         assertNull("and taking over now would double everything", fresh.take)
         assertEquals(now + 48 * hour, fresh.takeFrom)
         assertTrue(row(4 * hour, now - hour).sinceLogin)
+        assertEquals("by hand it can be done at once", Take.PAGE, row(4 * hour, now - hour).take)
         assertFalse("it sent after the login: it stands beside this app", row(4 * hour, now - 5 * hour).sinceLogin)
         assertFalse(row(4 * hour, null).sinceLogin)
         assertFalse(row(4 * hour, now - hour, "Tablet").sinceLogin)
