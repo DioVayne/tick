@@ -75,9 +75,9 @@ class AndroidNoticesTest {
         board.show(reminder.copy(tag = "t2", taskId = "t2"))
         assertEquals(setOf("t1", "t2"), manager.activeNotifications.map { it.tag }.toSet())
         assertEquals(setOf("t1", "t2"), board.active().map { it.notice.tag }.toSet())
-        assertEquals(reminder.copy(body = "Changed"), board.active().single { it.notice.tag == "t1" }.notice)
+        assertEquals(reminder.copy(body = "Changed"), board.active().single { it.notice.tag == "t1" }.notice.copy(at = 0))
 
-        board.cancel("t1")
+        board.cancel(board.active().single { it.notice.taskId == "t1" }.notice)
         assertEquals(listOf("t2"), manager.activeNotifications.map { it.tag })
         board.cancelAll()
         assertEquals(0, manager.activeNotifications.size)
@@ -91,7 +91,8 @@ class AndroidNoticesTest {
         val sent = intents.map { it.savedIntent }
         assertEquals(listOf(Notice.DONE, Notice.SNOOZE), sent.map { it.getStringExtra(Notices.EXTRA_KIND) })
         assertTrue(sent.all { it.component == ComponentName(context, NoticeButtonReceiver::class.java) && it.action == Notices.ACTION_BUTTON })
-        assertEquals(reminder, Notice.fromJson(sent.first().getStringExtra(Notices.EXTRA_NOTICE)))
+        assertEquals("with the moment it rang", board.active().single().notice, Notice.fromJson(sent.first().getStringExtra(Notices.EXTRA_NOTICE)))
+        assertEquals(reminder, board.active().single().notice.copy(at = 0))
         assertFalse("two buttons are two different intents", sent[0].filterEquals(sent[1]))
         // The buttons of another task do not overwrite these.
         board.show(reminder.copy(tag = "t2", taskId = "t2"))
@@ -118,7 +119,7 @@ class AndroidNoticesTest {
             actions = listOf(NoticeAction(Notice.RESCHEDULE, "Reschedule"), NoticeAction(Notice.FREE, "To free moment")),
         )
         board.show(clash)
-        val n = manager.activeNotifications.single { it.tag == "clash-t1" }.notification
+        val n = manager.activeNotifications.single { it.tag == "t1" }.notification
         assertTrue(shadowOf(n.contentIntent).savedIntent.getBooleanExtra(Notices.EXTRA_WHEN, false))
         val reschedule = shadowOf(n.actions[0].actionIntent)
         assertTrue(n.actions[0].actionIntent.isActivity)

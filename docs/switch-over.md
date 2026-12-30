@@ -118,6 +118,7 @@ There is no database, and nothing about the theme or the language in the app.
 | Anything else (shared, overdue, trigger) while this phone has no Firebase address | Yes, as now |
 | Anything else once it has one | Not again: the server sends it there too |
 
+- One task has one notification here too (`TaskNotes.handedOver`): what Chrome hands over keeps Chrome's name, because Chrome looks for it, and the app's own of that task goes; the next one of the app takes Chrome's away. What the current app left standing goes the same way, and when the task is ticked or deleted.
 - Chrome looks for the service only in an app that can open the address of that Tick, so the switch manifest has that filter. Without it Chrome shows everything itself.
 - Chrome takes every answer for granted: one that is missing (the icon as a picture) makes Chrome itself stop. `SwitchTest` has the calls.
 - Only the browser the current app used is answered, by its signature.

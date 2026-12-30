@@ -17,6 +17,7 @@ import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.notify.TaskNotes
 import nl.detussenpartij.tick.core.sync.Aftermath
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
@@ -132,7 +133,11 @@ class TickDelegationService : Service() {
         private fun show(tag: String?, id: Int, note: Notification, name: String) = try {
             val channel = channelId(name)
             manager.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
-            manager.notify(tag, id, Notification.Builder.recoverBuilder(app, note).setChannelId(channel).build())
+            val shown = Notification.Builder.recoverBuilder(app, note).setChannelId(channel)
+            // A task has one notification, and the newest rings (TaskNotes). This one keeps the browser's name: it looks for it.
+            if (TaskNotes.browserTask(tag) != null) shown.setOnlyAlertOnce(false)
+            manager.notify(tag, id, shown.build())
+            TaskNotes.handedOver(app, tag, id)
         } catch (e: RuntimeException) {
             Log.w("Tick", "a notification of the browser could not be shown: ${e.javaClass.simpleName}")
         }

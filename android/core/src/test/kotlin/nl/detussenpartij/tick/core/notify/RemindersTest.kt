@@ -634,12 +634,12 @@ class RemindersTest {
         val overdue = """{"title":"Overdue: a","body":"","taskId":"a","tag":"overdue-a","check":true,"remindAt":"${b.at(-600)}","to":"u1","actions":[{"action":"done","title":"Done"},{"action":"tomorrow","title":"Tomorrow"}]}"""
         assertNotNull(b.reminders.onPush(overdue))
         assertNotNull("tomorrow's round shows again: not a reminder with a key", b.reminders.onPush(overdue))
-        assertEquals(setOf("overdue-a"), b.board.on.keys)
+        assertEquals(setOf("a"), b.board.on.keys)
         assertTrue(b.ledger.entries.isEmpty())
 
         assertNotNull(b.reminders.onPush("""{"title":"Sam shares a task with you","body":"Paint the fence","shareId":"s1","to":"u1","actions":[{"action":"accept","title":"Accept"},{"action":"decline","title":"Decline"}]}"""))
         assertNotNull(b.reminders.onPush("""{"title":"Tick","body":"Test notification: push works.","to":"u1"}"""))
-        assertEquals(setOf("overdue-a", "share-s1", "tick"), b.board.on.keys)
+        assertEquals(setOf("a", "share-s1", "tick"), b.board.on.keys)
         assertNull(b.reminders.onPush("not a push of Tick"))
     }
 

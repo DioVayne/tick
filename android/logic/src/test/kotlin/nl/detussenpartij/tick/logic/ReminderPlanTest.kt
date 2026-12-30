@@ -116,6 +116,15 @@ class ReminderPlanTest {
         assertEquals(setOf(key), kept.keys) // undo within the week does not ring again
     }
 
+    @Test fun `a notification of a repeating task is stale when the task is on a later time, not on an earlier one`() {
+        fun on(minutes: Long) = task("a", 55).copy(turn = at(minutes))
+        assertTrue(ReminderPlan.stale(null, on(60), synced = false, turn = at(-5)))
+        assertFalse(ReminderPlan.stale(null, on(-5), synced = true, turn = at(-5)))
+        assertFalse("the phone's copy is behind", ReminderPlan.stale(null, on(-65), synced = true, turn = at(-5)))
+        assertFalse("it no longer repeats", ReminderPlan.stale(null, task("a", 55), synced = true, turn = at(-5)))
+        assertFalse("not of one time", ReminderPlan.stale(null, on(60), synced = true))
+    }
+
     @Test fun `a notification is stale when its task is done, deleted or moved`() {
         assertTrue(ReminderPlan.stale(at(-5), task("a", -5, done = true), synced = false))
         assertTrue(ReminderPlan.stale(at(-5), task("a", -5, deleted = true), synced = false))

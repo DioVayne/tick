@@ -24,8 +24,8 @@ data class Moved(val text: String, val locale: String, val timeZone: String)
  * server ([fromPayload]). The fields are those of the server's web push (`Payload` in `src/push.ts`), so both ways
  * give the same notification and the same buttons.
  *
- * @property tag which notification this is: a new one with the same tag replaces the old one. The server's own tag,
- *   or else the task, the invitation, or `tick` (the rule of `public/sw.js`).
+ * @property tag what the notification is about: the server's own tag, or else the task, the invitation, or `tick` (the
+ *   rule of `public/sw.js`). Not which notification it is on the phone: a task has one of them ([TaskNotes]).
  * @property remindAt for a reminder: the time it is for (ISO, as the server writes it).
  * @property occurrence for a repeating task: the time of the repeat this notification is about. "Done" only ticks
  *   that one, so a button on an old notification cannot tick the next time as well.
@@ -35,6 +35,8 @@ data class Moved(val text: String, val locale: String, val timeZone: String)
  *   logged in, is not shown.
  * @property failed the texts for when a button did not work, by `offline`, `auth` and `server` (with `{status}`).
  * @property silent show it without sound or vibration (the answer to a button).
+ * @property at when it rang (ms), set as it is shown; the answer to a button keeps it. Of two of one task the one with
+ *   the higher number is the newer. 0: not shown yet, or shown by a version up to 2.0.0-m6k.
  */
 @Serializable
 data class Notice(
@@ -53,9 +55,13 @@ data class Notice(
     val failed: Map<String, String> = emptyMap(),
     val moved: Moved? = null,
     val silent: Boolean = false,
+    val at: Long = 0,
 ) {
     /** [remindAt] as a moment, or null. */
     val remindInstant: Instant? get() = IsoTime.parse(remindAt)
+
+    /** [occurrence] as a moment, or null. */
+    val occurrenceInstant: Instant? get() = IsoTime.parse(occurrence)
 
     /** A reminder at a fixed time: the kind the phone also makes itself, so the kind that could come twice. */
     val isTimeReminder: Boolean get() = check && taskId != null && remindAt != null && tag == taskId

@@ -4,25 +4,35 @@ import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.logic.ReminderTask
 
-/** A notification shade in memory: what is on it, and everything that was ever shown. */
+/** A notification shade in memory, with the rules of [TaskNotes]: what is on it, by task (or tag), and everything that was ever shown. */
 class FakeBoard : NoticeBoard {
     var allow = true
     var now = 0L
     val on = LinkedHashMap<String, ActiveNotice>()
     val shown = ArrayList<Notice>()
     var cleared = 0
+    private var rings = 0L
 
     override fun allowed() = allow
 
     override fun show(notice: Notice): Boolean {
         if (!allow) return false
-        on[notice.tag] = ActiveNotice(notice, now)
-        shown += notice
+        val slot = TaskNotes.slot(notice)
+        val newest = on[slot]?.notice?.at ?: 0
+        if (notice.silent && newest > notice.at) return false
+        val rung = if (notice.silent) notice else notice.copy(at = ++rings)
+        on[slot] = ActiveNotice(rung, now)
+        shown += rung
         return true
     }
 
-    override fun cancel(tag: String) {
-        on.remove(tag)
+    override fun cancel(notice: Notice) {
+        val slot = TaskNotes.slot(notice)
+        if ((on[slot]?.notice?.at ?: return) <= notice.at) on.remove(slot)
+    }
+
+    override fun remove(active: ActiveNotice) {
+        on.values.remove(active)
     }
 
     override fun cancelAll() {
@@ -30,7 +40,7 @@ class FakeBoard : NoticeBoard {
         on.clear()
     }
 
-    override fun active(): List<ActiveNotice> = on.values.toList()
+    override fun active(tasks: Set<String>): List<ActiveNotice> = on.values.toList()
 
     /** The user swipes a notification away. */
     fun swipe(tag: String) = on.remove(tag)

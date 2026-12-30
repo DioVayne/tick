@@ -13,6 +13,7 @@ import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import nl.detussenpartij.tick.core.account.SessionMark;
+import nl.detussenpartij.tick.core.notify.TaskNotes;
 import org.json.JSONArray;
 import org.json.JSONException;
 
@@ -37,14 +38,15 @@ final class Notify {
     }
 
     /** Extra in de melding: GeoPlan.key van de plek, voor het wegvegen (ook na doneFailed). */
-    private static final String EXTRA_KEY = "tick_key";
+    private static final String EXTRA_KEY = TaskNotes.PLACE_KEY;
     /** Extra in de melding: de keer (repeat.at) waar een herhalende taak op stond toen de melding kwam. */
-    private static final String EXTRA_OCCURRENCE = "tick_occurrence";
+    private static final String EXTRA_OCCURRENCE = TaskNotes.PLACE_OCCURRENCE;
 
     /**
      * Melding voor een taak bij aankomst of vertrek. Tik opent de app (met het id van de taak erbij), "Afvinken" rondt hem af,
      * wegvegen zet de herinnering weer klaar voor de volgende keer. key: GeoPlan.key van de plek.
      * occurrence: NotifyDecision.occurrence, zodat "Afvinken" in een oude melding niet de volgende keer afvinkt.
+     * Hij komt op de plek van een andere melding van deze taak, en gaat dan gewoon af (TaskNotes: een taak, een melding).
      * Geeft false als meldingen (of het kanaal "locatie") uit staan en er dus niets te zien is, en ook als het account
      * van deze taak intussen van de telefoon is (SessionMark): dan komt er geen melding meer van.
      */
@@ -52,14 +54,14 @@ final class Notify {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (channelBlocked(c) || !nm.areNotificationsEnabled()) return false;
         try {
-            Notification notification = build(c, id, key, occurrence, title, text);
-            return SessionMark.guarded(() -> nm.notify(id.hashCode(), notification));
+            return SessionMark.guarded(() -> TaskNotes.show(c, TaskNotes.place(id, occurrence, title, text),
+                    notice -> build(c, id, key, occurrence, title, text)));
         } catch (SecurityException e) {
             return false; // geen toestemming voor meldingen (meer)
         }
     }
 
-    private static Notification build(Context c, String id, String key, String occurrence, String title, String text) {
+    private static Notification.Builder build(Context c, String id, String key, String occurrence, String title, String text) {
         int code = id.hashCode();
         // Eigen data-URI per taak, zodat de PendingIntents van verschillende taken elkaar niet overschrijven.
         Uri data = Uri.parse("tick://taak/" + Uri.encode(id));
@@ -95,10 +97,8 @@ final class Notify {
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true) // een bijgewerkte melding (afvinken mislukt) trilt niet opnieuw
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_check_done),
-                        c.getString(R.string.nat_loc_done), done).build())
-                .build();
+                        c.getString(R.string.nat_loc_done), done).build());
     }
 
     /**
@@ -111,8 +111,12 @@ final class Notify {
         return launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    static void cancel(Context c, String id) {
-        c.getSystemService(NotificationManager.class).cancel(id.hashCode());
+    /**
+     * De taak is afgevinkt: al zijn meldingen weg, waar ze ook over gingen. occurrence: de keer van een herhalende taak
+     * die afgevinkt is; een melding van een latere keer blijft staan.
+     */
+    static void cancel(Context c, String id, String occurrence) {
+        TaskNotes.ticked(c, id, occurrence);
     }
 
     /**
@@ -131,9 +135,11 @@ final class Notify {
             JSONArray tasks = new JSONArray(cache);
             for (StatusBarNotification sbn : alerts) {
                 Bundle extras = sbn.getNotification().extras;
-                if (NotifyDecision.oldAlert(tasks, sbn.getId(), extras.getString(EXTRA_KEY), extras.getString(EXTRA_OCCURRENCE))) {
-                    // Intussen iemand anders: dan kan er onder dit id een melding van die persoon staan.
-                    SessionMark.guarded(() -> nm.cancel(sbn.getTag(), sbn.getId()));
+                // De melding staat onder het id van de taak, een van een oudere versie onder de hash daarvan.
+                if (NotifyDecision.oldAlert(tasks, sbn.getTag() == null ? sbn.getId() : sbn.getTag().hashCode(), extras.getString(EXTRA_KEY), extras.getString(EXTRA_OCCURRENCE))) {
+                    // Intussen iemand anders: dan kan er onder dit id een melding van die persoon staan. En alleen als
+                    // er niet net een nieuwere melding van deze taak op zijn plek kwam.
+                    SessionMark.guarded(() -> TaskNotes.remove(c, sbn));
                 }
             }
         } catch (JSONException e) {

@@ -9,6 +9,7 @@ import java.time.Instant
  * @property notified the server says it has sent this reminder (`notified`).
  * @property gated the time is a gate and not a reminder of its own: the task waits for more conditions
  *   (`conditions: "all"` or `cond_wait`, see `src/condall.ts`). The server sends no time reminder for it either.
+ * @property turn for a repeating task: which time of the rhythm it is on (`repeat.at`).
  */
 data class ReminderTask(
     val id: String,
@@ -17,6 +18,7 @@ data class ReminderTask(
     val deleted: Boolean = false,
     val notified: Boolean = false,
     val gated: Boolean = false,
+    val turn: Instant? = null,
 )
 
 /**
@@ -101,16 +103,19 @@ object ReminderPlan {
     /**
      * Is a reminder that is on the screen out of date? A port of `staleNote` (`public/push.js`): the task is no
      * longer open (ticked, deleted), or its reminder moved to another time. That the server meanwhile marked it as
-     * sent is not a reason.
+     * sent is not a reason. On top of that: a repeating task that moved on, for what has no time of its own (a trigger).
      *
      * @param remindAt the time the notification was for, or null when it has none (then only "no longer open" counts).
      * @param task the task as the phone has it now, or null when it does not have it.
      * @param synced the phone fetched the tasks after the notification was shown. A task the phone does not know is
      *   only then really gone; before that it may be a task made elsewhere a moment ago.
+     * @param turn the time of the rhythm the notification is about, or null. Only a task that is on a later one makes it
+     *   old: the phone's copy may still be behind the server that sent it.
      */
-    fun stale(remindAt: Instant?, task: ReminderTask?, synced: Boolean): Boolean {
+    fun stale(remindAt: Instant?, task: ReminderTask?, synced: Boolean, turn: Instant? = null): Boolean {
         if (task == null) return synced
         if (task.done || task.deleted) return true
+        if (turn != null && task.turn != null && task.turn > turn) return true
         return remindAt != null && task.remindAt != remindAt
     }
 }

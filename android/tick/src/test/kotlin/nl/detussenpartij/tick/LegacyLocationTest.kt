@@ -203,7 +203,7 @@ class LegacyLocationTest {
         assertEquals("Task a", shadowOf(shown).contentTitle.toString())
         assertEquals("📍 Arrived at Work", shadowOf(shown).contentText.toString())
         assertEquals(Notify.CHANNEL, shown.channelId)
-        assertNotNull(shadowOf(nm).getNotification("a".hashCode()))
+        assertNotNull(shadowOf(nm).getNotification("a", 1))
         // It asked the server first whether the task is still open, then said the alert went off.
         assertEquals("GET /api/tasks", rig.server.lines().first())
         assertEquals(true, rig.server.task("a")!!.flagOf("location_notified"))

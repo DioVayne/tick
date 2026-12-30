@@ -225,6 +225,19 @@ class SwitchTest {
         assertEquals(1, there.getParcelableArray(TickDelegationService.ACTIVE_ONES)!!.size)
         call(TickDelegationService.CANCEL, args) { null }
         assertEquals(0, nm.activeNotifications.size)
+
+        // One of a task takes the place of the app's own, and rings also on top of the browser's one before it.
+        val id = "0a000000-0000-4000-8000-000000000001"
+        assertTrue(Notify.location(app, id, "52.0|4.9|200.0|enter", null, "Water the plants", "Arrived at Home"))
+        args.putString(TickDelegationService.TAG, "p#https://tick.example.com/#1hatrigger-$id")
+        args.putParcelable(TickDelegationService.NOTE, Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Water the plants").setOnlyAlertOnce(true).build())
+        call(TickDelegationService.NOTIFY, args, bundle)
+        fun tags() = nm.activeNotifications.map { it.tag }
+        val then = System.nanoTime() + 10_000_000_000
+        while (tags() != listOf("p#https://tick.example.com/#1hatrigger-$id") && System.nanoTime() < then) Thread.sleep(20)
+        assertEquals(listOf("p#https://tick.example.com/#1hatrigger-$id"), tags())
+        assertEquals(0, nm.activeNotifications.single().notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        nm.cancelAll()
         assertEquals("a call without anything in it", false, (call(TickDelegationService.NOTIFY, null, bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
     }
 }
