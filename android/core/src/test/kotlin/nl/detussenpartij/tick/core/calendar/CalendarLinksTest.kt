@@ -306,6 +306,13 @@ class CalendarLinksTest {
         assertNull("unticked by hand: called off", plan(phone, both, memory).memory.taking)
     }
 
+    @Test fun `taking over that could not be sent yet is not there twice`() {
+        val once = linked(feed("f", ago = 3 * day) to work)
+        val memory = LinkMemory(mapOf("1" to LinkMemory.Link("f", "Work", Via(here, ""))), taking = LinkMemory.Taking("1", "f", added = true))
+        for (own in listOf(null, emptyMap(), mapOf("2" to "x"))) assertTrue("$own", plan(phone, once, memory, ticked = setOf("1"), own = own).rows.getValue("1").unsent)
+        assertFalse(plan(phone, linked(feed("mine", ago = 0) to work, feed("f", ago = 3 * day) to work), memory, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.getValue("1").unsent)
+    }
+
     @Test fun `what is remembered is read back, and rubbish is nothing`() {
         val m = LinkMemory(
             mapOf("1" to LinkMemory.Link("f", "Work", Via(here, "")), "2" to LinkMemory.Link("g", "", Via(null, "x.test"), 3, 7)),

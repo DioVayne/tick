@@ -121,6 +121,7 @@ enum class Take {
  * @property takeFrom the moment from which one tap can do it, when it stays as silent as it is.
  * @property missing so many appointments of this phone are not in Tick; [apart] when that has been so for a while.
  * @property failed taking over was tried, and the other calendar could not be removed.
+ * @property unsent taking over is under way, but this phone could not send it yet: ticked, and in Tick only once.
  */
 data class CalendarLink(
     val kind: Kind,
@@ -136,6 +137,7 @@ data class CalendarLink(
     val missing: Int = 0,
     val apart: Boolean = false,
     val failed: Boolean = false,
+    val unsent: Boolean = false,
 ) {
     enum class Kind {
         /** In Tick through something else; this phone does not send it. */
@@ -264,6 +266,7 @@ class LinkPlan private constructor(val rows: Map<String, CalendarLink>, val stal
                     missing = missing,
                     apart = since != null && now - since >= APART_MS,
                     failed = taking?.refused == true,
+                    unsent = ticked && taking != null && facts.own?.containsKey(cal) != true,
                 )
             }
             val told = links.values.mapTo(HashSet()) { it.feed }

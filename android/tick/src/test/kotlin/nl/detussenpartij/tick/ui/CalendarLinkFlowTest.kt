@@ -93,6 +93,22 @@ class CalendarLinkFlowTest {
         }
     }
 
+    @Test fun `taking over without a connection - it says that sending did not work, not that it is there twice`() {
+        val sample = LinkSample { calendars.link(workName, work, device = here, ago = 3 * LinkSample.DAY) }
+        on(sample, page) {
+            until("the warning") { all().any { s(R.string.nat_phonecal_quiet, "3") in it } }
+            sample.tick.server.offline = true
+            click(s(R.string.nat_phonecal_take))
+            until("said in the row") { all().any { s(R.string.nat_phonecal_take_not_sent) + "\n" in it } }
+            assertTrue("${all()}", all().none { s(R.string.nat_phonecal_twice, via(sample)) in it })
+            // The row, not its switch, which has the same name.
+            click(all().first { s(R.string.nat_phonecal_take_not_sent) + "\n" in it })
+            until("the window") { has(s(R.string.nat_phonecal_in_title, "Work")) }
+            assertFalse(has(s(R.string.nat_phonecal_twice_title, "Work")) || has(s(R.string.nat_phonecal_twice_text, via(sample))))
+            assertTrue("it can be called off", has(s(R.string.nat_phonecal_remove)))
+        }
+    }
+
     /** Somebody went to the page Linked calendars to unlink Work, for this phone to take it over; the page of the Tick lies over Settings. */
     private fun onLinkedPage(act: AppStage.(LinkSample, CalendarTick.Feed, BackStack) -> Unit) {
         lateinit var old: CalendarTick.Feed
