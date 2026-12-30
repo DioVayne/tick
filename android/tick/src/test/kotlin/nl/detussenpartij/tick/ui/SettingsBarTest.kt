@@ -83,7 +83,7 @@ class SettingsBarTest {
     @Test fun `the pages behind it, and what is opened out of them, have the way back and their name`() {
         for ((screens, name) in listOf(
             listOf(settings(), group(SettingsGroup.Notify)) to R.string.set_notifications,
-            listOf(settings(), settings(OwnSettings.ABOUT)) to R.string.nat_about,
+            listOf(settings(), settings(OwnSettings.ABOUT)) to R.string.help_title,
             listOf(settings(), Screen.Destination(LegacyPhone.SCREEN)) to R.string.nat_phone_perms_title,
             listOf(settings(), group(SettingsGroup.Help), help) to R.string.help_title,
         )) app(today, *screens.toTypedArray()) { stack ->

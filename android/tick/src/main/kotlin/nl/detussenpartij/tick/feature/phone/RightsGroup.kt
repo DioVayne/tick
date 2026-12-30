@@ -37,7 +37,6 @@ import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.feature.LocalSettingsOpen
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
-import nl.detussenpartij.tick.feature.settings.SettingsBlocks
 
 /**
  * Which rows [RightsGroup] shows: what is missing when the screen is opened or the app comes back. What is solved goes at
@@ -81,7 +80,7 @@ internal fun RightsGroup() {
     val now = first?.let(watch::rights) ?: watch.rights
     // A feature that is switched on beside this list, on a tablet, may add what it needs.
     val rows = look.rows(watch.opening to watch.enabled, watch.complete, now)
-    if (rows.isNotEmpty()) RightsGroupContent(rows, onGo = { watch.go(it) }, onLeave = { BatteryChoice.leave(context) }) { open(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Phone)) }
+    if (rows.isNotEmpty()) RightsGroupContent(rows, onGo = { watch.go(it) }, onLeave = { BatteryChoice.leave(context) }) { open(Dest.SETTINGS, SettingsGroup.Phone.arg) }
 }
 
 /** At most this many with their own button; location is the last, so that is the one behind "1 more thing". */

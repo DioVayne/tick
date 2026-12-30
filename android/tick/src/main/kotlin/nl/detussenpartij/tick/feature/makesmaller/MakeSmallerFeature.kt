@@ -8,8 +8,8 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.feature.ai.AiSwitch
-import nl.detussenpartij.tick.feature.ai.aiSection
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.aiSection
 
 /**
  * Split with AI (test feature "makesmaller", public/makesmaller.js): a button in the heading "Subtasks" of an open task.

@@ -11,10 +11,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.core.data.featureOn
-import nl.detussenpartij.tick.core.data.LocalFeatures
-import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.BarMark
 import nl.detussenpartij.tick.core.feature.ColumnPart
@@ -29,6 +26,7 @@ import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.tidyOnAccount
 
 /**
  * Tidy up (public/manager.js; the web app called it the Tickmanager): tasks that were not looked at for a long time come
@@ -51,7 +49,7 @@ object ManagerFeature : Feature {
     override fun available(ctx: FeatureContext): Boolean = shown(ctx.server) || ctx.server.flag(AccountSettings.SERVER_FLAG)
 
     /** Is Tidy up on for the account? Yes until the server says no, as `CONFIG.tickmanager !== false`. */
-    internal fun shown(server: ServerConfig): Boolean = server.flags[FLAG] != false
+    internal fun shown(server: ServerConfig): Boolean = tidyOnAccount(server)
 
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
@@ -82,7 +80,7 @@ object ManagerFeature : Feature {
             content = { ManagerScreen() },
             backTo = { stringResource(R.string.mgr_back_card) },
             mark = { managerMark() },
-            offered = { shownNow() },
+            offered = { tidyOnAccount() },
         ),
         // The round stands in the page: its title bar stays, the bottom bar is away while there is a card. Going back stops it.
         Destination(
@@ -99,25 +97,12 @@ object ManagerFeature : Feature {
 
     /** Beside a list, above the appointments of today; not beside its own page, which has the same button. */
     override fun columnParts() = listOf(
-        ColumnPart(id = "manager-start", order = 20, above = true, shows = { page -> if (page == DEST || !shownNow()) false else staleCount()?.let { true } }, content = { alone, _ -> ManagerCard(alone) }),
+        ColumnPart(id = "manager-start", order = 20, above = true, shows = { page -> if (page == DEST || !tidyOnAccount()) false else staleCount()?.let { true } }, content = { alone, _ -> ManagerCard(alone) }),
     )
 
     const val DEST = Dest.MANAGER
     const val ROUND = "manager-round"
-    private const val FLAG = "tickmanager"
 }
-
-/** Is Tidy up on for the account right now? Follows the setting the moment it is changed. */
-@Composable
-private fun shownNow(): Boolean {
-    val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
-    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(start)
-    return ManagerFeature.shown(config)
-}
-
-/** Is Tidy up there: on for the account and on this phone? For what only works with it. */
-@Composable
-internal fun tidyOn(): Boolean = featureOn("manager") && shownNow()
 
 /** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon (the full orange in the drawer). */
 @Composable

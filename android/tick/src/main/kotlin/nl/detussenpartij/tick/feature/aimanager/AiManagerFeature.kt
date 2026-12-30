@@ -10,9 +10,9 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.logic.AiSort
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.feature.ai.AiSwitch
-import nl.detussenpartij.tick.feature.manager.tidyOn
-import nl.detussenpartij.tick.feature.ai.aiSection
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.tidyOn
+import nl.detussenpartij.tick.aiSection
 
 /**
  * Tidy up with the help of the AI (test feature "aimanager", public/aimanager.js). Tidy up (feature `manager`) then

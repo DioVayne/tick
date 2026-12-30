@@ -502,7 +502,7 @@ class AiFlowTest {
             app(ai, Screen.Destination(Dest.SETTINGS, "ai"), lang = lang) { stack ->
                 val names = listOf(R.string.ai_f_smaller, R.string.ai_f_duration, R.string.ai_f_manager).map { s(it) }
                 for (name in names) assertTrue("$name: ${all()}", switchedOn(name) == true)
-                assertTrue(all().toString(), has(if (lang == "nl") "62.400 van 100.000 tokens vandaag" else "62,400 of 100,000 tokens today"))
+                assertTrue(all().toString(), has(if (lang == "nl") "62% van vandaag gebruikt" else "62% of today used"))
                 assertTrue(all().toString(), all().any { "00:00" in it })
                 click(names[1])
                 assertFalse(ai.tick.features.isEnabled("aiduration"))

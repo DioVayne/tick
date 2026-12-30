@@ -34,45 +34,11 @@ import nl.detussenpartij.tick.core.design.FactRow
 import nl.detussenpartij.tick.core.design.RowBox
 import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.RowHeading
-import nl.detussenpartij.tick.core.design.SplitRow
-import nl.detussenpartij.tick.core.design.SwitchRow
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.core.feature.Feature
-import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.taskedit.rememberTickZone
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.logic.AiBudget
-import nl.detussenpartij.tick.feature.aimanager.AiManagerFeature
-import nl.detussenpartij.tick.feature.manager.tidyOn
-
-/**
- * The row of a feature that uses AI, on the page "AI features": the same switch as in the list of features, so one that
- * is off on this phone can be put on again here ([SettingsSection.stays]).
- */
-internal fun aiSection(id: String, title: Int, order: Int, words: Int, content: @Composable () -> Unit) =
-    SettingsSection(id = id, title = title, group = SettingsGroup.Ai, order = order, words = words, stays = true, content = content)
-
-/**
- * The switch of [feature] on the page "AI features"; it counts on this phone only.
- *
- * @param rests why it cannot work now whatever its switch says ("Works once Tidy up is on"): then it is drawn off and
- *   rests, and what was chosen is kept.
- * @param needs what the phone must allow first, while it is on; a tap on the words then asks for it ([onAllow]).
- */
-@Composable
-internal fun AiSwitch(feature: Feature, state: String?, rests: String? = null, needs: String? = null, onAllow: () -> Unit = {}) {
-    val features = LocalFeatures.current ?: return
-    val enabled by features.enabledFlow.collectAsState()
-    val on = feature in enabled
-    val name = feature.name?.invoke() ?: feature.id
-    val change: (Boolean) -> Unit = { features.context.user.set(feature.id, it) }
-    when {
-        rests != null -> SwitchRow(name, false, rests, enabled = false, onChange = change)
-        on && needs != null -> SplitRow(name, state, true, onOpen = onAllow, warning = needs, opens = stringResource(R.string.nat_phone_perm_allow), onChange = change)
-        else -> SwitchRow(name, on, state, onChange = change)
-    }
-}
+import nl.detussenpartij.tick.tidyOn
 
 /** What was used of the budget of today, under the switches. */
 @Composable
@@ -102,7 +68,7 @@ internal fun aiLine(): String {
     val features = LocalFeatures.current ?: return ""
     val enabled by features.enabledFlow.collectAsState()
     val tidy = tidyOn()
-    val on = remember(enabled, tidy) { features.switchable().count { it.id in AiFeature.FLAGS && it in enabled && (it.id != AiManagerFeature.id || tidy) } }
+    val on = remember(enabled, tidy) { features.switchable().count { it.id in AiFeature.FLAGS && it in enabled && (it.id != "aimanager" || tidy) } }
     return if (on == 0) stringResource(R.string.nat_now_off) else stringResource(R.string.nat_ai_on, on.toString())
 }
 

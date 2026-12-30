@@ -78,8 +78,8 @@ internal object SettingsBlocks {
         SettingsHeading.App -> R.string.nat_head_app
     }
 
-    /** The argument of `Dest.SETTINGS` that opens [group]. No section has such an id: theirs have no dash. */
-    fun arg(group: SettingsGroup): String = "group-" + group.name.lowercase()
+    /** The argument of `Dest.SETTINGS` that opens [group]. */
+    fun arg(group: SettingsGroup): String = group.arg
 
     /** The argument of `Dest.SETTINGS` that opens the page with the switches of the features at the one of [featureId]. */
     fun featureArg(featureId: String): String = FEATURE + featureId

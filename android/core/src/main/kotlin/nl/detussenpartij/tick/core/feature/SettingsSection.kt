@@ -45,7 +45,10 @@ enum class SettingsGroup {
     Advanced,
 
     /** How things work, what is new, which version this is. */
-    Help,
+    Help;
+
+    /** The argument of `Dest.SETTINGS` that opens this group. No section has such an id: theirs have no dash. */
+    val arg: String get() = "group-" + name.lowercase()
 }
 
 /**

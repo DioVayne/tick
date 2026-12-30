@@ -62,4 +62,7 @@ object Dest {
 
     /** Logging in: what the shell shows while nobody is logged in. The argument is the address the build is fixed on, or empty. */
     const val LOGIN = "login"
+
+    /** A page of the web app, by its id. */
+    const val WEB = "web"
 }

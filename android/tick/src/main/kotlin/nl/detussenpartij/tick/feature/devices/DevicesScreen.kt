@@ -49,8 +49,6 @@ import nl.detussenpartij.tick.core.data.offered
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.nav.LocalNavigator
-import nl.detussenpartij.tick.feature.settings.SettingsBlocks
-import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 
 /** How the screen stands. */
 internal sealed interface DevicesView {
@@ -190,8 +188,8 @@ internal fun DevicesScreen() {
             }
         },
         onLogin = rememberRelogin(),
-        onThisPhone = { nav.open(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Phone)) },
-        onRevoke = if (offered(WebPagesFeature.WEB)) ({ nav.open(WebPagesFeature.WEB, "advanced") }) else null,
+        onThisPhone = { nav.open(Dest.SETTINGS, SettingsGroup.Phone.arg) },
+        onRevoke = if (offered(Dest.WEB)) ({ nav.open(Dest.WEB, "advanced") }) else null,
     )
 }
 

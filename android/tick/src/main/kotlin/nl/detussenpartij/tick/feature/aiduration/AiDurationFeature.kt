@@ -16,8 +16,8 @@ import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncRound
 import nl.detussenpartij.tick.logic.TaskDuration
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.feature.ai.AiSwitch
-import nl.detussenpartij.tick.feature.ai.aiSection
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.aiSection
 
 /**
  * How long a task takes (test feature "aiduration", public/aiduration.js): behind the time in the row of an open task,

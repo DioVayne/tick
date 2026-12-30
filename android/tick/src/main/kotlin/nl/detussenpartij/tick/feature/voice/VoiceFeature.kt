@@ -22,8 +22,8 @@ import nl.detussenpartij.tick.PhoneCheck
 import androidx.compose.runtime.collectAsState
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.data.LocalFeatures
-import nl.detussenpartij.tick.feature.ai.AiSwitch
-import nl.detussenpartij.tick.feature.ai.aiSection
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.aiSection
 import nl.detussenpartij.tick.rememberPhoneAsk
 import nl.detussenpartij.tick.VoiceInApp
 import nl.detussenpartij.tick.core.data.TickRepository

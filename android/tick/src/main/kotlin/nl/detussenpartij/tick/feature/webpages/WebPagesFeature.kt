@@ -16,6 +16,7 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.PlaceMap
@@ -74,7 +75,7 @@ object WebPagesFeature : Feature {
     override val userSwitchable = false
 
     /** The destination; the argument is a [WebPageEntry.id]. */
-    const val WEB = "web"
+    const val WEB = Dest.WEB
 
     /** The server's yes in `GET /api/config`: this Tick can open its pages for the app (src/weblogin.ts). */
     const val SERVER_FLAG = "webLogin"
