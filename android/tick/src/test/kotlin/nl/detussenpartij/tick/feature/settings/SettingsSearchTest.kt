@@ -73,7 +73,7 @@ class SettingsSearchTest {
         for (lang in listOf("en", "nl")) {
             val entries = entries(lang)
             for ((query, id) in words) {
-                if (BuildConfig.PLAY_STORE && id in listOf("road", "voice", "updates")) continue
+                if (BuildConfig.PLAY_STORE && id in listOf("road", "voice", "ai.budget", "updates")) continue
                 assertTrue("$lang: \"$query\" finds $id: ${entries.ids(query)}", id in entries.ids(query))
             }
         }
