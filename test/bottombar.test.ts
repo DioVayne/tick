@@ -52,7 +52,8 @@ describe('balk onderin (bottombar)', () => {
     expect(alone).toBeGreaterThan(own);
     const js = await (await call('/bottombar.js')).text();
     expect(js).toContain('mgr.hidden = !reviewPrefsOf(CONFIG).on;');
-    expect(js).toContain('bb-manager');
+    expect(js).toContain("const mgr = item('manager', ");
+    expect(js).toContain('class: `bb-item bb-${key}`');
   });
 
   // Q-34: na terug (Android) is het toetsenbord dicht maar staat de cursor nog in het veld; dan hoort de balk terug.
