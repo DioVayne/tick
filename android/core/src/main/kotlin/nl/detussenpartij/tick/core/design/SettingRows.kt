@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
@@ -167,6 +166,7 @@ fun InfoLine(text: String, modifier: Modifier = Modifier) {
  * @param action a tap does something here and now ("Add place", "Refresh now"): the title and its icon in the colour of a link.
  * @param enabled false: it rests (no connection); [state] then says why.
  * @param live the second line is read out when it changes: the answer to a tap on the row itself.
+ * @param both [state] stays there above the [warning].
  */
 @Composable
 fun OpenRow(
@@ -181,6 +181,7 @@ fun OpenRow(
     action: Boolean = false,
     enabled: Boolean = true,
     live: Boolean = false,
+    both: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -188,7 +189,7 @@ fun OpenRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowFront(icon, enabled, action)
-        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, action = action, chosen = selected || lit(), live = live)
+        RowWords(marked ?: AnnotatedString(title), state, enabled = enabled, danger = danger, warning = warning, action = action, chosen = selected || lit(), both = both, live = live)
         if (dot != null) Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(TickTheme.colors.accent).semantics { contentDescription = dot })
     }
 }
@@ -230,6 +231,7 @@ fun SwitchRow(title: String, on: Boolean, state: String? = null, icon: RowIcon? 
  *
  * @param opens what a tap on the words opens, for a screen reader ("opens Notifications"); null: only the words.
  * @param enabled false: both rest; [state] then says why.
+ * @param switchEnabled false: only the switch rests (it cannot be changed now), the words still open.
  */
 @Composable
 fun SplitRow(
@@ -241,6 +243,7 @@ fun SplitRow(
     warning: String? = null,
     enabled: Boolean = true,
     opens: String? = null,
+    switchEnabled: Boolean = enabled,
     onChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.surface().height(IntrinsicSize.Min).heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
@@ -253,10 +256,10 @@ fun SplitRow(
         }
         Box(Modifier.width(1.dp).height(32.dp).background(mix(TickTheme.colors.line, TickTheme.colors.muted, 0.2f)))
         Box(
-            Modifier.fillMaxHeight().widthIn(min = 64.dp).toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            Modifier.fillMaxHeight().widthIn(min = 64.dp).toggleable(value = on, enabled = switchEnabled, role = Role.Switch, onValueChange = onChange)
                 .semantics { contentDescription = title }.padding(start = 14.dp, end = ROW_INSET),
             contentAlignment = Alignment.Center,
-        ) { TickSwitch(on, enabled = enabled) }
+        ) { TickSwitch(on, enabled = switchEnabled) }
     }
 }
 
@@ -326,9 +329,10 @@ fun <T> ChoiceWindow(
  *
  * @param warning why it is off although it was turned on ("Still needed: location").
  * @param state what being off, or on, means ("Off. You get no notification at your places."), when that has to be said.
+ * @param enabled false: it cannot be changed now; [state] then says why.
  */
 @Composable
-fun LargeSwitch(title: String, on: Boolean, warning: String? = null, state: String? = null, onChange: (Boolean) -> Unit) {
+fun LargeSwitch(title: String, on: Boolean, warning: String? = null, state: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val colors = TickTheme.colors
     val shape = RoundedCornerShape(28.dp)
     Row(
@@ -336,13 +340,13 @@ fun LargeSwitch(title: String, on: Boolean, warning: String? = null, state: Stri
             .fillMaxWidth()
             .clip(shape)
             .background(if (lit()) colors.sel else mix(colors.card, colors.accent, if (colors.isDark) 0.14f else 0.16f))
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = 72.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowWords(AnnotatedString(title), state, warning = warning)
-        TickSwitch(on, Modifier.padding(start = 12.dp))
+        RowWords(AnnotatedString(title), state, enabled = enabled, warning = warning)
+        TickSwitch(on, Modifier.padding(start = 12.dp), enabled)
     }
 }
 

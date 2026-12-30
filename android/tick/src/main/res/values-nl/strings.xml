@@ -494,7 +494,7 @@
     <!-- {when} -->
     <string name="nat_placecheck_status_arrived_unlocked">Laatste proef: aangekomen %1$s, maar het scherm was niet op slot. Probeer het nog eens met het scherm op slot.</string>
     <string name="nat_placecheck_status_blocked">Laatste proef: de melding kon niet getoond worden, want meldingen van Tick of Locatiemeldingen staan uit.</string>
-    <string name="nat_placecheck_status_missing">Laatste proef: er kwam geen melding. Waarschijnlijk stopt je telefoon Tick op de achtergrond. Volg de stappen bij Batterij in Instellingen en probeer het opnieuw.</string>
+    <string name="nat_placecheck_status_missing">Laatste proef: er kwam geen melding. Waarschijnlijk stopt je telefoon Tick op de achtergrond. Volg de stappen bij Batterij, onder Toestemmingen, en probeer het opnieuw.</string>
     <string name="nat_placecheck_status_none">Nog geen proef gedaan.</string>
     <string name="nat_placecheck_status_waiting">Wacht op de proefmelding…</string>
     <string name="nat_placecheck_title">Proefmelding</string>
@@ -633,7 +633,7 @@
     <string name="lists_back">‹ Terug</string>
     <string name="ui_list_name">Naam van de lijst</string>
     <string name="ui_new_list_name">Naam van de nieuwe lijst</string>
-    <string name="slist_clear">Opruimen</string>
+    <string name="slist_clear">Weghalen</string>
     <!-- {n} -->
     <string name="slist_cleared">%1$s taken naar de prullenbak.</string>
     <string name="slist_cleared_one">1 taak naar de prullenbak.</string>
@@ -675,8 +675,8 @@
     <string name="nat_move_to_list">Naar lijst verplaatsen…</string>
     <string name="nat_move_up">Omhoog verplaatsen</string>
     <string name="nat_move_down">Omlaag verplaatsen</string>
-    <string name="nat_clear_done">Afgeronde taken opruimen</string>
-    <string name="nat_clear_done_title">Afgeronde taken opruimen?</string>
+    <string name="nat_clear_done">Afgeronde taken weghalen</string>
+    <string name="nat_clear_done_title">Afgeronde taken weghalen?</string>
     <!-- {n}, {name} -->
     <string name="nat_clear_done_text">De %1$s afgeronde taken in \"%2$s\" gaan naar de prullenbak.</string>
     <!-- {name} -->
@@ -829,7 +829,6 @@
     <string name="nat_preview_person">Sanne</string>
     <string name="nat_quick_title">Snel toevoegen</string>
     <string name="nat_quick_help">Een klein venster voor een nieuwe taak, zonder Tick te openen: via de plus van de widget, door het app-icoon ingedrukt te houden, of door vanuit een andere app een tekst of link met Tick te delen.</string>
-    <string name="nat_quick_open">Nu een taak toevoegen</string>
     <string name="nat_quick_hint">Nieuwe taak...</string>
     <string name="nat_quick_added">Toegevoegd</string>
     <!-- {title} -->
@@ -965,7 +964,7 @@
     <string name="nat_cal_day_empty">Niets op deze dag.</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">Geen verbinding. Dit zijn de afspraken van %1$s.</string>
-    <string name="mgr_title">Tickmanager</string>
+    <string name="mgr_title">Opruimen</string>
     <!-- {n} -->
     <string name="mgr_count">%1$s taken zijn al een tijd niet bekeken</string>
     <string name="mgr_count_one">1 taak is al een tijd niet bekeken</string>
@@ -1120,7 +1119,7 @@
     <string name="nat_voice_kept_text">Wat je insprak staat nog op deze telefoon. Zal Tick er taken van maken?</string>
     <string name="nat_voice_kept_go">Maak taken</string>
     <string name="nat_voice_kept_later">Later</string>
-    <string name="nat_voice_help">De microfoon in de balk “Nieuwe taak…”, in de kaart voor een nieuwe taak en in Snel toevoegen (de plus van de widget). Zeg een of meer taken; Tick laat zien wat het ervan maakte, en er komt niets bij tot je op Opslaan tikt.</string>
+    <string name="nat_voice_help">De microfoon staat in de balk “Nieuwe taak…”, in de kaart voor een nieuwe taak en in Snel toevoegen. Zeg een of meer taken. Tick laat zien wat het ervan maakte; er komt niets bij tot je op Opslaan tikt. Hooguit een minuut, en alleen met verbinding.</string>
     <string name="nat_update_channel">App-updates</string>
     <!-- {version} -->
     <string name="nat_update_title">Tick %1$s is beschikbaar</string>
@@ -1132,7 +1131,6 @@
     <string name="nat_update_failed">Kon niet kijken of er een update is: %1$s</string>
     <string name="nat_update_download">Downloaden</string>
     <string name="nat_update_busy">Bezig met zoeken…</string>
-    <string name="nat_update_help">Eén keer per dag kijkt Tick of er een nieuwere versie van de app is en meldt dat. Er wordt niets gedownload tot je tikt.</string>
     <string name="nat_pair_failed">Koppelen mislukt. Probeer het opnieuw in Tick.</string>
     <!-- {host} -->
     <string name="nat_pair_confirm_title">Verbinden met %1$s?</string>
@@ -1146,8 +1144,6 @@
     <!-- {host} -->
     <string name="nat_pair_relink_text">De Tick-app gaat het account gebruiken waarmee je nu bent ingelogd op %1$s. Ga alleen verder als je dit zelf deed, in Tick op deze telefoon.</string>
     <string name="nat_phone_perms_title">Toestemmingen</string>
-    <string name="nat_phone_perms_ok">Alles wat de functies die je gebruikt nodig hebben, is toegestaan.</string>
-    <string name="nat_phone_perms_note">Alleen wat de functies die aan staan nodig hebben. Zet je een functie uit in Instellingen, dan verdwijnt haar regel.</string>
     <string name="nat_phone_perm_ok">Toegestaan</string>
     <string name="nat_phone_perm_missing">Niet toegestaan</string>
     <string name="nat_phone_perm_allow">Toestaan</string>
@@ -1164,21 +1160,16 @@
     <string name="nat_phone_perm_calendar">Agenda</string>
     <string name="nat_phone_perm_calendar_for">Voor de agenda\'s van deze telefoon. Tick leest alleen.</string>
     <string name="nat_phone_perm_microphone">Microfoon</string>
-    <string name="nat_phone_perm_microphone_for">Voor taken inspreken in Snel toevoegen.</string>
+    <string name="nat_phone_perm_microphone_for">Voor Taken inspreken.</string>
     <string name="nat_phone_perm_battery">Batterij: onbeperkt</string>
     <string name="nat_phone_perm_battery_for">Zodat Android herinneringen, locatiemeldingen en de widget niet vertraagt.</string>
     <string name="nat_phone_mic_hint">Sta “Microfoon” toe bij Rechten</string>
-    <string name="nat_phone_sync_title">Verversen</string>
     <string name="nat_phone_refresh">Nu verversen</string>
-    <string name="nat_phone_waiting_none">Alles wat je veranderde is verstuurd.</string>
     <string name="nat_phone_waiting_one">1 wijziging wacht nog op versturen.</string>
     <!-- {n} -->
     <string name="nat_phone_waiting_many">%1$s wijzigingen wachten nog op versturen.</string>
     <string name="nat_phone_build_general">De algemene app (niet uit Google Play).</string>
     <string name="nat_phone_build_play">De app uit Google Play.</string>
-    <string name="nat_phone_missing_one">De telefoon staat 1 ding nog niet toe</string>
-    <!-- {n} -->
-    <string name="nat_phone_missing_many">De telefoon staat %1$s dingen nog niet toe</string>
     <string name="nat_phone_leave">Zo laten</string>
     <string name="nat_need_title">Dit moet nog aan</string>
     <string name="nat_need_more">Nog 1 ding</string>
@@ -1255,7 +1246,7 @@
     <!-- {n} -->
     <string name="slist_clear_text">De %1$s afgevinkte taken gaan voor iedereen in de lijst naar de prullenbak.</string>
     <string name="slist_clear_text_one">De afgevinkte taak gaat voor iedereen in de lijst naar de prullenbak.</string>
-    <string name="slist_clear_title">Afgevinkte taken opruimen?</string>
+    <string name="slist_clear_title">Afgevinkte taken weghalen?</string>
     <string name="slist_close">Sluiten</string>
     <string name="slist_delete">Verwijderen…</string>
     <!-- {list}, {names} -->
@@ -1564,7 +1555,7 @@
     <string name="help_group_together">Samen</string>
     <string name="help_group_back">Terughalen</string>
     <string name="help_bar_h">Balk onderin</string>
-    <string name="help_bar">Op de telefoon (rechtop): Vandaag (Taken als je op Vandaag bent), Agenda, + voor een nieuwe taak, Opruimen (de Tickmanager) en Meer. Hij gaat even opzij terwijl je typt of een taak open hebt.</string>
+    <string name="help_bar">Op de telefoon (rechtop): Vandaag (Taken als je op Vandaag bent), Agenda, + voor een nieuwe taak, Opruimen en Meer. Hij gaat even opzij terwijl je typt of een taak open hebt.</string>
     <string name="help_menu_h">Menu</string>
     <string name="help_menu">Opent je lijsten, Kalender, Afgerond, Prullenbak, Instellingen en deze help; op de telefoon is dat Meer in de balk onderin, op een breed scherm staan ze altijd links.</string>
     <string name="help_today_h">Vandaag</string>
@@ -1579,8 +1570,7 @@
     <string name="help_drag_h">Slepen</string>
     <string name="help_swipe_h">Vegen</string>
     <string name="help_swipe">Veeg op je telefoon een taak naar links om hem te verwijderen, of naar rechts om hem in een andere lijst te zetten.</string>
-    <string name="help_manager_h">Tickmanager</string>
-    <string name="help_manager">Opruimen in de balk onderin (op een tablet de oranje bliksemknop, op een breed scherm Tickmanager onder Inbox) haalt taken terug waar je al een tijd niet naar keek, een voor een: inplannen, bovenaan, laten staan of weg. Uit te zetten in Instellingen.</string>
+    <string name="help_manager_h">Opruimen</string>
     <string name="help_remind_h">Herinnering</string>
     <string name="help_remind">Met het belletje kies je een datum en tijd; Tick stuurt je dan een melding.</string>
     <string name="help_quickdate_h">Datum in je tekst</string>
@@ -1769,7 +1759,7 @@
     <string name="nat_welcome_step">Stap %1$s van %2$s</string>
     <string name="nat_welcome_skip">Overslaan</string>
     <string name="nat_welcome_later">Alles overslaan</string>
-    <string name="nat_welcome_end">Dat was alles. Later wijzigen kan in Instellingen, bij Deze telefoon › Toestemmingen.</string>
+    <string name="nat_welcome_end">Dat was alles. Later wijzigen kan in Instellingen, bij Toestemmingen.</string>
     <string name="nat_line_welcome">Een korte rondgang langs wat deze telefoon moet toestaan, één keer na het inloggen.</string>
     <string name="nat_set_search">Zoek een instelling</string>
     <string name="nat_set_search_none">Geen instelling gevonden. Probeer een ander woord.</string>
@@ -1784,9 +1774,6 @@
     <string name="nat_head_check">Controleren</string>
     <string name="nat_head_your_places">Jouw plekken</string>
     <string name="nat_head_on_phone">Op deze telefoon</string>
-    <string name="nat_head_adding">Toevoegen</string>
-    <string name="nat_head_smart">Slim</string>
-    <string name="nat_head_placecheck">Locatiemeldingen controleren</string>
     <string name="nat_use_notify">Meldingen gebruiken</string>
     <string name="nat_use_places">Locatiemeldingen gebruiken</string>
     <string name="nat_use_widget">Widget gebruiken</string>
@@ -1798,8 +1785,6 @@
     <string name="nat_counter">Teller bij Vandaag</string>
     <string name="nat_linked_cal">Gekoppelde agenda\'s</string>
     <string name="nat_linked_cal_note">Kleuren, bezet of vrij, nieuwe toevoegen</string>
-    <string name="nat_quick_from">Zonder Tick te openen</string>
-    <string name="nat_voice_from">Met de microfoon bij een nieuwe taak</string>
     <string name="nat_now_off">Uit</string>
     <string name="nat_now_notify_off">Staan uit op deze telefoon</string>
     <string name="nat_now_theme_auto">Automatisch licht of donker</string>
@@ -1827,7 +1812,7 @@
     <string name="nat_about_tasks">Toevoegen en afvinken</string>
     <string name="nat_about_widget">Je taken op je startscherm</string>
     <string name="nat_about_time">Week, dag en tijdzone</string>
-    <string name="nat_about_phone">Toestemmingen en batterij</string>
+    <string name="nat_about_phone">Wat Tick mag op deze telefoon</string>
     <string name="nat_about_advanced">Koppelingen en onderdelen</string>
     <string name="nat_about_help">Uitleg en wat er nieuw is</string>
     <string name="nat_head_road">Onderweg</string>
@@ -1867,8 +1852,6 @@
     <string name="nat_info_celebrate_tidy">Bij afvinken en Opruimen gelden op al je apparaten.</string>
     <string name="nat_info_widget">Zo zet je hem neer: houd je startscherm ingedrukt, kies Widgets en dan Tick.</string>
     <string name="nat_info_ai">Deze functies delen één tegoed per dag. De schakelaars gelden alleen op deze telefoon, niet in je browser.</string>
-    <string name="nat_info_voice">Hooguit een minuut, en alleen met verbinding.</string>
-    <string name="nat_info_placecheck">Vergrendel je telefoon na het tikken en wacht. Zo zie je of meldingen doorkomen; je locatie wordt niet gecontroleerd.</string>
     <string name="nat_info_geolog">Kwam een melding niet, dan staat hier meestal waarom. Alles blijft op deze telefoon.</string>
     <string name="nat_info_browsers">Tik op een browser om hem te verwijderen.</string>
     <string name="nat_overdue">Verlopen taken</string>
@@ -1880,11 +1863,69 @@
     <string name="nat_test_off">Zet eerst meldingen aan</string>
     <string name="nat_road_row">Kijkt vaker waar je bent als je rijdt of fietst</string>
     <string name="nat_drive_row">Groot, eenvoudig scherm in de auto</string>
-    <string name="nat_tidy_row">Haalt oude taken een voor een terug</string>
     <!-- {n} -->
     <string name="nat_ai_on">%1$s aan</string>
-    <string name="nat_placecheck_row">Komt na 15 seconden, ook met het scherm op slot</string>
-    <string name="nat_update_row">Zoeken naar een nieuwe versie</string>
+    <!-- {n} -->
+    <string name="nat_tidy_days">Taken waar je %1$s dagen niet naar keek</string>
+    <string name="nat_tidy_days_one">Taken waar je 1 dag niet naar keek</string>
+    <string name="nat_off_here">Uit op deze telefoon</string>
+    <string name="nat_use_tidy">Opruimen gebruiken</string>
+    <string name="nat_use_tidy_note">Je bekijkt oude taken één voor één. Jij kiest wat ermee gebeurt.</string>
+    <string name="nat_tidy_go">Naar Opruimen</string>
+    <!-- {n} -->
+    <string name="nat_tidy_old">%1$s oude taken</string>
+    <string name="nat_tidy_old_one">1 oude taak</string>
+    <string name="nat_tidy_old_none">Geen oude taken</string>
+    <string name="nat_tidy_when">Wanneer is een taak oud?</string>
+    <string name="nat_tidy_new">Nieuwe taak</string>
+    <!-- {n} -->
+    <string name="nat_tidy_new_after">Na %1$s dagen</string>
+    <string name="nat_tidy_new_after_one">Na 1 dag</string>
+    <string name="nat_tidy_seen">Taak die je al bekeek</string>
+    <!-- {n} -->
+    <string name="nat_tidy_seen_after">Na %1$s dagen weer</string>
+    <string name="nat_tidy_seen_after_one">Na 1 dag weer</string>
+    <string name="nat_tidy_new_pick">Nieuwe taak is oud na</string>
+    <string name="nat_tidy_seen_pick">Bekeken taak is weer oud na</string>
+    <!-- {n} -->
+    <string name="nat_days">%1$s dagen</string>
+    <string name="nat_days_one">1 dag</string>
+    <string name="nat_days_other">Ander aantal…</string>
+    <string name="nat_days_field">Aantal dagen, 1 tot en met 365</string>
+    <string name="nat_tidy_lists">Welke lijsten doen mee?</string>
+    <string name="nat_tidy_foot">Vastgepinde en herhalende taken doen niet mee. Dit geldt op al je apparaten.</string>
+    <string name="nat_quick_stay">Snel toevoegen open houden</string>
+    <string name="nat_quick_stay_note">Het venster blijft open voor je volgende taak</string>
+    <string name="nat_ai_needs_tidy">Werkt pas als Opruimen aan staat</string>
+    <!-- {pct} -->
+    <string name="nat_ai_used">%1$s%% van vandaag gebruikt</string>
+    <string name="nat_ai_used_little" formatted="false">Minder dan 1% van vandaag gebruikt</string>
+    <string name="nat_ai_no_limit">Vandaag geen limiet</string>
+    <string name="nat_find_smaller">kleiner maken grote taak stapjes stukjes</string>
+    <string name="nat_find_duration">schatting inschatten minuten uren tijd</string>
+    <string name="nat_find_aimanager">tickmanager hulp oude taken klein groot onduidelijk</string>
+    <string name="nat_phone_perm_exact_ok">Zodat een herinnering op de minuut afgaat.</string>
+    <string name="nat_battery_show">Stappen bekijken</string>
+    <string name="nat_phone_perms_foot">Hier staat alleen wat je onderdelen nodig hebben. Tik op een regel om hem te wijzigen.</string>
+    <string name="nat_placecheck_wait">Zet je scherm op slot en wacht</string>
+    <!-- {name}, {address} -->
+    <string name="nat_account_foot">Ingelogd als %1$s op %2$s. Uitloggen verwijdert geen taken op je Tick.</string>
+    <!-- {address} -->
+    <string name="nat_account_foot_address">Ingelogd op %1$s. Uitloggen verwijdert geen taken op je Tick.</string>
+    <string name="nat_update_self">Tick kijkt zelf één keer per dag</string>
+    <!-- {name}, {code} -->
+    <string name="nat_about_copy">Versie %1$s (build %2$s) · tik om te kopiëren</string>
+    <string name="nat_about_copied">Gekopieerd</string>
+    <string name="nat_widget_add">Widget neerzetten</string>
+    <string name="nat_widget_foot">Lukt dat niet? Houd je startscherm ingedrukt, kies Widgets en dan Tick.</string>
+    <string name="nat_dev_revoke">Toegang intrekken</string>
+    <string name="nat_dev_revoke_text">Tick opent “Sleutels en webhook”. Trek daar de sleutel van deze telefoon in; dan is de app erop uitgelogd.</string>
+    <string name="nat_places_turn_on">Locatiemeldingen aanzetten?</string>
+    <string name="nat_places_turn_on_text">Een plek wijzigen kan als locatiemeldingen aan staan.</string>
+    <string name="nat_help_manager">Taken waar je lang niet naar keek, komen één voor één langs. Jij kiest: inplannen, bovenaan zetten, laten staan of weggooien. Aan- en uitzetten en het aantal dagen kiezen doe je in Instellingen › Taken › Opruimen.</string>
+    <string name="nat_help_budget_h">AI-tegoed</string>
+    <string name="nat_help_budget">Alle AI-functies delen één tegoed per dag. Inschatten hoe lang een taak duurt en een taak opsplitsen kosten heel weinig. Taken inspreken kost het meest: een minuut praten is ongeveer zoveel als tien keer inschatten. Om middernacht is het weer vol.</string>
+    <string name="ai_f_voice_note">Zeg wat je moet doen; AI maakt er taken van.</string>
     <string name="nat_battery_late">Herinneringen, locatiemeldingen en de widget kunnen dan te laat zijn.</string>
     <string name="nat_place_add">Plek toevoegen</string>
     <string name="nat_notify_ask_title">Meldingen uitzetten?</string>
@@ -1909,9 +1950,8 @@
     <string name="nat_find_drive">auto rijden groot scherm onderweg</string>
     <string name="nat_find_no_notice">probleem werkt niet mis gemist te laat kapot storing</string>
     <string name="nat_find_celebrate">feest feestje confetti diertjes pixel animatie leuk afvinken klaar</string>
-    <string name="nat_find_manager">opruimen tickmanager oude taken schoonmaken tonen</string>
-    <string name="nat_find_quickadd">nieuwe taak delen snelkoppeling venster invoeren</string>
-    <string name="nat_find_keep_open">meer taken achter elkaar open blijven</string>
+    <string name="nat_find_manager">tickmanager taakmanager oude taken dagen lijsten overslaan schoonmaken tonen</string>
+    <string name="nat_find_quickadd">nieuwe taak delen snelkoppeling venster invoeren hierna nog een toevoegen meer taken achter elkaar blijven</string>
     <string name="nat_find_voice">microfoon stem dicteren spraak praten opnemen</string>
     <string name="nat_find_widget">startscherm beginscherm gebruiken taken</string>
     <string name="nat_find_phonecal">google samsung outlook afspraken bezet koppelen agenda kalender</string>
@@ -1929,14 +1969,14 @@
     <string name="nat_find_about">versie nummer app</string>
     <string name="nat_find_permissions">toestemmingen rechten toegang mag microfoon locatie agenda wat de telefoon moet toestaan</string>
     <string name="nat_find_battery">besparing batterijbesparing achtergrond onbeperkt slaapstand stroom accu</string>
-    <string name="nat_find_placecheck">plekmeldingen controleren proef testen</string>
+    <string name="nat_find_placecheck">proefmelding plekmeldingen controleren proef testen</string>
     <string name="nat_find_geolog">geschiedenis plek plekken wat gebeurde kopiëren locatiemeldingen</string>
-    <string name="nat_find_sync">synchroniseren bijwerken nu niet verstuurd wacht</string>
+    <string name="nat_find_sync">verversen synchroniseren bijwerken niet verstuurd wacht</string>
     <string name="nat_find_hatrigger">slim huis domotica trigger seintje koppelen</string>
     <string name="nat_find_keys">api token zapier claude mcp automatisering koppelen</string>
-    <string name="nat_find_ai">kunstmatige intelligentie tegoed slim</string>
+    <string name="nat_find_ai">kunstmatige intelligentie tegoed slim tokens verbruik</string>
     <string name="nat_find_features">functies uitzetten aanzetten verbergen weghalen vandaag kalender opruimen delen bijlagen widget feestje herinneringen</string>
-    <string name="nat_find_updates">nieuwe versie downloaden installeren bijwerken</string>
+    <string name="nat_find_updates">app-updates nieuwe versie downloaden installeren bijwerken</string>
     <string name="nat_find_admin">beheerder gebruikers accounts gemeld</string>
     <string name="ai_f_duration">Hoe lang het duurt</string>
     <string name="ai_f_duration_note">AI schat hoe lang een nieuwe taak duurt, aan de hand van de titel en het begin van de omschrijving.</string>
@@ -2033,18 +2073,15 @@
     <string name="aim_take">Neem over</string>
     <string name="aim_thinking">Tick denkt na…</string>
     <string name="aim_title">Opruimen</string>
-    <string name="ai_f_manager">Tickmanager met AI-hulp</string>
+    <string name="ai_f_manager">Opruimen met AI</string>
     <string name="ai_f_manager_note">Deelt oude taken in als klein, groot of onduidelijk, op titel en omschrijving, en helpt je per soort.</string>
     <string name="ai_today">Je AI-tegoed vandaag</string>
     <string name="ai_bar_label">AI-tegoed vandaag gebruikt</string>
-    <!-- {used}, {budget} -->
-    <string name="ai_used_of">%1$s van %2$s tokens vandaag</string>
     <string name="ai_used_up">Voor vandaag op.</string>
     <!-- {time}, {n} -->
     <string name="ai_reset_in">Weer vol om %1$s (over %2$s uur).</string>
     <!-- {time} -->
     <string name="ai_reset_soon">Weer vol om %1$s.</string>
-    <string name="ai_budget_note">Een token is een klein stukje tekst. De duur van een taak inschatten kost zo\'n 400, een taak opsplitsen zo\'n 600, en een minuut inspreken 5.000.</string>
     <string name="ai_usage_unknown">Je verbruik kon nu niet geladen worden.</string>
     <string name="ai_usage_offline">Je verbruik zie je zodra je online bent.</string>
     <!-- {phone} -->

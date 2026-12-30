@@ -10,8 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.detussenpartij.tick.core.design.TickTheme
-import nl.detussenpartij.tick.feature.quickadd.QuickAddFeature
-import nl.detussenpartij.tick.feature.quickadd.QuickAddSettingsContent
 import nl.detussenpartij.tick.feature.widget.WidgetFeature
 import nl.detussenpartij.tick.feature.widget.WidgetSettingsContent
 import org.junit.Test
@@ -23,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * The Settings blocks of the widget and Quick add, drawn to PNG files: each under its own title, as the Settings
+ * The Settings blocks of the widget, drawn to PNG files: each under its own title, as the Settings
  * screen shows them. For people to look at; see [ScreenshotTest] for how to run it. (The widget itself and the Quick
  * add window are the old app's own views, not Compose: look at those on a phone.)
  */
@@ -33,10 +31,10 @@ import java.io.File
 class WidgetScreenshotTest {
     private val dir = File(System.getProperty("tick.screenshots.dir") ?: error("run through Gradle: tick.screenshots.dir is not set"))
 
-    @Test fun `the widget without and with widgets on the home screen, and Quick add`() = shots("widget-quickadd") {
+    @Test fun `the widget without and with widgets on the home screen`() = shots("widget-quickadd") {
         Block(settingTitle(WidgetFeature, "widget.settings")) { WidgetSettingsContent(count = 0, onOpen = {}) }
+        Block(settingTitle(WidgetFeature, "widget.settings")) { WidgetSettingsContent(count = 0, canAdd = false, onOpen = {}) }
         Block(settingTitle(WidgetFeature, "widget.settings")) { WidgetSettingsContent(count = 2, onOpen = {}) }
-        Block(settingTitle(QuickAddFeature)) { QuickAddSettingsContent(keepOpen = true, onKeepOpen = {}, onOpen = {}) }
     }
 
     /** A block as the Settings screen draws one: its title, then its content on a card. */

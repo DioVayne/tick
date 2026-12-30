@@ -4,13 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
-import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -34,14 +32,11 @@ object PlaceCheckFeature : Feature {
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
             id = "placecheck",
-            title = R.string.nat_placecheck_title,
-            group = SettingsGroup.Phone,
-            order = 40,
+            title = R.string.nat_placecheck_button,
+            group = SettingsGroup.Places,
+            order = 60,
             words = R.string.nat_find_placecheck,
-            heading = SettingsHeading.PlaceCheck,
-            place = SettingsPlace.Page,
-            icon = TickIcons.Bell,
-            subtitle = { stringResource(R.string.nat_placecheck_row) },
+            heading = SettingsHeading.Check,
             content = { PlaceCheckSettings() },
         ),
     )

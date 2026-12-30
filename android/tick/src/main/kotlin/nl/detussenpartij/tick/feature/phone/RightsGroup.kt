@@ -22,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.BatteryChoice
-import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LocalRights
 import nl.detussenpartij.tick.NeededRight
 import nl.detussenpartij.tick.PhoneCheck
@@ -35,6 +34,9 @@ import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.WarningGroup
 import nl.detussenpartij.tick.core.design.WarningRow
 import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.core.feature.LocalSettingsOpen
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.nav.Dest
 
 /**
  * Which rows [RightsGroup] shows: what is missing when the screen is opened or the app comes back. What is solved goes at
@@ -71,19 +73,20 @@ internal fun RightsGroup() {
     val watch = LocalRights.current ?: return
     val context = LocalContext.current
     val nav = LocalNavigator.current
+    val open = LocalSettingsOpen.current ?: nav::open
     val look = remember { RightsGroupLook() }
     // When the app starts right here the shell may not have looked yet: then once now, so the group does not come later.
     val first = if (watch.facts == null) remember { RightsPhone.read(context) } else null
     val now = first?.let(watch::rights) ?: watch.rights
     // A feature that is switched on beside this list, on a tablet, may add what it needs.
     val rows = look.rows(watch.opening to watch.enabled, watch.complete, now)
-    if (rows.isNotEmpty()) RightsGroupContent(rows, onGo = { watch.go(it) }, onLeave = { BatteryChoice.leave(context) }) { nav.open(LegacyPhone.SCREEN) }
+    if (rows.isNotEmpty()) RightsGroupContent(rows, onGo = { watch.go(it) }, onLeave = { BatteryChoice.leave(context) }) { open(Dest.SETTINGS, SettingsGroup.Phone.arg) }
 }
 
 /** At most this many with their own button; location is the last, so that is the one behind "1 more thing". */
 private const val MOST = 3
 
-/** The group without its wiring; [rights] is not empty. [onMore] opens the list of all permissions. */
+/** The group without its wiring; [rights] is not empty. [onMore] opens the page Permissions. */
 @Composable
 internal fun RightsGroupContent(rights: List<NeededRight>, onGo: (NeededRight) -> Unit, onLeave: () -> Unit, onMore: () -> Unit) {
     val slide = rememberCoroutineScope().let { scope -> remember(scope) { SlideShut(scope) } }

@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.model.Task
 import nl.detussenpartij.tick.core.model.TaskList
 import nl.detussenpartij.tick.core.review.ReviewData
 import nl.detussenpartij.tick.core.review.TaskInReview
+import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.tasklist.LocalClock
 import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.logic.Review
@@ -72,6 +73,24 @@ internal object ManagerRules {
     /** Where "Move to top" puts [task] among the open tasks (`topOf`); null when it is the highest already. */
     fun top(task: Task, open: List<Task>, now: Instant): Double? =
         Review.topOf(TaskInReview(task, now), open.map { TaskInReview(it, now) }).takeIf { it != task.position }
+}
+
+/**
+ * The one switch of Tidy up in Settings: it is on for the whole account ([account]) and on this phone ([phone], the
+ * feature), and only works when both are on.
+ */
+@Immutable
+internal data class TidySwitch(val account: Boolean, val phone: Boolean, val gate: SettingsGate) {
+    val on: Boolean get() = account && phone
+
+    /** Can it be moved now? The account only with the server; only the phone still to be switched on always. */
+    val free: Boolean get() = gate == SettingsGate.OPEN || (account && !phone)
+
+    /** Must the account be changed for [want]? Off is for the account; what is off on this phone alone needs only the phone. */
+    fun asksAccount(want: Boolean): Boolean = if (want) !account else true
+
+    /** Must the feature be switched on on this phone for [want], once the account is right? */
+    fun asksPhone(want: Boolean): Boolean = want && !phone
 }
 
 /** The sentences of Tidy up that depend on a number or on how something ended. */

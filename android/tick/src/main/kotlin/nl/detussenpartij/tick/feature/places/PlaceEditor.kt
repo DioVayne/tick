@@ -32,9 +32,12 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.design.BoxButton
 import nl.detussenpartij.tick.core.design.BoxKind
+import nl.detussenpartij.tick.core.design.ButtonKind
+import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.FactRow
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickField
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
@@ -49,13 +52,14 @@ import nl.detussenpartij.tick.core.settings.SettingsGate
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 import nl.detussenpartij.tick.gateNote
 import nl.detussenpartij.tick.gateValue
+import nl.detussenpartij.tick.rememberMaster
 
 /**
  * The favourite places in Settings (`renderPlaces` in public/settingsview.js): a row for each with its radius, and one
  * to add a place. Both open the map ([PlaceEditor]), which needs a connection: without one they rest and say so.
  *
- * @param change false: only the list. The map is a screen of the feature, which is not there while the person has the
- *   notifications at places switched off.
+ * @param change false: the map is not there, because the person has the notifications at places switched off (it is a screen
+ *   of the feature). A tap on a place then asks whether to turn them on.
  */
 @Composable
 internal fun PlaceList(change: Boolean) {
@@ -72,8 +76,22 @@ internal fun PlaceList(change: Boolean) {
         SettingsGate.NEEDS_LOGIN, SettingsGate.WEB_ONLY -> asked == Online.Offline
         else -> false
     }
+    val master = rememberMaster(PlacesFeature, ask = true)
+    var asking by rememberSaveable { mutableStateOf(false) }
     val places = saved ?: return
-    PlaceListContent(places.map { PlaceRow(it.id, it.name, texts.radius(it.radius)) }, change, offline) { nav.open(PlacesFeature.EDIT, it) }
+    PlaceListContent(places.map { PlaceRow(it.id, it.name, texts.radius(it.radius)) }, change, offline) {
+        if (change) nav.open(PlacesFeature.EDIT, it) else asking = true
+    }
+    if (!asking) return
+    if (change) asking = false
+    else TickDialog(onDismiss = { asking = false }, title = stringResource(R.string.nat_places_turn_on), text = stringResource(R.string.nat_places_turn_on_text)) {
+        DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { asking = false }
+        // The large switch above does the same, with its questions of the phone.
+        DialogButton(stringResource(R.string.geo_wake_button)) {
+            asking = false
+            master?.onChange?.invoke()
+        }
+    }
 }
 
 /** A place in the list of Settings: its name, and how big the circle around it is. */
@@ -86,7 +104,8 @@ internal fun PlaceListContent(places: List<PlaceRow>, change: Boolean, offline: 
     if (places.isEmpty()) FactRow(stringResource(R.string.nat_now_no_places))
     for (place in places) key(place.id) {
         val icon = RowIcon.Plain(TickIcons.Place)
-        if (change) OpenRow(place.name, gateValue(gate, place.radius), icon, enabled = !offline) { onOpen(place.id) } else FactRow(place.name, place.radius, icon)
+        // Turning the notifications on needs no connection.
+        if (change) OpenRow(place.name, gateValue(gate, place.radius), icon, enabled = !offline) { onOpen(place.id) } else OpenRow(place.name, place.radius, icon) { onOpen(place.id) }
     }
     if (change) OpenRow(stringResource(R.string.nat_place_add), gateNote(gate, null), RowIcon.Plain(TickIcons.Plus), action = true, enabled = !offline) { onOpen(null) }
 }

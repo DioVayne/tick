@@ -56,7 +56,7 @@ class SettingsBlocksTest {
 
     private val everything = ServerConfig(
         testFeatures = setOf("placecheck", "voicetasks"),
-        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "driveMode", "isAdmin").associateWith { true },
+        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "makeSmaller", "aiDuration", "aiManager", "driveMode", "isAdmin").associateWith { true },
     )
 
     private fun sections(server: ServerConfig, off: Set<String> = emptySet(), build: BuildFlags = FeatureList.buildFlags(BuildConfig.PLAY_STORE), extra: List<Feature> = emptyList()): List<SettingsSection> {
@@ -73,31 +73,23 @@ class SettingsBlocksTest {
     @Test fun `every part of Settings has its place, page by page`() {
         val play = BuildConfig.PLAY_STORE
         val here = SettingsGroup.entries.associateWith { page(it, all) }
-        assertEquals(null to listOf(null to listOf("account"), null to listOf("web.account", "devices", "web.data"), null to listOf("logout")), here[SettingsGroup.Account])
+        assertEquals(null to listOf(null to listOf("web.account", "devices", "web.data", "sync"), null to listOf("logout")), here[SettingsGroup.Account])
         assertEquals(null to listOf(null to listOf("display"), null to listOf("display.language")), here[SettingsGroup.Display])
         assertEquals("the only ordinary switch at the end of a page", listOf(SettingsGroup.Notify to "reminders"), SettingsGroup.entries.mapNotNull { g -> SettingsBlocks.foot(g, all)?.let { g to it.id } })
         assertEquals(
             null to listOf(R.string.reminders_channel to listOf("overdue", "remindertime"), R.string.nat_head_in_tick to listOf("counter"), R.string.nat_head_check to listOf("reminders.test", "nonotice")),
             here[SettingsGroup.Notify],
         )
-        assertEquals("places" to listOf(R.string.nat_head_your_places to listOf("placelist"), R.string.nat_head_road to listOfNotNull("road".takeIf { !play }, "drive")), here[SettingsGroup.Places])
+        assertEquals("places" to listOf(R.string.nat_head_your_places to listOf("placelist"), R.string.nat_head_road to listOfNotNull("road".takeIf { !play }, "drive"), R.string.nat_head_check to listOf("placecheck", "geolog")), here[SettingsGroup.Places])
         assertEquals(null to listOf(R.string.nat_head_on_phone to listOf("phonecal"), null to listOf("web.calendar")), here[SettingsGroup.Calendars])
-        assertEquals(
-            null to listOfNotNull(
-                null to listOf("celebrate", "manager"),
-                R.string.nat_head_adding to listOfNotNull("quickadd", "voice".takeIf { !play }),
-                (R.string.nat_head_smart to listOf("ai")).takeIf { !play },
-            ),
-            here[SettingsGroup.Tasks],
-        )
+        assertEquals(null to listOf(null to listOf("celebrate", "manager", "quickadd")), here[SettingsGroup.Tasks])
+        assertEquals(null to listOf(null to listOfNotNull("voice".takeIf { !play }, "makesmaller", "aiduration", "aimanager"), null to listOf("ai.budget")), here[SettingsGroup.Ai])
         assertEquals("widget" to listOf(null to listOf("widget.settings")), here[SettingsGroup.Widget])
         assertEquals(null to listOf(null to listOf("timeprefs")), here[SettingsGroup.Time])
-        assertEquals(
-            null to listOf(null to listOf("phone", "battery", "sync"), R.string.nat_head_placecheck to listOf("placecheck", "geolog"), R.string.nat_head_app to listOf("updates")),
-            here[SettingsGroup.Phone],
-        )
+        assertEquals("the list itself, and nothing else", null to listOf(null to listOf("phone")), here[SettingsGroup.Phone])
+        assertEquals("the battery is opened from that list", listOf("battery"), SettingsBlocks.behind(SettingsGroup.Phone, all).map { it.id })
         assertEquals(null to listOf(null to listOf("web.hatrigger", "web.advanced", "features", "web.admin")), here[SettingsGroup.Advanced])
-        assertEquals(null to listOf(null to listOf("help", "news", "about")), here[SettingsGroup.Help])
+        assertEquals(null to listOf(null to listOf("help", "news"), R.string.nat_head_app to listOf("updates", "about")), here[SettingsGroup.Help])
     }
 
     @Test fun `the start screen has its boxes in this order, and one without rows is not there`() {
@@ -105,7 +97,7 @@ class SettingsBlocksTest {
             listOf(
                 listOf(SettingsGroup.Account),
                 listOf(SettingsGroup.Display, SettingsGroup.Notify, SettingsGroup.Places, SettingsGroup.Calendars),
-                listOf(SettingsGroup.Tasks, SettingsGroup.Widget, SettingsGroup.Time),
+                listOf(SettingsGroup.Tasks, SettingsGroup.Ai, SettingsGroup.Widget, SettingsGroup.Time),
                 listOf(SettingsGroup.Phone, SettingsGroup.Advanced),
                 listOf(SettingsGroup.Help),
             ),
@@ -132,7 +124,7 @@ class SettingsBlocksTest {
         for (section in all) {
             assertTrue("${section.id} can be found", section.finds.isNotEmpty())
             assertTrue(section.id, section.finds.all { it.id == section.id || it.id.startsWith(section.id + ".") })
-            if (section.place is SettingsPlace.Page || section.place is SettingsPlace.Screen) assertTrue("${section.id}: the row says how it stands", section.subtitle != null)
+            if (section.place is SettingsPlace.Page || section.place is SettingsPlace.Screen) assertTrue("${section.id}: the row says how it stands", section.subtitle != null || section.row != null)
         }
     }
 
@@ -142,8 +134,8 @@ class SettingsBlocksTest {
 
     @Test fun `a feature that is off leaves nothing, no heading and no group either`() {
         val off = sections(everything, off = setOf("quickadd", "voice", "celebrate", "manager", "phonecal", "drive"))
-        // The page about AI shows what the Tick has, also when this phone does nothing with it.
-        assertEquals("nothing else under Tasks", if (BuildConfig.PLAY_STORE) emptyList() else listOf(R.string.nat_head_smart to listOf("ai")), ids(SettingsGroup.Tasks, off))
+        assertEquals("only Tidy up, to switch it on again", listOf(null to listOf("manager")), ids(SettingsGroup.Tasks, off))
+        assertTrue("and what uses AI", BuildConfig.PLAY_STORE || "voice" in ids(SettingsGroup.Ai, off).flatMap { it.second })
         assertEquals(listOf(null to listOf("web.calendar")), ids(SettingsGroup.Calendars, off))
     }
 
@@ -155,7 +147,7 @@ class SettingsBlocksTest {
             page(SettingsGroup.Notify, off),
         )
         assertEquals("reminders", SettingsBlocks.foot(SettingsGroup.Notify, off)?.id)
-        assertEquals("your places are there without notifications", "places" to listOf(R.string.nat_head_your_places to listOf("placelist"), R.string.nat_head_road to listOf("drive")), page(SettingsGroup.Places, off))
+        assertEquals("your places are there without notifications", "places" to listOf(R.string.nat_head_your_places to listOf("placelist"), R.string.nat_head_road to listOf("drive"), R.string.nat_head_check to listOf("placecheck")), page(SettingsGroup.Places, off))
         assertEquals("widget" to emptyList<Any>(), page(SettingsGroup.Widget, off))
         assertFalse("the log goes with the places", off.any { it.id == "geolog" })
         assertEquals("every subject keeps its row", SettingsBlocks.groups(all), SettingsBlocks.groups(off))
@@ -163,16 +155,19 @@ class SettingsBlocksTest {
 
     @Test fun `a Tick that offers less has less - an older server, nobody the administrator, no calendars`() {
         val old = sections(ServerConfig(flags = mapOf("driveMode" to true))).map { it.id }
-        for (id in listOf("web.account", "web.calendar", "web.admin", "ai", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
-        for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "account", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
-        val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - "voiceTasks")).map { it.id }
-        assertFalse("web.admin" in user || "ai" in user)
-        assertTrue("web.calendar" in user)
+        for (id in listOf("web.account", "web.calendar", "web.admin", "ai.budget", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
+        for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
+        val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager").toSet()))
+        assertFalse(user.any { it.id == "web.admin" || it.group == SettingsGroup.Ai })
+        assertTrue(user.any { it.id == "web.calendar" })
     }
 
     @Test fun `the Google Play build has no road, no speaking tasks and no update check`() {
         val play = sections(everything, build = FeatureList.buildFlags(playStore = true)).map { it.id }
-        for (id in listOf("road", "voice", "ai", "updates")) assertFalse(id, id in play)
+        for (id in listOf("road", "voice", "updates")) assertFalse(id, id in play)
+        assertTrue("the rest of what uses AI is there", "makesmaller" in play && "ai.budget" in play)
+        val onlyVoice = sections(ServerConfig(flags = mapOf("voiceTasks" to true)), build = FeatureList.buildFlags(playStore = true))
+        assertFalse("speaking alone makes no page of it", SettingsGroup.Ai in SettingsBlocks.groups(onlyVoice))
         assertTrue("drive" in play && "phone" in play)
     }
 
@@ -189,6 +184,11 @@ class SettingsBlocksTest {
         assertEquals("what went into another opens that", "web.calendar", find("web.calendars")?.at)
         val battery = find("battery")!!
         assertEquals(Triple("battery", true, null), Triple(battery.section?.id, battery.page, battery.at))
+        // A page of its own that became the page of its group, a row that became one switch.
+        for ((was, group) in listOf("ai" to SettingsGroup.Ai, "account" to SettingsGroup.Account, "phone" to SettingsGroup.Phone)) assertEquals(was, SettingsSpot(group), find(was))
+        assertEquals("quickadd", find("quickadd.keepopen")?.at)
+        for ((moved, group) in listOf("sync" to SettingsGroup.Account, "placecheck" to SettingsGroup.Places, "updates" to SettingsGroup.Help, "about" to SettingsGroup.Help)) assertEquals(moved, Triple(group, false, moved), find(moved)?.let { Triple(it.group, it.page, it.at) })
+        assertEquals(Triple(SettingsGroup.Places, true, "geolog"), find("geolog")?.let { Triple(it.group, it.page, it.section?.id) })
         val font = find(OwnSettings.FONT)!!
         assertEquals(Triple("display", false, OwnSettings.FONT), Triple(font.section?.id, font.page, font.at))
         // A row that leaves the app opens nothing by itself: the screen it is on, at that row.
@@ -196,7 +196,8 @@ class SettingsBlocksTest {
         assertEquals(Triple(SettingsGroup.Advanced, false, "web.admin"), Triple(admin.group, admin.page, admin.at))
         for (nothing in listOf("", "no-such-thing", "group-", "group-top", "Display", "webpages")) assertNull(nothing, find(nothing))
         // Ids that are used from outside the app, or were before: they go on working.
-        for (id in listOf("display", "places", "reminders", "phonecal", "widget", "quickadd", "account", "features", "about", "news", "battery")) assertNotNull(id, find(id))
+        for (id in listOf("display", "places", "reminders", "phonecal", "widget", "quickadd", "account", "features", "about", "news", "battery", "manager", "phone", "ai", "sync", "updates", "placecheck", "geolog")) assertNotNull(id, find(id))
+        if (!BuildConfig.PLAY_STORE) assertEquals(SettingsGroup.Ai, find("voice")?.group)
         assertNull("its feature is off", SettingsBlocks.find("phonecal", sections(everything, off = setOf("phonecal"))))
     }
 

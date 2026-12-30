@@ -15,6 +15,9 @@ import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.core.sync.SyncRound
 import nl.detussenpartij.tick.logic.TaskDuration
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.aiSection
 
 /**
  * How long a task takes (test feature "aiduration", public/aiduration.js): behind the time in the row of an open task,
@@ -31,6 +34,8 @@ object AiDurationFeature : Feature {
     override val about: (@Composable () -> String) = { stringResource(R.string.ai_f_duration_note) }
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(TaskDuration.SERVER_FLAG)
+
+    override fun settings(server: ServerConfig) = listOf(aiSection(id, R.string.ai_f_duration, order = 30, words = R.string.nat_find_duration) { AiSwitch(this, stringResource(R.string.ai_f_duration_note)) })
 
     /** `durationMeta`: on every open task and subtask. */
     override val taskRowSlot = TaskRowSlot(shows = { !it.done }, order = TaskRowSlot.DURATION, openOnly = true, content = { DurationMark(it) })

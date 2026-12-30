@@ -13,7 +13,7 @@ At the top of Settings: what changed in Tick recently, per version (named after 
 - **Background photo** (when attachments are set up): one photo for all your devices; another device picks it up after you open Settings there.
 - **When you tick off** (you, on all your devices): what you see when you tick off a task. **Confetti** (the default), **Critters** (one of 150 little creatures on a coin), **Pixel party** (one of 150 short pixel animations) or **Nothing**. Each time you get a random one; it pops up from the box and disappears by itself, without getting in your way. **Try it** shows your choice right away. When your device is set to reduce motion, a critter just appears and fades without moving, and Pixel party and confetti stay away. Changing it needs a connection.
 - **Driving mode** (you, on all your devices): on by default. See [Driving mode](driving-mode.md).
-- **Show Tickmanager** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tickmanager](tickmanager.md).
+- **Show Tidy up** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tidy up](tickmanager.md).
 
 ## Places
 Your favorite places: add, edit, delete. See [Places](places.md#favorite-places).
@@ -70,24 +70,25 @@ Shows which version you have: *Tick of* the date of the newest version in [What'
 
 The Android app has a version of its own, under **Settings › Help › About Tick**:
 - **Google Play version:** Google Play updates it.
-- **GitHub version:** **Settings › This phone › App updates › Check for updates** compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. See [Android](android.md#getting-it).
+- **GitHub version:** **Settings › Help › Check for updates** compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. See [Android](android.md#getting-it).
 
 ## In the Android app
 The app has a page per subject. The line under each name says how it stands now, for example *Overdue tasks at 09:00* or *2 linked*.
 
 | Page | What is in it |
 |---|---|
-| **Account** (the row with your name) | Name, email and password; Devices; Import and backup; Log out |
+| **Account** (the row with your name) | Name, email and password; Devices; Import and backup; refreshing; Log out |
 | **Display** | Theme, text size, color theme, space between tasks, background photo, language |
 | **Notifications** | Overdue tasks, reminder without a time, *Counter at Today*, a test notification, *Is a notification not coming?*, *Use notifications* |
-| **Places** | *Use location notifications*, your places, on time on the road, driving mode |
+| **Places** | *Use location notifications*, your places, on time on the road, driving mode, the log of location notifications |
 | **Calendars** | Calendars on this phone, and *Linked calendars*: colors, blocking or informational, linking one with its address |
-| **Tasks** | When you tick off, *Tidy up* (the browser calls it *Show Tickmanager*), quick add |
-| **Widget** | *Use the widget*, and the settings of each widget |
+| **Tasks** | When you tick off, *Tidy up* (tap the words for the days and the lists), *Keep Quick add open* |
+| **AI features** (when your Tick has them) | A switch for each AI feature, and how much of today's AI budget is used |
+| **Widget** | *Use the widget*, *Add the widget*, and the settings of each widget |
 | **Date and time** | Week starts on, when does a task expire, time zone |
-| **This phone** | Permissions, battery, refreshing, the log of location notifications, app updates (GitHub version) |
+| **Permissions** | What your phone allows, one row for each, battery included. Tap a row to change it |
 | **Advanced** | Home Assistant, keys and webhook, turning features on or off, managing this Tick (administrator) |
-| **Help** | Help, What's new, the version of the app |
+| **Help** | Help, What's new, the version of the app, app updates (GitHub version) |
 
 What this Tick or this version of the app does not have is not there either. At the bottom of a page, next to the **ⓘ**, stands whether something counts on this phone only or on all your devices. Pages that come from your Tick, such as *Name, email and password*, *Import and backup* and *Linked calendars*, open inside the app and need a connection. If one asks you to log in again, do that once in the app. *Manage this Tick* opens in your browser.
 
@@ -99,9 +100,12 @@ Tick needs a few permissions of your phone. When one is missing for something yo
 - **This still has to be turned on**, at the top of Settings: what goes wrong, and one button to solve it. **Allow** asks you right away; **Open phone settings** takes you to the right page of your phone, because Android does not let Tick ask there. Once it is solved, it goes away by itself.
 - **A line on [Today](tasks-and-lists.md#today)**, when you have an open task with a reminder: *Reminders do not come through* (notifications are not allowed) or *Reminders may come late* (*Alarms & reminders* is not allowed). **Turn on** solves it, or opens Settings when more than one thing is missing. **✕** hides the line until something changes; the dot stays.
 
-Location only counts when you use it: when you have a saved place, or an open task with a place. For the battery you can also choose **Leave it**: Android may then keep slowing Tick down, and the app no longer warns you about it. **This phone › Permissions** still shows it.
+Location only counts when you use it: when you have a saved place, or an open task with a place. For the battery you can also choose **Leave it**: Android may then keep slowing Tick down, and the app no longer warns you about it. **Permissions** still shows it.
 
 What you turned off in Tick yourself is not a warning: no dot, and nothing at the top of Settings. When you turned off notifications, the row **Notifications** in Settings does say *Off on this phone*.
+
+### AI features
+Only when your Tick has them. Each feature has a switch, and it counts **on this phone only**: your other devices keep theirs. Below the switches a bar shows how much of today's budget is used, for example *21% of today used*, and when it is full again. All AI features share that budget. *Tidy up with AI* works once *Tidy up* is on. *Speak tasks* also needs the microphone; the phone asks for it the first time. The Google Play version has no *Speak tasks*.
 
 ### Use notifications
 **Notifications › Use notifications**, the last switch on that page, turns off all reminders on this phone, and what your Tick sends to it (such as overdue tasks, shared tasks and Home Assistant). It asks first: *Turn off notifications?* Your other devices still get everything, and your times stay as they are. Location notifications have a switch of their own: **Places › Use location notifications**.

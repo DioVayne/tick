@@ -64,4 +64,11 @@ class ReviewRoundTest {
         assertEquals(365, ReviewRound.days("365"))
         for (bad in listOf("", " ", "0", "366", "-3", "1.5", "ten", "1000")) assertNull(bad, ReviewRound.days(bad))
     }
+
+    @Test fun `the days to choose from, with a number that is not in the row in its place`() {
+        assertEquals(listOf(7, 14, 30, 60, 90), ReviewRound.dayOptions(14))
+        assertEquals(listOf(7, 14, 30, 45, 60, 90), ReviewRound.dayOptions(45))
+        assertEquals(listOf(1, 7, 14, 30, 60, 90), ReviewRound.dayOptions(1))
+        assertEquals(listOf(7, 14, 30, 60, 90, 365), ReviewRound.dayOptions(365))
+    }
 }

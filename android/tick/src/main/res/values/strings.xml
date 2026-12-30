@@ -494,7 +494,7 @@
     <!-- {when} -->
     <string name="nat_placecheck_status_arrived_unlocked">Last test: arrived %1$s, but the screen was not locked. Test again with the screen locked.</string>
     <string name="nat_placecheck_status_blocked">Last test: the notification could not be shown, because notifications for Tick or Location notifications are off.</string>
-    <string name="nat_placecheck_status_missing">Last test: no notification arrived. Your phone probably stops Tick in the background. Follow the steps under Battery in Settings and test again.</string>
+    <string name="nat_placecheck_status_missing">Last test: no notification arrived. Your phone probably stops Tick in the background. Follow the steps at Battery, under Permissions, and test again.</string>
     <string name="nat_placecheck_status_none">No test yet.</string>
     <string name="nat_placecheck_status_waiting">Waiting for the test notification…</string>
     <string name="nat_placecheck_title">Test notification</string>
@@ -829,7 +829,6 @@
     <string name="nat_preview_person">Sam</string>
     <string name="nat_quick_title">Quick add</string>
     <string name="nat_quick_help">A small window for a new task, without opening Tick: from the plus of the widget, by long-pressing the app icon, or by sharing a text or a link to Tick from another app.</string>
-    <string name="nat_quick_open">Add a task now</string>
     <string name="nat_quick_hint">New task…</string>
     <string name="nat_quick_added">Added</string>
     <!-- {title} -->
@@ -965,7 +964,7 @@
     <string name="nat_cal_day_empty">Nothing on this day.</string>
     <!-- {when} -->
     <string name="nat_cal_as_of">No connection. These are the appointments of %1$s.</string>
-    <string name="mgr_title">Tickmanager</string>
+    <string name="mgr_title">Tidy up</string>
     <!-- {n} -->
     <string name="mgr_count">%1$s tasks have not been looked at in a while</string>
     <string name="mgr_count_one">1 task has not been looked at in a while</string>
@@ -1120,7 +1119,7 @@
     <string name="nat_voice_kept_text">What you said is still on this phone. Shall Tick turn it into tasks?</string>
     <string name="nat_voice_kept_go">Make tasks</string>
     <string name="nat_voice_kept_later">Later</string>
-    <string name="nat_voice_help">The microphone in the bar “New task…”, in the card for a new task and in Quick add (the plus of the widget). Say one or more tasks; Tick shows what it made of them, and nothing is added until you tap Save.</string>
+    <string name="nat_voice_help">The microphone is in the bar “New task…”, in the card for a new task and in Quick add. Say one or more tasks. Tick shows what it made of them; nothing is added until you tap Save. One minute at most, and only with a connection.</string>
     <string name="nat_update_channel">App updates</string>
     <!-- {version} -->
     <string name="nat_update_title">Tick %1$s is available</string>
@@ -1132,7 +1131,6 @@
     <string name="nat_update_failed">Could not check for updates: %1$s</string>
     <string name="nat_update_download">Download</string>
     <string name="nat_update_busy">Checking…</string>
-    <string name="nat_update_help">Once a day Tick looks whether there is a newer version of the app and tells you in a notification. Nothing is downloaded until you tap.</string>
     <string name="nat_pair_failed">Linking failed. Try again in Tick.</string>
     <!-- {host} -->
     <string name="nat_pair_confirm_title">Connect to %1$s?</string>
@@ -1146,8 +1144,6 @@
     <!-- {host} -->
     <string name="nat_pair_relink_text">The Tick app will use the account you are signed in with on %1$s right now. Only continue if you started this yourself, in Tick on this phone.</string>
     <string name="nat_phone_perms_title">Permissions</string>
-    <string name="nat_phone_perms_ok">Everything the features you use need is allowed.</string>
-    <string name="nat_phone_perms_note">Only what the features that are on need. Switch a feature off in Settings and its line goes away.</string>
     <string name="nat_phone_perm_ok">Allowed</string>
     <string name="nat_phone_perm_missing">Not allowed</string>
     <string name="nat_phone_perm_allow">Allow</string>
@@ -1164,21 +1160,16 @@
     <string name="nat_phone_perm_calendar">Calendar</string>
     <string name="nat_phone_perm_calendar_for">For the calendars on this phone. Tick only reads.</string>
     <string name="nat_phone_perm_microphone">Microphone</string>
-    <string name="nat_phone_perm_microphone_for">For speaking tasks in Quick add.</string>
+    <string name="nat_phone_perm_microphone_for">For Speak tasks.</string>
     <string name="nat_phone_perm_battery">Battery: unrestricted</string>
     <string name="nat_phone_perm_battery_for">So Android does not delay reminders, location notifications and the widget.</string>
     <string name="nat_phone_mic_hint">Allow “Microphone” under Permissions</string>
-    <string name="nat_phone_sync_title">Refreshing</string>
     <string name="nat_phone_refresh">Refresh now</string>
-    <string name="nat_phone_waiting_none">Everything you changed has been sent.</string>
     <string name="nat_phone_waiting_one">1 change still waits to be sent.</string>
     <!-- {n} -->
     <string name="nat_phone_waiting_many">%1$s changes still wait to be sent.</string>
     <string name="nat_phone_build_general">The general app (not from Google Play).</string>
     <string name="nat_phone_build_play">The Google Play app.</string>
-    <string name="nat_phone_missing_one">The phone does not allow 1 thing yet</string>
-    <!-- {n} -->
-    <string name="nat_phone_missing_many">The phone does not allow %1$s things yet</string>
     <string name="nat_phone_leave">Leave it</string>
     <string name="nat_need_title">This still has to be turned on</string>
     <string name="nat_need_more">1 more thing</string>
@@ -1564,7 +1555,7 @@
     <string name="help_group_together">Together</string>
     <string name="help_group_back">Getting it back</string>
     <string name="help_bar_h">Bar at the bottom</string>
-    <string name="help_bar">On a phone held upright: Today (Tasks when you are on Today), Calendar, + for a new task, Tidy up (the Tickmanager) and More. It steps aside while you type or have a task open.</string>
+    <string name="help_bar">On a phone held upright: Today (Tasks when you are on Today), Calendar, + for a new task, Tidy up and More. It steps aside while you type or have a task open.</string>
     <string name="help_menu_h">Menu</string>
     <string name="help_menu">Opens your lists, Calendar, Completed, Trash, Settings and this help; on a phone it is More in the bar at the bottom, on a wide screen they are always on the left.</string>
     <string name="help_today_h">Today</string>
@@ -1579,8 +1570,7 @@
     <string name="help_drag_h">Drag</string>
     <string name="help_swipe_h">Swipe</string>
     <string name="help_swipe">On a phone, swipe a task to the left to delete it, or to the right to put it in another list.</string>
-    <string name="help_manager_h">Tickmanager</string>
-    <string name="help_manager">Tidy up in the bar at the bottom (on a tablet the orange lightning button, on a wide screen Tickmanager under Inbox) brings back tasks you have not looked at in a while, one by one: schedule, move to top, leave or delete. Turn it off in Settings.</string>
+    <string name="help_manager_h">Tidy up</string>
     <string name="help_remind_h">Reminder</string>
     <string name="help_remind">The bell picks a date and time, and Tick sends you a notification then.</string>
     <string name="help_quickdate_h">Date in your text</string>
@@ -1769,7 +1759,7 @@
     <string name="nat_welcome_step">Step %1$s of %2$s</string>
     <string name="nat_welcome_skip">Skip</string>
     <string name="nat_welcome_later">Skip all</string>
-    <string name="nat_welcome_end">That was all. You can change this later in Settings, under This phone › Permissions.</string>
+    <string name="nat_welcome_end">That was all. You can change this later in Settings, under Permissions.</string>
     <string name="nat_line_welcome">A short walk past what this phone must allow, once after you log in.</string>
     <string name="nat_set_search">Find a setting</string>
     <string name="nat_set_search_none">No setting found. Try another word.</string>
@@ -1784,9 +1774,6 @@
     <string name="nat_head_check">Check</string>
     <string name="nat_head_your_places">Your places</string>
     <string name="nat_head_on_phone">On this phone</string>
-    <string name="nat_head_adding">Adding</string>
-    <string name="nat_head_smart">Smart</string>
-    <string name="nat_head_placecheck">Check location notifications</string>
     <string name="nat_use_notify">Use notifications</string>
     <string name="nat_use_places">Use location notifications</string>
     <string name="nat_use_widget">Use the widget</string>
@@ -1798,8 +1785,6 @@
     <string name="nat_counter">Counter at Today</string>
     <string name="nat_linked_cal">Linked calendars</string>
     <string name="nat_linked_cal_note">Colors, busy or free, add new ones</string>
-    <string name="nat_quick_from">Without opening Tick</string>
-    <string name="nat_voice_from">With the microphone at a new task</string>
     <string name="nat_now_off">Off</string>
     <string name="nat_now_notify_off">Off on this phone</string>
     <string name="nat_now_theme_auto">Automatic light or dark</string>
@@ -1827,7 +1812,7 @@
     <string name="nat_about_tasks">Adding and ticking off</string>
     <string name="nat_about_widget">Your tasks on your home screen</string>
     <string name="nat_about_time">Week, day and time zone</string>
-    <string name="nat_about_phone">Permissions and battery</string>
+    <string name="nat_about_phone">What Tick may do on this phone</string>
     <string name="nat_about_advanced">Links and features</string>
     <string name="nat_about_help">Guide and what\'s new</string>
     <string name="nat_head_road">On the road</string>
@@ -1867,8 +1852,6 @@
     <string name="nat_info_celebrate_tidy">“When you tick off” and “Tidy up” count on all your devices.</string>
     <string name="nat_info_widget">To add it: press and hold your home screen, choose Widgets and then Tick.</string>
     <string name="nat_info_ai">These features share one budget per day. The switches count on this phone only, not in your browser.</string>
-    <string name="nat_info_voice">At most one minute, and only with a connection.</string>
-    <string name="nat_info_placecheck">Lock your phone after tapping and wait. This shows whether notifications get through; it does not check your location.</string>
     <string name="nat_info_geolog">If a notification did not come, this usually says why. Everything stays on this phone.</string>
     <string name="nat_info_browsers">Tap a browser to remove it.</string>
     <string name="nat_overdue">Overdue tasks</string>
@@ -1880,11 +1863,69 @@
     <string name="nat_test_off">Turn on notifications first</string>
     <string name="nat_road_row">Looks more often where you are while you drive or cycle</string>
     <string name="nat_drive_row">Big, simple screen in the car</string>
-    <string name="nat_tidy_row">Brings back old tasks one by one</string>
     <!-- {n} -->
     <string name="nat_ai_on">%1$s on</string>
-    <string name="nat_placecheck_row">Comes after 15 seconds, also with the screen locked</string>
-    <string name="nat_update_row">Look for a new version</string>
+    <!-- {n} -->
+    <string name="nat_tidy_days">Tasks you have not looked at for %1$s days</string>
+    <string name="nat_tidy_days_one">Tasks you have not looked at for 1 day</string>
+    <string name="nat_off_here">Off on this phone</string>
+    <string name="nat_use_tidy">Use Tidy up</string>
+    <string name="nat_use_tidy_note">You look at old tasks one by one. You choose what happens to them.</string>
+    <string name="nat_tidy_go">Go to Tidy up</string>
+    <!-- {n} -->
+    <string name="nat_tidy_old">%1$s old tasks</string>
+    <string name="nat_tidy_old_one">1 old task</string>
+    <string name="nat_tidy_old_none">No old tasks</string>
+    <string name="nat_tidy_when">When is a task old?</string>
+    <string name="nat_tidy_new">New task</string>
+    <!-- {n} -->
+    <string name="nat_tidy_new_after">After %1$s days</string>
+    <string name="nat_tidy_new_after_one">After 1 day</string>
+    <string name="nat_tidy_seen">Task you looked at</string>
+    <!-- {n} -->
+    <string name="nat_tidy_seen_after">Again after %1$s days</string>
+    <string name="nat_tidy_seen_after_one">Again after 1 day</string>
+    <string name="nat_tidy_new_pick">A new task is old after</string>
+    <string name="nat_tidy_seen_pick">A task you looked at is old again after</string>
+    <!-- {n} -->
+    <string name="nat_days">%1$s days</string>
+    <string name="nat_days_one">1 day</string>
+    <string name="nat_days_other">Other number…</string>
+    <string name="nat_days_field">Number of days, 1 to 365</string>
+    <string name="nat_tidy_lists">Which lists take part?</string>
+    <string name="nat_tidy_foot">Pinned and repeating tasks do not take part. This counts on all your devices.</string>
+    <string name="nat_quick_stay">Keep Quick add open</string>
+    <string name="nat_quick_stay_note">The window stays open for your next task</string>
+    <string name="nat_ai_needs_tidy">Works once Tidy up is on</string>
+    <!-- {pct} -->
+    <string name="nat_ai_used">%1$s%% of today used</string>
+    <string name="nat_ai_used_little" formatted="false">Less than 1% of today used</string>
+    <string name="nat_ai_no_limit">No limit today</string>
+    <string name="nat_find_smaller">makes smaller big task steps pieces</string>
+    <string name="nat_find_duration">estimate minutes hours time long</string>
+    <string name="nat_find_aimanager">tickmanager help old tasks small big unclear</string>
+    <string name="nat_phone_perm_exact_ok">So a reminder comes on the minute.</string>
+    <string name="nat_battery_show">Show the steps</string>
+    <string name="nat_phone_perms_foot">Only what your features need is listed here. Tap a row to change it.</string>
+    <string name="nat_placecheck_wait">Lock your screen and wait</string>
+    <!-- {name}, {address} -->
+    <string name="nat_account_foot">Logged in as %1$s on %2$s. Logging out deletes no tasks on your Tick.</string>
+    <!-- {address} -->
+    <string name="nat_account_foot_address">Logged in on %1$s. Logging out deletes no tasks on your Tick.</string>
+    <string name="nat_update_self">Tick checks once a day by itself</string>
+    <!-- {name}, {code} -->
+    <string name="nat_about_copy">Version %1$s (build %2$s) · tap to copy</string>
+    <string name="nat_about_copied">Copied</string>
+    <string name="nat_widget_add">Add the widget</string>
+    <string name="nat_widget_foot">Does that not work? Touch and hold your home screen, choose Widgets and then Tick.</string>
+    <string name="nat_dev_revoke">Revoke access</string>
+    <string name="nat_dev_revoke_text">Tick opens “Keys and webhook”. Revoke the key of this phone there, and the app on it is logged out.</string>
+    <string name="nat_places_turn_on">Turn on location notifications?</string>
+    <string name="nat_places_turn_on_text">You can change a place while location notifications are on.</string>
+    <string name="nat_help_manager">Tasks you have not looked at for a long time come by one by one. You choose: schedule, move to the top, leave or throw away. Turn it on or off and choose the number of days in Settings › Tasks › Tidy up.</string>
+    <string name="nat_help_budget_h">AI budget</string>
+    <string name="nat_help_budget">All AI features share one budget per day. Estimating how long a task takes and splitting a task use very little. Speaking tasks uses the most: a minute of speech takes about as much as ten estimates. At midnight it is full again.</string>
+    <string name="ai_f_voice_note">Say what you need to do; AI turns it into tasks.</string>
     <string name="nat_battery_late">Reminders, location notifications and the widget can then be late.</string>
     <string name="nat_place_add">Add place</string>
     <string name="nat_notify_ask_title">Turn off notifications?</string>
@@ -1909,9 +1950,8 @@
     <string name="nat_find_drive">car driving big screen navigation</string>
     <string name="nat_find_no_notice">problem trouble missing late does not work broken</string>
     <string name="nat_find_celebrate">party confetti animals critters pixel animation sound fun check off</string>
-    <string name="nat_find_manager">tidy up tickmanager old tasks clean up show</string>
-    <string name="nat_find_quickadd">new task add share shortcut window</string>
-    <string name="nat_find_keep_open">several tasks one after another stay open</string>
+    <string name="nat_find_manager">tickmanager old tasks clean up show days review lists skip</string>
+    <string name="nat_find_quickadd">new task add share shortcut window add another one after this several tasks stay</string>
     <string name="nat_find_voice">microphone voice dictate speech talk record</string>
     <string name="nat_find_widget">home screen homescreen use tasks</string>
     <string name="nat_find_phonecal">google samsung outlook appointments busy link calendar</string>
@@ -1928,15 +1968,15 @@
     <string name="nat_find_help">guide manual explanation how question</string>
     <string name="nat_find_about">version build number app</string>
     <string name="nat_find_permissions">permission rights access allow microphone location calendar what the phone must</string>
-    <string name="nat_find_battery">saving background unrestricted sleeping slow</string>
+    <string name="nat_find_battery">saving background unrestricted sleep sleeping slow</string>
     <string name="nat_find_placecheck">check place notifications trial</string>
-    <string name="nat_find_geolog">log history place what happened location notification notifications</string>
-    <string name="nat_find_sync">sync synchronize update now not sent waiting</string>
+    <string name="nat_find_geolog">history place what happened location notification notifications</string>
+    <string name="nat_find_sync">refreshing sync synchronize update not sent waiting</string>
     <string name="nat_find_hatrigger">smart home trigger signal link</string>
     <string name="nat_find_keys">api token zapier claude mcp automation link</string>
-    <string name="nat_find_ai">artificial intelligence credit smart</string>
+    <string name="nat_find_ai">artificial intelligence credit smart budget tokens allowance</string>
     <string name="nat_find_features">functions parts switch off hide today calendar tidy up sharing attachments widget party reminders</string>
-    <string name="nat_find_updates">new version download install</string>
+    <string name="nat_find_updates">app updates new version download install</string>
     <string name="nat_find_admin">administrator users reports accounts</string>
     <string name="ai_f_duration">How long it takes</string>
     <string name="ai_f_duration_note">AI estimates how long a new task takes, from its title and the start of its description.</string>
@@ -2033,18 +2073,15 @@
     <string name="aim_take">Use this</string>
     <string name="aim_thinking">Tick is thinking…</string>
     <string name="aim_title">Tidy up</string>
-    <string name="ai_f_manager">Tickmanager with AI help</string>
+    <string name="ai_f_manager">Tidy up with AI</string>
     <string name="ai_f_manager_note">Sorts old tasks into small, big and unclear by title and description, and helps you with each kind.</string>
     <string name="ai_today">Your AI allowance today</string>
     <string name="ai_bar_label">AI budget used today</string>
-    <!-- {used}, {budget} -->
-    <string name="ai_used_of">%1$s of %2$s tokens today</string>
     <string name="ai_used_up">All used for today.</string>
     <!-- {time}, {n} -->
     <string name="ai_reset_in">Full again at %1$s (in %2$s h).</string>
     <!-- {time} -->
     <string name="ai_reset_soon">Full again at %1$s.</string>
-    <string name="ai_budget_note">A token is a small piece of text. Estimating how long a task takes costs about 400, splitting a task about 600, and a minute of speech 5,000.</string>
     <string name="ai_usage_unknown">Could not load your usage right now.</string>
     <string name="ai_usage_offline">You can see your usage when you are online.</string>
     <!-- {phone} -->

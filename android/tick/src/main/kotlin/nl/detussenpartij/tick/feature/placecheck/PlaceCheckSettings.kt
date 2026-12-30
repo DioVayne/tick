@@ -17,9 +17,7 @@ import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.LegacyLocation.PlaceCheckResult
 import nl.detussenpartij.tick.LegacyLocation.PlaceCheckState
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.OpenRow
-import nl.detussenpartij.tick.core.design.RowGroup
 
 /** How the last test went, in words. */
 internal fun placeCheckStatus(context: Context, s: PlaceCheckState): String = when (s.result) {
@@ -35,7 +33,7 @@ internal fun placeCheckStatus(context: Context, s: PlaceCheckState): String = wh
     }
 }
 
-/** The page of the test notification in Settings: the row that sends one, with how the last test went, and what it is for. */
+/** The row of the test notification in Settings: a tap sends one, and its second line says what to do and then how it went. */
 @Composable
 internal fun PlaceCheckSettings() {
     val context = LocalContext.current
@@ -59,18 +57,16 @@ internal fun PlaceCheckSettings() {
         }
     }
 
-    val now = state ?: return
-    PlaceCheckSettingsContent(now) {
+    PlaceCheckSettingsContent(state) {
         LegacyLocation.schedulePlaceCheck(context)
         reload()
     }
 }
 
-/** The page without its wiring: drawn from [state] alone. */
+/** The row without its wiring: drawn from [state] alone; null: not read yet. */
 @Composable
-internal fun PlaceCheckSettingsContent(state: PlaceCheckState, onTest: () -> Unit) {
-    val status = placeCheckStatus(LocalContext.current, state)
-    val wrong = state.result == PlaceCheckResult.BLOCKED || state.result == PlaceCheckResult.MISSING
-    RowGroup { OpenRow(stringResource(R.string.nat_placecheck_button), status, warning = status.takeIf { wrong }, action = true, live = true, onClick = onTest) }
-    InfoLine(stringResource(R.string.nat_info_placecheck))
+internal fun PlaceCheckSettingsContent(state: PlaceCheckState?, onTest: () -> Unit) {
+    val status = if (state == null || state.result == PlaceCheckResult.NONE) stringResource(R.string.nat_placecheck_wait) else placeCheckStatus(LocalContext.current, state)
+    val wrong = state?.result == PlaceCheckResult.BLOCKED || state?.result == PlaceCheckResult.MISSING
+    OpenRow(stringResource(R.string.nat_placecheck_button), status, warning = status.takeIf { wrong }, action = true, live = true, onClick = onTest)
 }

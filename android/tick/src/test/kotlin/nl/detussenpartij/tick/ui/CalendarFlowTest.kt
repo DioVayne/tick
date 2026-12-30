@@ -257,7 +257,7 @@ class CalendarFlowTest {
         for ((width, height) in listOf(411 to 866, 360 to 592)) calendar(width = width, height = height) {
             click("Previous month")
             assertTrue(isHeading("Saturday 1 December"))
-            val bar = place("Tidy up").top
+            val bar = place("More").top
             val last = place(all().first { it.startsWith("Sunday 6 January 2030") })
             val head = spot("Saturday 1 December")
             assertTrue("$width: under the month, $last $head", head.top >= last.bottom - 0.5f)

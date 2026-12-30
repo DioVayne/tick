@@ -180,7 +180,7 @@ class SettingsStartTest {
             assertTrue(all().toString(), canTap(s(R.string.nat_group_tasks)))
             for (id in listOf("quickadd", "celebrate", "manager")) tick.features.context.user.set(id, false)
             settle()
-            val left = SettingsBlocks.of(tick.features.enabled(), tick.features.context.server).any { it.group == SettingsGroup.Tasks }
+            val left = SettingsBlocks.of(tick.features.enabled(), tick.features.context.server, tick.features.switchedOff()).any { it.group == SettingsGroup.Tasks }
             assertEquals("a group with nothing in it is not there: ${all()}", left, canTap(s(R.string.nat_group_tasks)))
             assertTrue("the ones with a switch of their own stay", canTap(s(R.string.set_notifications)) && canTap(s(R.string.set_places)))
         }
@@ -229,6 +229,9 @@ class SettingsStartTest {
         return names
     }
 
+    /** What its switch is called: that of Tidy up stands on a page of its own. */
+    private fun control(id: String, name: String) = if (id == "manager") s(R.string.nat_use_tidy) else name
+
     /** Is the switch of the feature [name] among the results: its name with [page] it is on under it? */
     private fun AppStage.found(name: String, page: String = s(R.string.nat_features)) = all().zipWithNext().any { (first, second) -> first == name && (second == page || second.startsWith("$page · ")) }
 
@@ -241,10 +244,11 @@ class SettingsStartTest {
         app(sample, lang, today, settings()) { stack ->
             val search = s(R.string.nat_set_search)
             for (feature in sample.features.switchable()) {
-                // One with a large switch is found by that, on its own page.
+                // One with a large switch is found by that, on its own page; one whose setting stays, by that setting.
                 val master = feature.master
+                val stays = feature.settings(everything).firstOrNull { it.stays && it.id == feature.id }
                 val name = master?.let { s(it.title) } ?: names.getValue(feature.id)
-                val page = s(master?.let { SettingsBlocks.title(it.group) } ?: R.string.nat_features)
+                val page = s((master?.group ?: stays?.group)?.let(SettingsBlocks::title) ?: R.string.nat_features)
                 val word = feature.settings(everything).firstOrNull()?.let { s(it.words).split(' ').first() }
                 sample.features.context.user.set(feature.id, false)
                 settle()
@@ -254,10 +258,10 @@ class SettingsStartTest {
                 }
                 type(search, name)
                 click(name, last = true)
-                assertEquals(settings(if (master != null) feature.id else "feature-" + feature.id), stack.current)
-                assertTrue("$lang: the switch of ${feature.id}: ${all()}", switchedOn(name) == false && inView(name))
-                click(name)
-                assertTrue("$lang: ${feature.id} can go on again there", sample.features.isEnabled(feature.id) && (switchedOn(name) == true || master?.access != null))
+                assertEquals(settings(if (master != null || stays != null) feature.id else "feature-" + feature.id), stack.current)
+                assertTrue("$lang: the switch of ${feature.id}: ${all()}", switchedOn(control(feature.id, name)) == false && inView(name))
+                click(control(feature.id, name))
+                assertTrue("$lang: ${feature.id} can go on again there", sample.features.isEnabled(feature.id) && (switchedOn(control(feature.id, name)) == true || master?.access != null))
                 back()
                 assertEquals("the search is still there", name, text(search))
             }
@@ -430,11 +434,11 @@ class SettingsStartTest {
         }
     }
 
-    @Test fun `a notification that does not come leads to what the phone allows and what Tick did`() = both { lang ->
+    @Test fun `a notification that does not come leads to what the phone allows`() = both { lang ->
         app(SampleTick(lang), lang, today, group(SettingsGroup.Notify)) { stack ->
             click(s(R.string.nat_no_notice))
             assertEquals(group(SettingsGroup.Phone), stack.current)
-            assertTrue(canTap(s(R.string.nat_phone_perms_title)) && canClick(s(R.string.nat_geolog_page)))
+            assertTrue(all().toString(), has(s(R.string.nat_phone_perm_notifications)) && has(s(R.string.nat_phone_perms_foot)))
         }
         // Also when they are off: that may be why.
         val quiet = SampleTick(lang).also { tick -> tick.features.context.user.set("reminders", false) }

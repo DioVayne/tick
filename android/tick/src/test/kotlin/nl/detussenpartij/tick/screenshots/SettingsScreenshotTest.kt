@@ -103,12 +103,16 @@ class SettingsScreenshotTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(true)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
+        shadowOf(android.appwidget.AppWidgetManager.getInstance(app)).setRequestPinAppWidgetSupported(true)
         val nl = lang == "nl"
         val calendars = FakeCalendars().calendar(1, if (nl) "Werk" else "Work", "sam@example.com").calendar(2, if (nl) "Thuis" else "Home", "sam@example.com").calendar(3, if (nl) "Feestdagen" else "Holidays", "")
         ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, calendars)
         app.getSharedPreferences("tick", Context.MODE_PRIVATE).edit().putString("phoneCals", "1,2").putLong("phoneCalsSent", NOW).commit()
-        return SettingsTick(lang) { places = listOf((if (nl) "Thuis" else "Home") to 200, (if (nl) "Supermarkt" else "Supermarket") to 150) }.tick.also { tick ->
-            val flags = listOf("webLogin", "appSettings", "calendarFeeds", "makeSmaller", "voiceTasks", "driveMode", "tickmanager", "isAdmin")
+        return SettingsTick(lang) {
+            places = listOf((if (nl) "Thuis" else "Home") to 200, (if (nl) "Supermarkt" else "Supermarket") to 150)
+            aiUsage = 4200 to 20000
+        }.tick.also { tick ->
+            val flags = listOf("webLogin", "appSettings", "calendarFeeds", "makeSmaller", "aiDuration", "aiManager", "voiceTasks", "driveMode", "tickmanager", "isAdmin")
             tick.phone = null // the phone itself is asked, which [refuse] and the lines above set up
             tick.features.setServerConfig(ServerConfig(testFeatures = setOf("placecheck", "voicetasks"), flags = flags.associateWith { true }))
         }
@@ -286,10 +290,36 @@ class SettingsScreenshotTest {
     }
 
     @Test fun `the pages`() {
-        for (page in listOf("features", "about", "battery", "geolog", "placecheck", "sync", "quickadd", "voice", "ai", "news")) {
+        for (page in listOf("features", "manager", "battery", "geolog", "placecheck", "news")) {
             shots.everyLook { lang, night -> shot("set-page-$page", lang, night, today, settings(), settings(page)) }
             shot("set-page-$page", "nl", false, today, settings(), settings(page), fontScale = 1.5f, width = 360)
         }
+    }
+
+    @Test fun `Tidy up - the days, off, off on this phone and without a connection`() {
+        val page = settings("manager")
+        for ((lang, night) in listOf("en" to false, "nl" to true)) {
+            shot("set-tidy-days", lang, night, today, settings(), page, windows = true) { click(s(R.string.nat_tidy_new_after, 30)) }
+            shot("set-tidy-off", lang, night, today, settings(), page) { click(s(R.string.nat_use_tidy)) }
+            val here = { it: String -> full(it).also { tick -> tick.features.context.user.set("manager", false) } }
+            shot("set-tidy-phone-off", lang, night, today, settings(), group(SettingsGroup.Tasks), sample = here)
+            shot("set-tidy-offline", lang, night, today, settings(), page, sample = { full(it).also { tick -> tick.server.offline = true } })
+        }
+        shot("set-tidy-days", "nl", false, today, settings(), page, fontScale = 1.5f, width = 360, windows = true) { click(s(R.string.nat_tidy_new_after, 30)) }
+        shot("set-wide-tidy", "nl", false, today, page, width = 900)
+    }
+
+    @Test fun `the new pages in Retro, and AI features beside the list on a tablet`() {
+        val retro = { lang: String -> full(lang).also { tick -> tick.look.change { it.copy(palette = "retro") } } }
+        for (night in listOf(false, true)) {
+            for (group in listOf(SettingsGroup.Ai, SettingsGroup.Phone, SettingsGroup.Tasks)) shot("set-retro-${group.name.lowercase()}", "nl", night, today, settings(), group(group), sample = retro)
+            shot("set-retro-manager", "nl", night, today, settings(), settings("manager"), sample = retro)
+        }
+        for (group in listOf(SettingsGroup.Ai, SettingsGroup.Phone)) shot("set-wide-${group.name.lowercase()}", "en", false, today, group(group), width = 900)
+    }
+
+    @Test fun `Permissions while the phone does not allow three things`() = shots.everyLook { lang, night ->
+        shot("set-phone-missing", lang, night, today, settings(), group(SettingsGroup.Phone), sample = { full(it, Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS, "android.permission.RECORD_AUDIO") })
     }
 
     @Test fun `Display with the largest text and the most room`() {

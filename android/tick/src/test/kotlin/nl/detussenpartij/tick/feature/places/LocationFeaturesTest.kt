@@ -68,10 +68,10 @@ class LocationFeaturesTest {
     @Test fun `the four features are in the app's list, each with its settings, and only the map of a favourite place as a screen`() {
         val all = FeatureList.all.associateBy { it.id }
         assertTrue(all.keys.containsAll(ids))
-        // What a person sets under Places; what is only to look into a problem under This phone.
+        // What is about places stands there, the log and the check too; the battery is with the permissions.
         val settings = ids.map { all.getValue(it).settings(ServerConfig.NONE) }
         assertEquals(listOf(listOf("placelist", "geolog"), listOf("road"), listOf("battery"), listOf("placecheck")), settings.map { list -> list.map { it.id } })
-        assertEquals(mapOf(SettingsGroup.Places to listOf("placelist", "road"), SettingsGroup.Phone to listOf("geolog", "battery", "placecheck")), settings.flatten().groupBy({ it.group }, { it.id }))
+        assertEquals(mapOf(SettingsGroup.Places to listOf("placelist", "geolog", "road", "placecheck"), SettingsGroup.Phone to listOf("battery")), settings.flatten().groupBy({ it.group }, { it.id }))
         for (id in ids) assertEquals(id, if (id == "places") listOf(PlacesFeature.EDIT) else emptyList(), all.getValue(id).destinations().map { it.id })
         // Only place alerts has a switch under Features; the road has its own (off until you turn it on).
         assertEquals(listOf(true, false, false, false), ids.map { all.getValue(it).userSwitchable })

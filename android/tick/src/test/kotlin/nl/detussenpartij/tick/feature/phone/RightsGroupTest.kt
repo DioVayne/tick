@@ -95,7 +95,7 @@ class RightsGroupTest {
         app(tick(four, lang), lang) { stack ->
             assertTrue(all().toString(), has(slow) && !has(places) && canTap(more))
             click(more)
-            assertEquals(Screen.Destination(LegacyPhone.SCREEN), stack.current)
+            assertEquals(Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Phone)), stack.current)
         }
     }
 

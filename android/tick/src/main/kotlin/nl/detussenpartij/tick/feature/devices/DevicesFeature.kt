@@ -19,9 +19,9 @@ import nl.detussenpartij.tick.core.settings.AccountSettings
  * "Devices": the phones with the app and the browsers that get notifications of this account, as the block of the
  * web app's Settings shows them (`paintDevices` in public/settingsview.js). A screen of its own, reached from its
  * row in Settings; the list is asked from the server when the screen opens (`GET /api/devices`), so it is only
- * there with a connection. This phone is marked. A browser can be taken off the list; a phone cannot be removed
- * here (that is removing its key, which stays a page of the web app), and linking another phone is done from the
- * web app too.
+ * there with a connection. This phone is marked, and a tap on it leads to its permissions. A browser can be taken off the list;
+ * another phone is logged out by revoking its key, on the page "Keys and webhook" of the web app, and linking one is done
+ * from the web app too.
  *
  * Only on a Tick that lets the app's own key read the list (`appSettings` in `GET /api/config`). No switch.
  */

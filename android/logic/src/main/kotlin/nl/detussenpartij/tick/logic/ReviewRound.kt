@@ -54,5 +54,8 @@ data class ReviewRound(val ids: List<String>, val index: Int = 0, val tally: Rev
 
         /** A typed number of days (`saveDays`): a whole number from 1 to 365, or null when it is not. */
         fun days(typed: String): Int? = typed.trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) && it.length <= 3 }?.toIntOrNull()?.takeIf { it in 1..365 }
+
+        /** The numbers of days to choose from; [now], what is set, always stands among them, in its place. */
+        fun dayOptions(now: Int): List<Int> = (listOf(7, 14, 30, 60, 90) + now).distinct().sorted()
     }
 }

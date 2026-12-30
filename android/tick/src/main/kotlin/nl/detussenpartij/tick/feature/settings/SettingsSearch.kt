@@ -8,7 +8,6 @@ import java.util.Locale
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.AppLanguage
 import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
@@ -121,17 +120,17 @@ internal object SettingsSearch {
 
     /**
      * Everything there is to find: each group, then each setting, in the order of the pages, and last the switches of
-     * the features that are [off]; one with a switch on its page is found there, once, by the words of what it hides.
+     * the features that are [off]; one with a switch on a page is found there, once, by the words of what it hides.
      * [text] reads a text in the language of the app and [every] in all of them.
      */
     fun entries(sections: List<SettingsSection>, off: List<SwitchedOff>, text: (Int) -> String, every: (Int) -> List<String>): List<SettingsEntry> {
         fun all(vararg ids: Int): List<String> = ids.map(text) + ids.flatMap { every(it) }
         val there = SettingsBlocks.groups(sections).flatMap { group ->
             val look = SettingsBlocks.look(group)
-            val inIt = listOfNotNull(SettingsBlocks.top(group, sections)) + SettingsBlocks.blocks(group, sections).flatMap { it.sections } + listOfNotNull(SettingsBlocks.foot(group, sections))
+            val inIt = listOfNotNull(SettingsBlocks.top(group, sections)) + SettingsBlocks.blocks(group, sections).flatMap { it.sections } + listOfNotNull(SettingsBlocks.foot(group, sections)) + SettingsBlocks.behind(group, sections)
             // A setting may be called as its group ("Help"); the two would look the same, so there is one, with the words of both.
             val name = text(look.title)
-            val whole = all(*listOfNotNull(look.title, look.was).toIntArray())
+            val whole = all(look.title, *look.was)
             val settings = inIt.flatMap { section ->
                 val hides = off.firstOrNull { it.id == section.id && section.isMaster }
                 section.finds.map {
@@ -142,7 +141,7 @@ internal object SettingsSearch {
             if (settings.any { it.name == name }) settings else listOf(SettingsEntry(SettingsBlocks.arg(group), name, group, null, R.string.set_title, whole)) + settings
         }
         val switches = sections.firstOrNull { it.id == OwnSettings.FEATURES } ?: return there
-        return there + off.filter { o -> sections.none { it.id == o.id && it.isMaster } }.map {
+        return there + off.filter { o -> sections.none { it.id == o.id && (it.isMaster || it.stays) } }.map {
             SettingsEntry(SettingsBlocks.featureArg(it.id), it.name, switches.group, switches, switches.title, it.names + all(*it.words.toIntArray()))
         }
     }

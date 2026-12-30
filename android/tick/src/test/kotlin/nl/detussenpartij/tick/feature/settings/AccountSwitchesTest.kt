@@ -67,7 +67,7 @@ class AccountSwitchesTest {
     @Test fun `each stands in its group, says what it does, and the page says that they count on all your devices`() = both { lang ->
         app(SettingsTick(lang), lang, today, tasks) {
             assertEquals(s(R.string.set_celebrate_confetti), partySays())
-            for (note in listOf(R.string.nat_tidy_row, R.string.nat_info_celebrate_tidy)) assertTrue("${s(note)}: ${all()}", has(s(note)))
+            for (note in listOf(s(R.string.nat_tidy_days, 30), s(R.string.nat_info_celebrate_tidy))) assertTrue("$note: ${all()}", has(note))
             click(s(R.string.set_celebrate))
             assertTrue("what a party is, in its window: ${all()}", has(s(R.string.nat_celebrate_note)))
         }
@@ -124,30 +124,6 @@ class AccountSwitchesTest {
         }
     }
 
-    @Test fun `the Tickmanager off takes Tidy up out of the bar, and on brings it back`() = both { lang ->
-        val sample = SettingsTick(lang)
-        app(sample, lang, today, tasks) { stack ->
-            val name = s(R.string.nat_tidy_row)
-            val entry = s(R.string.bb_manager)
-            assertEquals(true, switchedOn(name))
-            click(name)
-            assertTrue(sample.server.asked.toString(), patch("""{"tickmanager":false}""") in sample.server.asked)
-            assertEquals(false, switchedOn(name))
-            sample.tick.features.setServerConfig(runBlocking { sample.tick.repo.serverConfig.first() })
-            back()
-            assertEquals(today, stack.current)
-            assertFalse("no entry any more: ${all()}", has(entry))
-            assertTrue("the feature itself stays on, for its switch", sample.tick.features.isEnabled(ManagerFeature.id))
-            stack.open(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Tasks))
-            settle()
-            click(name)
-            assertEquals(true, switchedOn(name))
-            sample.tick.features.setServerConfig(runBlocking { sample.tick.repo.serverConfig.first() })
-            back()
-            assertTrue("the entry is back: ${all()}", has(entry))
-        }
-    }
-
     @Test fun `a change the server refuses is put back, and the app says why`() {
         val sample = SettingsTick("en") { refuseChange = true }
         app(sample, "en", today, places) {
@@ -180,8 +156,8 @@ class AccountSwitchesTest {
         val sample = SettingsTick("en", app = false)
         app(sample, "en", today, tasks) {
             assertTrue("once: ${all()}", all().count { it == s(R.string.nat_set_relogin) } == 1 && canClick(s(R.string.nat_web_relogin_button)))
-            assertEquals(true, switchedOn(s(R.string.nat_tidy_row)))
-            assertFalse(canClick(s(R.string.nat_tidy_row)) || canClick(s(R.string.set_celebrate)))
+            assertEquals(true, switchedOn(s(R.string.bb_manager)))
+            assertFalse(canClick(s(R.string.set_celebrate)))
         }
         app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.nat_set_relogin)))
@@ -194,7 +170,7 @@ class AccountSwitchesTest {
         app(sample, "en", today, tasks) {
             assertTrue(all().toString(), has(s(R.string.set_celebrate)) && all().count { it == s(R.string.nat_web_only) } == 1)
             assertFalse("no value it does not know: ${all()}", canClick(s(R.string.set_celebrate)) || has(s(R.string.set_celebrate_confetti)))
-            assertEquals("nothing that switches", null, switchedOn(s(R.string.nat_tidy_row)))
+            assertEquals("nothing that switches", null, switchedOn(s(R.string.bb_manager)))
         }
         app(sample, "en", today, places) {
             assertTrue(all().toString(), has(s(R.string.set_drive)) && has(s(R.string.nat_web_only)))
@@ -204,7 +180,7 @@ class AccountSwitchesTest {
 
     @Test fun `in large text the rows and the window keep their size`() = both { lang ->
         app(SettingsTick(lang), lang, today, tasks, fontScale = 1.5f) {
-            assertTrue(canClick(s(R.string.nat_tidy_row)))
+            assertTrue(canClick(s(R.string.bb_manager)))
             click(s(R.string.set_celebrate))
             for (choice in listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off)) {
                 assertTrue(touchSize(s(choice)) >= 48f)

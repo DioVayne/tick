@@ -27,6 +27,8 @@
   #bottombar .bb-manager .ico { color: color-mix(in srgb, var(--manager) 55%, var(--text)); }
   #bottombar .bb-manager[aria-current="page"] .ico { color: var(--link); }
   #bottombar .bb-more { grid-column: 5; }
+  /* Opruimen uit: Meer krijgt de hele rechterkant, zodat er geen leeg vak is en de + precies in het midden blijft (Q-128). */
+  #bottombar:has(.bb-manager[hidden]) .bb-more { grid-column: 4 / span 2; }
   /* Het aantal oude taken op Opruimen (Q-90): rustig, geen fel oranje. Een grijs vlakje met gedempte tekst, leesbaar in
      licht en donker; het getal van Vandaag (hieronder) blijft wel opvallen. */
   #bottombar .bb-badge { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;

@@ -3,9 +3,8 @@ package nl.detussenpartij.tick.logic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.Instant
 
-/** [AiBudget] against `aiLeftText`, `resetText` and `usageBar` of public/aifeatures.js. */
+/** [AiBudget] against `aiLeftText` and `usageBar` of public/aifeatures.js, and the percentage only the app shows. */
 class AiBudgetTest {
     @Test fun `what is left is only said below a quarter`() {
         assertNull(AiBudget.leftPercent(25_000.0, 100_000.0))
@@ -22,12 +21,16 @@ class AiBudgetTest {
         assertEquals(1.0, AiBudget.share(0.0, 0.0), 0.0)
     }
 
-    @Test fun `hours until it is full again, rounded, none within the half hour or when it has passed`() {
-        val now = Instant.parse("2030-01-09T10:15:00Z")
-        fun hours(at: String) = AiBudget.hoursUntil(Instant.parse(at), now)
-        assertEquals(13, hours("2030-01-09T23:00:00Z"))
-        assertEquals(1, hours("2030-01-09T10:45:00Z"))
-        assertEquals(0, hours("2030-01-09T10:44:00Z"))
-        assertEquals(0, hours("2030-01-09T09:00:00Z"))
+    @Test fun `how much is used, in words a person can use`() {
+        assertEquals(AiBudget.Used.Percent(21), AiBudget.used(8_400.0, 40_000.0))
+        assertEquals("nothing used", AiBudget.Used.Percent(0), AiBudget.used(0.0, 40_000.0))
+        assertEquals("a little is not nothing", AiBudget.Used.Little, AiBudget.used(1.0, 40_000.0))
+        assertEquals(AiBudget.Used.Little, AiBudget.used(399.0, 40_000.0))
+        assertEquals(AiBudget.Used.Percent(1), AiBudget.used(400.0, 40_000.0))
+        assertEquals("not full while there is something left", AiBudget.Used.Percent(99), AiBudget.used(39_999.0, 40_000.0))
+        assertEquals(AiBudget.Used.Percent(100), AiBudget.used(40_000.0, 40_000.0))
+        assertEquals("never more than all of it", AiBudget.Used.Percent(100), AiBudget.used(60_000.0, 40_000.0))
+        assertEquals("no limit", AiBudget.Used.NoLimit, AiBudget.used(500.0, 0.0))
+        assertEquals("what the server cannot mean counts as nothing", AiBudget.Used.Percent(0), AiBudget.used(-5.0, 40_000.0))
     }
 }

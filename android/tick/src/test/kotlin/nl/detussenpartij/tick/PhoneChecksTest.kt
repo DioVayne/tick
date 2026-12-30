@@ -30,6 +30,17 @@ class PhoneChecksTest {
         assertEquals(emptyList<PhoneCheck>(), checks(setOf("widget", "quickadd", "today", "tasks", "settings")))
     }
 
+    @Test fun `the battery is listed for reminders too`() {
+        assertTrue(PhoneCheck.BATTERY in checks(setOf("battery", "reminders")))
+    }
+
+    @Test fun `what is allowed opens the place where it can be changed, and never asks`() {
+        assertEquals(PhoneAction.NotificationSettings, PhoneChecks.change(PhoneCheck.NOTIFICATIONS))
+        assertEquals(PhoneAction.ExactAlarmSettings, PhoneChecks.change(PhoneCheck.EXACT_ALARMS))
+        assertEquals(PhoneAction.BatteryPage, PhoneChecks.change(PhoneCheck.BATTERY))
+        for (check in listOf(PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.ACTIVITY, PhoneCheck.CALENDAR, PhoneCheck.MICROPHONE)) assertEquals(PhoneAction.AppPage, PhoneChecks.change(check))
+    }
+
     @Test fun `physical activity is only asked while on time on the road is switched on`() {
         val road = setOf("places", "road")
         assertTrue(PhoneCheck.ACTIVITY !in checks(road, facts = PhoneFacts(roadOn = false)))

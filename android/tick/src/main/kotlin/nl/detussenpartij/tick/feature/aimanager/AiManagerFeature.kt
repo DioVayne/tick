@@ -9,6 +9,10 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.logic.AiSort
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.AiSwitch
+import nl.detussenpartij.tick.tidyOn
+import nl.detussenpartij.tick.aiSection
 
 /**
  * Tidy up with the help of the AI (test feature "aimanager", public/aimanager.js). Tidy up (feature `manager`) then
@@ -27,7 +31,15 @@ object AiManagerFeature : Feature, TidyFront {
     override val name: (@Composable () -> String) = { stringResource(R.string.ai_f_manager) }
     override val about: (@Composable () -> String) = { stringResource(R.string.ai_f_manager_note) }
 
+    override val needsLine: (@Composable () -> String?) = { needsTidy() }
+
+    /** It is a part of Tidy up: without that there is nothing for it to do. */
+    @Composable
+    private fun needsTidy(): String? = if (tidyOn()) null else stringResource(R.string.nat_ai_needs_tidy)
+
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
+
+    override fun settings(server: ServerConfig) = listOf(aiSection(id, R.string.ai_f_manager, order = 40, words = R.string.nat_find_aimanager) { AiSwitch(this, stringResource(R.string.ai_f_manager_note), rests = needsTidy()) })
 
     @Composable
     override fun title(): String = stringResource(R.string.aim_title)

@@ -9,7 +9,9 @@ import nl.detussenpartij.tick.core.sync.AsideChange
 import nl.detussenpartij.tick.core.sync.SyncState
 import nl.detussenpartij.tick.core.tasklist.TaskView
 import nl.detussenpartij.tick.feature.drive.DriveFeature
-import nl.detussenpartij.tick.feature.settings.OwnSettings
+import nl.detussenpartij.tick.feature.settings.SettingsBlocks
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.ServerConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -88,7 +90,8 @@ class ShellNavTest {
         assertTrue("the permissions, a web page", has("phone"))
     }
 
-    @Test fun `the round in the drawer opens the block of Settings that is really there`() = assertEquals(OwnSettings.ACCOUNT, ShellNav.ACCOUNT)
+    @Test fun `the round in the drawer opens the page of Settings that is really there`() =
+        assertEquals(SettingsGroup.Account, SettingsBlocks.find(ShellNav.ACCOUNT, SettingsBlocks.of(emptyList(), ServerConfig.NONE))?.group)
 
     @Test fun `the gear is everywhere but in driving mode`() {
         for (screen in listOf(today, tasks(), done, settings, Screen.Destination("calendar"), Screen.Destination("help"))) assertTrue("$screen", ShellNav.hasGear(screen))

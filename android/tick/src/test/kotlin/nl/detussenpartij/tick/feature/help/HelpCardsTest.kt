@@ -35,13 +35,16 @@ class HelpCardsTest {
         val web = webGroups()
         assertEquals(listOf("basic", "order", "time", "together", "back"), web.map { it.first })
         val app = HelpCards.visible(everything, screens)
-        assertEquals(web.map { "help_group_${it.first}" }, app.map { name(it.title) })
+        // What only the app has: the window of Quick add, speaking tasks and, as a group of its own, the budget of the AI.
+        val own = setOf(R.string.nat_quick_title, R.string.voice_button, R.string.nat_help_budget_h)
+        assertEquals(web.map { "help_group_${it.first}" } + "nat_web_ai", app.map { name(it.title) })
+        assertEquals(own, titles(app).filter { it in own }.toSet())
         assertEquals(
             web.map { (_, cards) -> cards.map { "help_${it}_h" } },
-            app.map { group -> group.cards.map { name(it.title) } },
+            app.dropLast(1).map { group -> group.cards.filter { it.title !in own }.map { name(it.title) } },
         )
         // The web app's own sentence, or the app's own where that one names something the app does not have.
-        for (card in HelpCards.groups.flatMap { it.cards }) {
+        for (card in HelpCards.groups.flatMap { it.cards }.filter { it.title !in own }) {
             val topic = name(card.title).removePrefix("help_").removeSuffix("_h")
             assertTrue("${name(card.title)} has the text ${name(card.text)}", name(card.text) in setOf("help_$topic", "nat_help_$topic"))
         }
@@ -53,7 +56,7 @@ class HelpCardsTest {
     @Test fun `with everything on, every card is there`() {
         val all = HelpCards.visible(everything, screens)
         assertEquals(HelpCards.groups.sumOf { it.cards.size }, all.sumOf { it.cards.size })
-        assertEquals(20, all.sumOf { it.cards.size })
+        assertEquals(23, all.sumOf { it.cards.size })
         assertEquals("a title is used once", titles(all).distinct(), titles(all))
     }
 

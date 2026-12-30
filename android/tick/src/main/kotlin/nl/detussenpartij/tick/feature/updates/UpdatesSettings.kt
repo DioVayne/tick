@@ -15,14 +15,14 @@ import nl.detussenpartij.tick.ExplainDialog
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.UpdateAnswer
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.OpenRow
-import nl.detussenpartij.tick.core.design.RowGroup
+import nl.detussenpartij.tick.core.design.RowIcon
+import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.Tell
 import nl.detussenpartij.tick.core.taskedit.rememberErrand
 
 /**
- * The page "App updates" in Settings: what the app does by itself, and the row that asks GitHub now. A newer
+ * "Check for updates" in Settings: that the app looks by itself, and a tap asks GitHub now. A newer
  * version asks first; only the tap on Download opens the browser.
  *
  * @param check asks GitHub; a test gives its own.
@@ -70,9 +70,7 @@ private fun said(context: Context, answer: UpdateAnswer): String = when (answer)
     is UpdateAnswer.Failed -> context.getString(R.string.nat_update_failed, answer.reason)
 }
 
-/** The page without its wiring: [said] is the answer to the last tap on the row, or null. */
+/** The row without its wiring: [said] is the answer to the last tap on it, or null. */
 @Composable
-internal fun UpdatesSettingsContent(said: String?, onCheck: () -> Unit) {
-    RowGroup { OpenRow(stringResource(R.string.nat_update_check), said, action = true, live = true, onClick = onCheck) }
-    InfoLine(stringResource(R.string.nat_update_help))
-}
+internal fun UpdatesSettingsContent(said: String?, onCheck: () -> Unit) =
+    OpenRow(stringResource(R.string.nat_update_check), said ?: stringResource(R.string.nat_update_self), RowIcon.Plain(TickIcons.Download), action = true, live = true, onClick = onCheck)

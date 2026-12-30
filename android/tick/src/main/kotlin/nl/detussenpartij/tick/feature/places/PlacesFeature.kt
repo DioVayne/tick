@@ -3,7 +3,6 @@ package nl.detussenpartij.tick.feature.places
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.core.data.featureOn
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
@@ -67,12 +66,11 @@ object PlacesFeature : Feature {
         SettingsSection(
             id = "geolog",
             title = R.string.nat_geolog_page,
-            group = SettingsGroup.Phone,
-            order = 50,
+            group = SettingsGroup.Places,
+            order = 70,
             words = R.string.nat_find_geolog,
-            heading = SettingsHeading.PlaceCheck,
+            heading = SettingsHeading.Check,
             place = SettingsPlace.Page,
-            icon = TickIcons.Place,
             subtitle = { stringResource(R.string.nat_geolog_note) },
             content = { PlacesLog() },
         ),

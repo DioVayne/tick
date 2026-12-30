@@ -35,8 +35,8 @@ internal fun Context.openSettings(intent: Intent): Boolean = try {
     false
 }
 
-/** The app's own page in the phone's settings, with a short hint ([hint], a text resource) on what to do there. */
-internal fun Context.openAppSettings(hint: Int) {
-    Tell.toast(this, getString(hint))
+/** The app's own page in the phone's settings, with a short hint ([hint], a text resource) on what to do there, if any. */
+internal fun Context.openAppSettings(hint: Int? = null) {
+    if (hint != null) Tell.toast(this, getString(hint))
     openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 }

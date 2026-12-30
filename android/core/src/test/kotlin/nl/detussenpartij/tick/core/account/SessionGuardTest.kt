@@ -94,7 +94,7 @@ class SessionGuardTest {
             known("the password being typed, before there is a login; goes when the login ends or is called off", "LoginScreen.secret")
             known("holds the uploads per repository; each batch is pinned to its login", "AttachHub.hubs")
             known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
-            known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes", "PhoneCalSettings.counts")
+            known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes", "PhoneCalSettings.counts", "TidySettings.now")
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
             known("per window of the app: the list for spoken tasks goes to that window, whose recorder takes the mark at the tap", "VoiceInApp.windows")
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")

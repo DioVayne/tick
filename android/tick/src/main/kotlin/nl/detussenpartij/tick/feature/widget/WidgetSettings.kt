@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import nl.detussenpartij.tick.LegacyWidget
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.design.FactRow
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.feature.SettingsLine
 
@@ -21,7 +22,7 @@ import nl.detussenpartij.tick.core.feature.SettingsLine
 @Composable
 internal fun WidgetSettings() {
     val context = LocalContext.current
-    WidgetSettingsContent(widgetCount()) { LegacyWidget.openSettings(context) }
+    WidgetSettingsContent(widgetCount(), canAdd = remember(context) { LegacyWidget.canAdd(context) }, onAdd = { LegacyWidget.add(context) }) { LegacyWidget.openSettings(context) }
 }
 
 /** How many widgets there are, looked at again on the way back from the home screen: one may have been added or removed. */
@@ -43,9 +44,24 @@ internal fun widgetLine(): SettingsLine {
     return SettingsLine.Says(if (count == 0) stringResource(R.string.nat_now_widget_none) else stringResource(R.string.nat_now_widget_count, count.toString()))
 }
 
-/** The row without its wiring: drawn from [count] alone. Without a widget there is nothing to set, and the foot of the page says how to add one. */
+/** The foot of the page: how to add the widget, by hand when the button above did not do it. */
 @Composable
-internal fun WidgetSettingsContent(count: Int, onOpen: () -> Unit) {
-    val state = if (count == 0) stringResource(R.string.nat_now_widget_none) else stringResource(R.string.nat_now_widget_count, count.toString())
-    OpenRow(stringResource(R.string.nat_widget_settings), state, enabled = count > 0, onClick = onOpen)
+internal fun widgetInfo(): String {
+    val context = LocalContext.current
+    val button = widgetCount() == 0 && remember(context) { LegacyWidget.canAdd(context) }
+    return stringResource(if (button) R.string.nat_widget_foot else R.string.nat_info_widget)
+}
+
+/**
+ * The row without its wiring: drawn from [count] alone. Without a widget there is nothing to set: then it adds one, or where
+ * the home screen cannot do that ([canAdd]) it only says that there is none and the foot of the page tells how.
+ */
+@Composable
+internal fun WidgetSettingsContent(count: Int, canAdd: Boolean = true, onAdd: () -> Unit = {}, onOpen: () -> Unit) {
+    val none = stringResource(R.string.nat_now_widget_none)
+    when {
+        count > 0 -> OpenRow(stringResource(R.string.nat_widget_settings), stringResource(R.string.nat_now_widget_count, count.toString()), onClick = onOpen)
+        canAdd -> OpenRow(stringResource(R.string.nat_widget_add), none, action = true, onClick = onAdd)
+        else -> FactRow(none)
+    }
 }

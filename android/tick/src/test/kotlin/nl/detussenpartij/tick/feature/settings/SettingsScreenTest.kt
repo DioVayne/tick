@@ -3,7 +3,6 @@ package nl.detussenpartij.tick.feature.settings
 import android.content.Intent
 import androidx.compose.material3.Text
 import kotlinx.coroutines.runBlocking
-import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.design.AppLanguage
 import nl.detussenpartij.tick.core.design.RowDensity
@@ -39,6 +38,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import android.content.ClipboardManager
+import nl.detussenpartij.tick.BuildConfig
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -73,7 +74,7 @@ class SettingsScreenTest {
     // ---------- the start screen ----------
 
     @Test fun `the start screen has the search and a row per subject, each with a line that says how it stands`() = both { lang ->
-        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(ServerConfig(flags = listOf("webLogin", "appSettings", "calendarFeeds").associateWith { true })) }
+        val tick = SettingsTick(lang).tick.also { it.features.setServerConfig(ServerConfig(flags = listOf("webLogin", "appSettings", "calendarFeeds", "makeSmaller").associateWith { true })) }
         app(tick, lang, today, settings()) {
             assertTrue("the search: ${all()}", has(s(R.string.nat_set_search)))
             val rows = listOf("Sam") + (SettingsGroup.entries - SettingsGroup.Account).map { s(SettingsBlocks.title(it)) }
@@ -100,14 +101,14 @@ class SettingsScreenTest {
             back()
             assertEquals(settings(), stack.current)
             click("Sam")
-            assertTrue("the account: ${all()}", canTap(s(R.string.ui_logout)) && has("tick.example.com"))
+            assertTrue("the account: ${all()}", canTap(s(R.string.ui_logout)) && has(s(R.string.nat_account_foot, "Sam", "tick.example.com")))
             back()
             click(s(R.string.nat_about_help))
             click(s(R.string.nat_about))
-            assertTrue("the page has its own name: ${all()}", isHeading(s(R.string.nat_about)))
-            assertTrue(has(s(R.string.nat_version, nl.detussenpartij.tick.BuildConfig.VERSION_NAME, nl.detussenpartij.tick.BuildConfig.VERSION_CODE.toString())))
-            back()
-            assertEquals("back to the group", settings(SettingsBlocks.arg(SettingsGroup.Help)), stack.current)
+            assertEquals("a tap copies which app this is and stays here", settings(SettingsBlocks.arg(SettingsGroup.Help)), stack.current)
+            val copied = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+            for (fact in listOf(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString(), s(if (BuildConfig.PLAY_STORE) R.string.nat_phone_build_play else R.string.nat_phone_build_general))) assertTrue("$fact: $copied", fact in copied)
+            assertFalse("not who or where", "Sam" in copied || "example.com" in copied)
             back()
             back()
             assertEquals("one more Back leaves Settings", today, stack.current)
@@ -115,10 +116,8 @@ class SettingsScreenTest {
     }
 
     @Test fun `the headings of a group are announced as headings`() = both { lang ->
-        app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Phone))) { stack ->
-            for (heading in listOf(R.string.nat_head_phone, R.string.nat_head_placecheck)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
-            click(s(R.string.nat_phone_perms_title))
-            assertEquals("what the phone must allow is a screen of the feature", Screen.Destination(LegacyPhone.SCREEN), stack.current)
+        app(SampleTick(lang), lang, today, settings(SettingsBlocks.arg(SettingsGroup.Notify))) {
+            for (heading in listOf(R.string.nat_head_in_tick, R.string.nat_head_check)) assertTrue("${s(heading)}: ${all()}", isHeading(s(heading)))
         }
     }
 

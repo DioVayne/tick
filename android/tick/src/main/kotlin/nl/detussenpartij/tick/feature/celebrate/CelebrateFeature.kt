@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import nl.detussenpartij.tick.core.data.featureOn
+import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.LocalMotion
 import nl.detussenpartij.tick.core.feature.Feature
@@ -93,7 +93,8 @@ object CelebrateFeature : Feature {
             words = R.string.nat_find_celebrate,
             everyDevice = true,
             line = { celebrateLine() },
-            info = { stringResource(if (featureOn("manager")) R.string.nat_info_celebrate_tidy else R.string.nat_info_celebrate) },
+            // Also while Tidy up is off on this phone: its row stays, and says the same sentence.
+            info = { stringResource(if (LocalFeatures.current?.switchable().orEmpty().any { it.id == "manager" }) R.string.nat_info_celebrate_tidy else R.string.nat_info_celebrate) },
             content = { CelebrateSettings() },
         ),
     )

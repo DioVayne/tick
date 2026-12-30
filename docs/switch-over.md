@@ -62,7 +62,7 @@ There is no database, and nothing about the theme or the language in the app.
 | Notifications on the screen and their buttons, `.ActionReceiver` (`Notify.java` 104, 112) | The same actions, codes and extras |
 | A notification or widget row that opens a task: `.TickLauncherActivity` with `<address>/?app=android&task=…` (`Notify.java` 99, `StartUrl.java`) | Switch manifest: the name leads to the app, which opens that task |
 | The widget: `.TaskWidgetProvider`, `.TaskListService`, `.WidgetClickActivity`, codes 0, 1000 + id, 2000 + id (`TaskWidgetProvider.java` 272 to 281) | The same names and codes; drawn again after the update |
-| Shortcuts `quick_add` and `phone_settings` (`MainActivity.java` 82, 87), also when pinned | The same ids; the pinned `phone_settings` points to `.MainActivity`, which leads to "Permissions" (Settings › This phone) |
+| Shortcuts `quick_add` and `phone_settings` (`MainActivity.java` 82, 87), also when pinned | The same ids; the pinned `phone_settings` points to `.MainActivity`, which leads to "Permissions" (Settings › Permissions) |
 | A home-screen icon: `.TickLauncherActivity` | Switch manifest: the same name, so the icon stays where it is |
 
 ### Components, links and permissions (`android/app/src/main/AndroidManifest.xml`)

@@ -7,16 +7,16 @@ import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsHeading
+import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 
 /**
- * The page "AI features" of Settings (public/aifeatures.js): the features of this app that use AI, each with its
- * switch, and how much of the day's budget they used together. The switches are those of Settings → Features, so a
- * feature that is off for this phone can be put on again here too.
+ * "AI features" in Settings (public/aifeatures.js): how much of the day's budget the features that use AI used together.
+ * Each of those brings its own switch to the page ([aiSection]), the same as in the list of features; they count on this
+ * phone only.
  *
- * There as soon as the server has one of them for this person; no switch of its own, it only shows and switches others.
+ * There as soon as the server has one of them for this person; no switch of its own.
  */
 object AiFeature : Feature {
     override val id = "ai"
@@ -32,15 +32,15 @@ object AiFeature : Feature {
 
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
-            id = "ai",
-            title = R.string.nat_web_ai,
-            group = SettingsGroup.Tasks,
-            order = 50,
-            heading = SettingsHeading.Smart,
+            id = "ai.budget",
+            title = R.string.ai_today,
+            group = SettingsGroup.Ai,
+            order = 90,
             words = R.string.nat_find_ai,
-            place = SettingsPlace.Page,
-            subtitle = { aiSubtitle() },
-            content = { AiBlock() },
+            place = SettingsPlace.Boxes,
+            line = { SettingsLine.Says(aiLine()) },
+            info = { stringResource(R.string.nat_info_ai) },
+            content = { AiToday() },
         ),
     )
 }

@@ -102,11 +102,11 @@ internal fun ManagerScreen() {
     val intro = first ?: return
     val repo = LocalRepository.current
     val nav = LocalNavigator.current
-    val scope = LocalEditScope.current
     val colors = TickTheme.colors
     val type = TickTheme.type
     val sp = TickTheme.spacing
-    val say: (Words, Boolean) -> Unit = remember(context) { { words, ok -> Tell.show(context.applicationContext, context.text(words), ok) } }
+    val say = rememberSay()
+    val move = rememberMoveList(say)
     val access by remember(repo) { repo.settings.access }.collectAsStateWithLifecycle(SettingsAccess.OK)
     val relogin = rememberRelogin()
     val front = tidyFront()
@@ -129,19 +129,7 @@ internal fun ManagerScreen() {
             Column {
                 Text(stringResource(R.string.mgr_lists), style = type.label, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(bottom = sp.tight).semantics { heading() })
                 for (line in p.lists) {
-                    val id = line.id
-                    ListRow(line.copy(included = MovedLists[line.name] ?: line.included), count = front == null) { include ->
-                        if (id == null || line.name in MovedLists) return@ListRow
-                        MovedLists[line.name] = include
-                        scope.launch {
-                            try {
-                                val res = repo.review.setListIncluded(id, include)
-                                ManagerText.failed(res)?.let { say(it, false) }
-                            } finally {
-                                MovedLists.remove(line.name)
-                            }
-                        }
-                    }
+                    ListRow(line.copy(included = MovedLists[line.name] ?: line.included), count = front == null) { include -> move(line, include) }
                 }
             }
         }
@@ -174,7 +162,36 @@ internal fun tidyFront(): TidyFront? {
  * A list whose switch was moved shows the new value until the server's answer is in the lists. For the process: it
  * holds when the phone is turned meanwhile.
  */
-private val MovedLists = mutableStateMapOf<String, Boolean>()
+internal val MovedLists = mutableStateMapOf<String, Boolean>()
+
+/** Lets Tidy up look at a list or leave it alone, here and on its page in Settings; [say] hears why it did not work. */
+@Composable
+internal fun rememberMoveList(say: (Words, Boolean) -> Unit): (ListLine, Boolean) -> Unit {
+    val repo = LocalRepository.current
+    val scope = LocalEditScope.current
+    return remember(repo, scope, say) {
+        move@{ line, include ->
+            val id = line.id
+            if (id == null || line.name in MovedLists) return@move
+            MovedLists[line.name] = include
+            scope.launch {
+                try {
+                    val res = repo.review.setListIncluded(id, include)
+                    ManagerText.failed(res)?.let { say(it, false) }
+                } finally {
+                    MovedLists.remove(line.name)
+                }
+            }
+        }
+    }
+}
+
+/** Says something in a short message: the words, and whether it went well. */
+@Composable
+internal fun rememberSay(): (Words, Boolean) -> Unit {
+    val context = LocalContext.current
+    return remember(context) { { words, ok -> Tell.show(context.applicationContext, context.text(words), ok) } }
+}
 
 /**
  * A number of days (`daysField`): saved when the keyboard's Done is tapped or the field is left. A number that is

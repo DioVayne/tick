@@ -43,7 +43,7 @@ import nl.detussenpartij.tick.core.web.rememberRelogin
  */
 
 /**
- * A switch of the account (driving mode, Tidy up): what the phone has, changed with one `PATCH /api/settings`, and
+ * A switch of the account (driving mode): what the phone has, changed with one `PATCH /api/settings`, and
  * "Saved" or why not afterwards. On a Tick that does not take settings from the app only its name.
  *
  * @param read the value in the settings as the phone has them.
@@ -61,13 +61,7 @@ internal fun AccountSwitch(
     val settings = LocalRepository.current.settings
     // What is being saved is shown at once, and the switch rests until the server answered.
     val saving = rememberErrand("switch:$name")
-    val stored by settings.prefs.collectAsStateWithLifecycle(null)
-    val gate by settings.gate.collectAsStateWithLifecycle(null)
-    val access by settings.access.collectAsStateWithLifecycle(null)
-    val config by LocalRepository.current.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
-    LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
-    val prefs = stored ?: return
-    val now = gate ?: return
+    val (prefs, now) = rememberAccountPrefs() ?: return
     AccountSwitchContent(
         name = name,
         note = note,
@@ -81,6 +75,19 @@ internal fun AccountSwitch(
             }
         },
     )
+}
+
+/** The settings of the account as the phone has them, asked anew when that can be, and whether they can be changed now. Null until they are read. */
+@Composable
+internal fun rememberAccountPrefs(): Pair<AccountPrefs, SettingsGate>? {
+    val repo = LocalRepository.current
+    val settings = repo.settings
+    val stored by settings.prefs.collectAsStateWithLifecycle(null)
+    val gate by settings.gate.collectAsStateWithLifecycle(null)
+    val access by settings.access.collectAsStateWithLifecycle(null)
+    val config by repo.serverConfig.collectAsStateWithLifecycle(ServerConfig.NONE)
+    LaunchedEffect(access, config) { if (access == SettingsAccess.OK && config.flag(AccountSettings.SERVER_FLAG)) settings.load() }
+    return (stored ?: return null) to (gate ?: return null)
 }
 
 /** [AccountSwitch] without its wiring: drawn from what it is given, so a test or a screenshot can show every state. */
