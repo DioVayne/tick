@@ -41,11 +41,11 @@ Your partner, friends or family each get their own account on your Tick. **Share
 
 ## ⚡ Old tasks get a second chance
 
-<img src="docs/screenshots/feature-tickmanager.png" width="880" alt="On an amber card: the Tickmanager on a phone, with a ring around the task Clean out the shed and that part magnified beside it: in the list Home, not looked at for 4 months, with the buttons Schedule, Move to top, Leave it and Delete. A label says Web and Android.">
+<img src="docs/screenshots/feature-tickmanager.png" width="880" alt="On an amber card: Tidy up on a phone, with a ring around the task Clean out the shed and that part magnified beside it: in the list Home, not looked at for 4 months, with the buttons Schedule, Move to top, Leave it and Delete. A label says Web and Android.">
 
-Every list has them: tasks that sank to the bottom months ago. The **Tickmanager** brings them back one at a time, oldest first, and you decide in one tap: **schedule** it, **move it to the top**, **leave it** or **delete** it.
+Every list has them: tasks that sank to the bottom months ago. **Tidy up** brings them back one at a time, oldest first, and you decide in one tap: **schedule** it, **move it to the top**, **leave it** or **delete** it.
 
-A button shows how many are waiting (**Tidy up** at the bottom of your phone). Pinned, repeating and planned tasks stay out of it, and you choose which lists take part. More in [Tickmanager](docs/tickmanager.md).
+A button shows how many are waiting (**Tidy up** at the bottom of your phone). Pinned, repeating and planned tasks stay out of it, and you choose which lists take part. More in [Tidy up](docs/tickmanager.md).
 
 ## Also in the box
 
@@ -94,7 +94,7 @@ Claude asks a few questions (language, time zone, Android app or not), sets ever
 - **[Tasks and lists](docs/tasks-and-lists.md):** lists, one level of subtasks with a counter (2/4), drag to sort (on a phone: hold and drag), swipe on a phone, search, pinning, notes in markdown with clickable checklists, optional photos and files (stored in Cloudflare R2, photos lose their EXIF data), and a trash that keeps deleted tasks for 30 days. Works offline as an installable web app; changes sync when you are back online.
 - **[Reminders](docs/reminders.md):** web push at a time, repeating (daily, weekly, monthly, yearly, custom rules, until an end date if you like), a daily notification for overdue tasks with *Done* and *Tomorrow*, a calendar with a month grid and agenda, and a counter on the app icon.
 - **[Sharing](docs/sharing.md):** several accounts on one Tick; share a whole list (everyone adds and ticks off, *Take it* puts a task on your name, ticked-off tasks show who did it), or share one task as a shared task (done is done for everyone) or as linked copies where you see how far the others are.
-- **[Tickmanager](docs/tickmanager.md):** tasks you have not looked at in a while come back one by one (after 14 days, or 30 after a tidy-up), oldest first; schedule, move to the top, leave or delete; skip lists you do not want in it.
+- **[Tidy up](docs/tickmanager.md):** tasks you have not looked at in a while come back one by one (after 14 days, or 30 after a tidy-up), oldest first; schedule, move to the top, leave or delete; skip lists you do not want in it.
 - **[Driving mode](docs/driving-mode.md):** when Tick notices you are driving, a bigger, simpler view with nearby tasks first; *Not now* or *Never*.
 - **[Android app](docs/android.md):** place reminders (on time on the road too), a resizable home-screen widget (tick off with 6 seconds to undo, quick add, a list or *Today* per widget), notifications as Tick instead of Chrome, and an update check. [Download it](https://github.com/DioVayne/tick/releases/latest/download/Tick.apk).
 - **[iPhone and iPad](docs/iphone.md):** Tick on your home screen from Safari, with notifications (iOS 16.4 or newer); no reminders by place.

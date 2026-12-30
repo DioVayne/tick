@@ -50,18 +50,6 @@ internal fun BatterySettings() {
     )
 }
 
-/** The second line of its row: does Android slow Tick down? */
-@Composable
-internal fun batterySubtitle(): String {
-    val context = LocalContext.current
-    var free by remember { mutableStateOf(LegacyLocation.batteryState(context).unrestricted) }
-    LifecycleResumeEffect(Unit) {
-        free = LegacyLocation.batteryState(context).unrestricted
-        onPauseOrDispose {}
-    }
-    return stringResource(if (free) R.string.nat_battery_free else R.string.nat_battery_slow)
-}
-
 /** The page without its wiring: drawn from [state] alone. */
 @Composable
 internal fun BatterySettingsContent(state: BatteryState, onAsk: () -> Unit, onOpenSettings: () -> Unit) {

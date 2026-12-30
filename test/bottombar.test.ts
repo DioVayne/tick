@@ -41,6 +41,20 @@ describe('balk onderin (bottombar)', () => {
     }
   });
 
+  // Q-128: zonder Opruimen bleef het vierde vak leeg.
+  it('zonder Opruimen vult Meer de rechterkant, en de + blijft in de middelste kolom', async () => {
+    const css = (await (await call('/bottombar.css')).text()).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toContain('grid-template-columns: 1fr 1fr 72px 1fr 1fr');
+    expect(css).toMatch(/#bottombar \.bb-new \{ grid-column: 3;/);
+    const own = css.indexOf('#bottombar .bb-more { grid-column: 5; }');
+    const alone = css.indexOf('#bottombar:has(.bb-manager[hidden]) .bb-more { grid-column: 4 / span 2; }');
+    expect(own).toBeGreaterThan(0);
+    expect(alone).toBeGreaterThan(own);
+    const js = await (await call('/bottombar.js')).text();
+    expect(js).toContain('mgr.hidden = !reviewPrefsOf(CONFIG).on;');
+    expect(js).toContain('bb-manager');
+  });
+
   // Q-34: na terug (Android) is het toetsenbord dicht maar staat de cursor nog in het veld; dan hoort de balk terug.
   it('verdwijnt op het toetsenbord, niet op de focus, en het invoerveld is een eigen stap', async () => {
     const css = await (await call('/bottombar.css')).text();

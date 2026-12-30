@@ -82,6 +82,8 @@ internal object HelpCards {
                 R.string.help_group_basic,
                 listOf(
                     HelpCard(TickIcons.Plus, R.string.help_bar_h, R.string.help_bar),
+                    HelpCard(TickIcons.Plus, R.string.nat_quick_title, R.string.nat_quick_help, feature = "quickadd"),
+                    HelpCard(TickIcons.Mic, R.string.voice_button, R.string.nat_voice_help, feature = "voice"),
                     HelpCard(TickIcons.Menu, R.string.help_menu_h, R.string.help_menu),
                     HelpCard(TickIcons.Sun, R.string.help_today_h, R.string.help_today, feature = "today"),
                     HelpCard(TickIcons.Search, R.string.help_search_h, R.string.nat_help_search, screen = Dest.SEARCH),
@@ -96,7 +98,7 @@ internal object HelpCards {
                 listOf(
                     HelpCard(TickIcons.Move, R.string.help_drag_h, R.string.nat_help_drag),
                     HelpCard(TickIcons.Swipe, R.string.help_swipe_h, R.string.help_swipe),
-                    HelpCard(TickIcons.Bolt, R.string.help_manager_h, R.string.help_manager, feature = "manager") { TickTheme.colors.manager },
+                    HelpCard(TickIcons.Bolt, R.string.help_manager_h, R.string.nat_help_manager, feature = "manager") { TickTheme.colors.manager },
                 ),
             ),
             HelpGroup(
@@ -122,6 +124,10 @@ internal object HelpCards {
                     HelpCard(TickIcons.Trash, R.string.help_trash_h, R.string.help_trash, screen = Dest.TRASH) { TickTheme.colors.danger },
                     HelpCard(TickIcons.Undo, R.string.help_undo_h, R.string.help_undo),
                 ),
+            ),
+            HelpGroup(
+                R.string.nat_web_ai,
+                listOf(HelpCard(TickIcons.Sparkle, R.string.nat_help_budget_h, R.string.nat_help_budget, feature = "ai")),
             ),
         )
     }

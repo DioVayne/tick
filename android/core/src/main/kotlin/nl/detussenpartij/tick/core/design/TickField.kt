@@ -83,7 +83,7 @@ fun Modifier.fieldBox(): Modifier {
  * One line of text to type, in a box ([fieldBox], a name, a search): [hint] stands in it while it is empty and [label] is
  * what a screen reader calls it. With large text a long hint makes the box higher ([FieldHint]). [onDone] is the
  * keyboard's own button. With [focus] the keyboard comes up at once, with [email] the one for an e-mail address. At most
- * [maxLength] characters are taken.
+ * [maxLength] characters are taken. [digits]: a whole number, with the keyboard for it.
  */
 @Composable
 fun TickField(
@@ -96,6 +96,7 @@ fun TickField(
     focus: Boolean = false,
     action: ImeAction = ImeAction.Done,
     email: Boolean = false,
+    digits: Boolean = false,
     onDone: () -> Unit = {},
 ) {
     val colors = TickTheme.colors
@@ -109,11 +110,12 @@ fun TickField(
         FieldHint(hint, typed = value.text.isNotEmpty(), style = type.body)
         BasicTextField(
             value = value,
-            onValueChange = { next -> if (next.text.length <= maxLength) onValueChange(next.copy(text = next.text.replace("\n", " "))) },
+            onValueChange = { next -> if (next.text.length <= maxLength && !(digits && next.text.any { it !in '0'..'9' })) onValueChange(next.copy(text = next.text.replace("\n", " "))) },
             modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = label },
             textStyle = type.body.copy(color = colors.text),
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = if (email) KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = action)
+            else if (digits) KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = action)
             else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = action),
             keyboardActions = KeyboardActions(onDone = { onDone() }, onSearch = { onDone() }),
             singleLine = true,

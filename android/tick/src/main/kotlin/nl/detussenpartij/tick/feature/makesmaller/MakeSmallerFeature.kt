@@ -7,6 +7,9 @@ import nl.detussenpartij.tick.core.ai.SubtasksButton
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.feature.ServerConfig
+import nl.detussenpartij.tick.feature.ai.AiSwitch
+import nl.detussenpartij.tick.feature.ai.aiSection
 
 /**
  * Split with AI (test feature "makesmaller", public/makesmaller.js): a button in the heading "Subtasks" of an open task.
@@ -23,6 +26,8 @@ object MakeSmallerFeature : Feature, SubtasksButton {
     const val SERVER_FLAG = "makeSmaller"
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
+
+    override fun settings(server: ServerConfig) = listOf(aiSection(id, R.string.ai_f_smaller, order = 20, words = R.string.nat_find_smaller) { AiSwitch(this, stringResource(R.string.ai_f_smaller_note)) })
 
     @Composable
     override fun SubtasksButton(task: Task) = SplitButton(task)

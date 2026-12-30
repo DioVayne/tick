@@ -77,6 +77,12 @@ sealed interface PhoneAction {
 
     /** The battery question (in the Google Play build: the app's settings, with a hint). */
     data object Battery : PhoneAction
+
+    /** Tick's own page about the battery in Settings, with the steps for this brand. */
+    data object BatteryPage : PhoneAction
+
+    /** Tick's own page in the phone's settings, to change what is allowed already. */
+    data object AppPage : PhoneAction
 }
 
 /**
@@ -124,7 +130,15 @@ object PhoneChecks {
         if (!playStore && places && "road" in enabled && facts.roadOn) line(PhoneCheck.ACTIVITY)
         if ("phonecal" in enabled) line(PhoneCheck.CALENDAR)
         if (!playStore && "voice" in enabled) line(PhoneCheck.MICROPHONE)
-        if ("battery" in enabled && (places || "widget" in enabled)) line(PhoneCheck.BATTERY)
+        if ("battery" in enabled && (places || "widget" in enabled || "reminders" in enabled)) line(PhoneCheck.BATTERY)
+    }
+
+    /** What a tap on a line does that the phone allows already: the screen closest to it where that can be changed. */
+    fun change(check: PhoneCheck): PhoneAction = when (check) {
+        PhoneCheck.NOTIFICATIONS -> PhoneAction.NotificationSettings
+        PhoneCheck.EXACT_ALARMS -> PhoneAction.ExactAlarmSettings
+        PhoneCheck.BATTERY -> PhoneAction.BatteryPage
+        PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.ACTIVITY, PhoneCheck.CALENDAR, PhoneCheck.MICROPHONE -> PhoneAction.AppPage
     }
 
     /** The category that is switched off in the phone, of those that tell something: [reminders], or [places]. */

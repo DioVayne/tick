@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,22 +19,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
+import androidx.compose.runtime.collectAsState
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.core.data.LocalFeatures
+import nl.detussenpartij.tick.feature.ai.AiSwitch
+import nl.detussenpartij.tick.feature.ai.aiSection
+import nl.detussenpartij.tick.rememberPhoneAsk
 import nl.detussenpartij.tick.VoiceInApp
 import nl.detussenpartij.tick.core.data.TickRepository
-import nl.detussenpartij.tick.core.design.InfoLine
-import nl.detussenpartij.tick.core.design.RowBox
-import nl.detussenpartij.tick.core.design.RowGroup
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.KeepsUnsent
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.core.feature.SettingsGroup
-import nl.detussenpartij.tick.core.feature.SettingsHeading
-import nl.detussenpartij.tick.core.feature.SettingsPlace
-import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.Unsent
 import nl.detussenpartij.tick.phoneNeeds
 
@@ -53,7 +50,7 @@ import nl.detussenpartij.tick.phoneNeeds
  * Switched off (Settings → Features, or the page "AI features": the same switch) there is no microphone anywhere. The
  * window of Quick add runs without the registry of features having started anything, so it reads the layers itself
  * (VoiceAdd.available: the build, the user's switch and the server's setting); this object gives the feature its
- * switch and its block in Settings.
+ * switch, on the page "AI features".
  */
 object VoiceFeature : Feature, KeepsUnsent {
     override val id = "voice"
@@ -78,26 +75,16 @@ object VoiceFeature : Feature, KeepsUnsent {
     /** A recording, or the tasks made of it, that was not added yet. */
     override suspend fun unsent(context: Context, repo: TickRepository): Unsent? = if (LegacyPhone.spokenWaits(context)) Unsent(1, R.string.nat_unsent_spoken) else null
 
-    override fun settings(server: ServerConfig) = listOf(
-        SettingsSection(
-            id = "voice",
-            title = R.string.voice_button,
-            group = SettingsGroup.Tasks,
-            order = 40,
-            words = R.string.nat_find_voice,
-            heading = SettingsHeading.Adding,
-            place = SettingsPlace.Page,
-            subtitle = { stringResource(R.string.nat_voice_from) },
-            content = { VoiceSettings() },
-        ),
-    )
+    override fun settings(server: ServerConfig) = listOf(aiSection(id, R.string.voice_button, order = 10, words = R.string.nat_find_voice) { VoiceSwitch() })
 }
 
-/** The page of speaking tasks: where the microphone is and what it does. Its switch is with the AI features. */
+/** Its switch on the page "AI features". While the phone does not allow the microphone it says so, and a tap on that asks for it. */
 @Composable
-private fun VoiceSettings() {
-    RowGroup { RowBox { Text(stringResource(R.string.nat_voice_help), style = TickTheme.type.body, color = TickTheme.colors.text) } }
-    InfoLine(stringResource(R.string.nat_info_voice))
+private fun VoiceSwitch() {
+    val enabled = LocalFeatures.current?.enabledFlow?.collectAsState()?.value.orEmpty().map { it.id }.toSet()
+    val ask = rememberPhoneAsk(enabled)
+    val needs = stringResource(R.string.nat_feature_needs, stringResource(R.string.nat_phone_perm_microphone)).takeIf { !ask.facts.microphone }
+    AiSwitch(VoiceFeature, stringResource(R.string.ai_f_voice_note), needs = needs) { ask.go(PhoneCheck.MICROPHONE) }
 }
 
 /** The microphone (`.voice-btn`): 20 dp in the colour of a link, with room for a finger. */

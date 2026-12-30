@@ -51,6 +51,13 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
     @Volatile var driveMode = true
     @Volatile var tickmanager = true
 
+    /** After how many days a task is old for Tidy up: a new one, and one that was looked at. */
+    @Volatile var newDays = 30
+    @Volatile var seenDays = 90
+
+    /** What was used of the day's budget for AI, and how much there is; null: this server does not say. */
+    @Volatile var aiUsage: Pair<Int, Int>? = null
+
     /** The day the account saw "What's new" up to; null: never (then `/config.js` says the day the account was made). */
     @Volatile var newsSeen: String? = null
 
@@ -82,8 +89,8 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
         put("fallbackWebhook", JsonNull)
         put("driveMode", driveMode)
         put("tickmanager", tickmanager)
-        put("reviewNewDays", 30)
-        put("reviewSeenDays", 90)
+        put("reviewNewDays", newDays)
+        put("reviewSeenDays", seenDays)
         put("celebration", celebration)
         put("newsSeen", newsSeen?.let(::JsonPrimitive) ?: JsonNull)
     }
@@ -99,8 +106,8 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
         put("tickmanager", tickmanager)
         put("celebration", celebration)
         put("newsSeen", newsSeen ?: "2029-06-01")
-        put("reviewNewDays", 30)
-        put("reviewSeenDays", 90)
+        put("reviewNewDays", newDays)
+        put("reviewSeenDays", seenDays)
     }
 
     private fun devices() = buildJsonObject {
@@ -165,9 +172,13 @@ internal class SettingsServer(private val inner: SampleServer, lang: String = "e
                 body.text("celebration")?.let { celebration = it }
                 (body["driveMode"] as? JsonPrimitive)?.let { driveMode = it.content == "true" }
                 (body["tickmanager"] as? JsonPrimitive)?.let { tickmanager = it.content == "true" }
+                (body["reviewNewDays"] as? JsonPrimitive)?.let { newDays = it.content.toInt() }
+                (body["reviewSeenDays"] as? JsonPrimitive)?.let { seenDays = it.content.toInt() }
                 body.text("newsSeen")?.let { newsSeen = it }
                 HttpResponse(200, settings().toString())
             }
+            aiUsage != null && request.method == "GET" && path == "/api/ai/usage" ->
+                HttpResponse(200, """{"used":${aiUsage!!.first},"budget":${aiUsage!!.second},"reset_at":"2030-01-09T23:00:00.000Z"}""")
             places != null && request.method == "GET" && path == "/api/places" -> HttpResponse(200, places.orEmpty().mapIndexed { at, (name, radius) ->
                 """{"id":"p$at","name":"$name","lat":52.09,"lng":5.12,"radius":$radius}"""
             }.joinToString(",", "[", "]"))

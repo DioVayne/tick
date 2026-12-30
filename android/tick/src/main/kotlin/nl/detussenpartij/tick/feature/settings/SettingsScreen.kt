@@ -78,6 +78,7 @@ import nl.detussenpartij.tick.core.design.settingsPage
 import nl.detussenpartij.tick.core.design.SettingSpot
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
+import nl.detussenpartij.tick.core.feature.LocalSettingsOpen
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsLine
 import nl.detussenpartij.tick.core.feature.SettingsPlace
@@ -194,7 +195,7 @@ private fun StartPage(sections: List<SettingsSection>, typed: MutableState<TextF
                 if (searching) {
                     Results(query.text, sections, onOpen)
                 } else {
-                    for (section in sections) section.notice?.let { key(section.id) { it() } }
+                    CompositionLocalProvider(LocalSettingsOpen provides onOpen) { for (section in sections) section.notice?.let { key(section.id) { it() } } }
                     if (sync.aside.isNotEmpty()) {
                         AsideCard(sync.aside, onRetry = { scope.launch { repo.retryAside(it.seq) } }, onDrop = { scope.launch { repo.dropAside(it.seq) } })
                     }
@@ -366,7 +367,7 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
     val sp = TickTheme.spacing
     val scroll = rememberScrollState()
     val target = rememberSettingTarget(spot, scroll)
-    CompositionLocalProvider(LocalSettingTarget provides target) {
+    CompositionLocalProvider(LocalSettingTarget provides target, LocalSettingsOpen provides onOpen) {
         Column(modifier.verticalScroll(scroll).then(target.page).padding(horizontal = sp.page).padding(top = sp.pad, bottom = 32.dp)) {
             Column(Modifier.widthIn(max = PAGE_WIDTH), verticalArrangement = Arrangement.spacedBy(BOX_GAP)) {
                 val section = spot.section?.takeIf { spot.page }
@@ -379,6 +380,7 @@ private fun SpotPage(spot: SettingsSpot, sections: List<SettingsSection>, title:
                     )
                 }
                 if (section != null) {
+                    if (section.everyDevice) AccountNote()
                     section.content()
                 } else {
                     for (other in sections) if (other.group == spot.group) other.pageNotice?.let { key(other.id) { it() } }
@@ -423,6 +425,10 @@ private fun runs(sections: List<SettingsSection>): List<List<SettingsSection>> {
 /** The row of a section that opens something: a page of its own, a screen, or what [SettingsPlace.Action] does. */
 @Composable
 private fun SectionRow(section: SettingsSection, onOpen: (String, String?) -> Unit) {
+    section.row?.let { row ->
+        row { onOpen(Dest.SETTINGS, section.id) }
+        return
+    }
     val click: () -> Unit = when (val place = section.place) {
         is SettingsPlace.Screen -> ({ onOpen(place.dest, place.arg) })
         is SettingsPlace.Action -> place.run()

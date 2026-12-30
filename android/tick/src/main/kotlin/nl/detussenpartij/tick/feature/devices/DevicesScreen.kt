@@ -45,6 +45,12 @@ import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.web.rememberRelogin
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.reason
+import nl.detussenpartij.tick.core.data.offered
+import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
+import nl.detussenpartij.tick.feature.settings.SettingsBlocks
+import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 
 /** How the screen stands. */
 internal sealed interface DevicesView {
@@ -136,6 +142,7 @@ internal fun DevicesScreen() {
     val repo = LocalRepository.current
     val scope = rememberCoroutineScope()
     val clock = LocalClock.current
+    val nav = LocalNavigator.current
     val access by repo.settings.access.collectAsStateWithLifecycle(null)
     val zone by repo.timeZone.collectAsStateWithLifecycle(ZoneId.systemDefault())
     val language = LocalConfiguration.current.locales[0].language
@@ -183,14 +190,23 @@ internal fun DevicesScreen() {
             }
         },
         onLogin = rememberRelogin(),
+        onThisPhone = { nav.open(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Phone)) },
+        onRevoke = if (offered(WebPagesFeature.WEB)) ({ nav.open(WebPagesFeature.WEB, "advanced") }) else null,
     )
 }
 
-/** The screen without its wiring: drawn from [view] alone, so a test or a screenshot can show every state. */
+/**
+ * The screen without its wiring: drawn from [view] alone, so a test or a screenshot can show every state.
+ *
+ * @param onThisPhone a tap on the phone in your hand: to what it allows.
+ * @param onRevoke opens the page with the keys, where another phone is logged out; null: this Tick has no such page for the app.
+ */
 @Composable
-internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemove: (endpoint: String) -> Unit, onLogin: () -> Unit) {
+internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemove: (endpoint: String) -> Unit, onLogin: () -> Unit, onThisPhone: () -> Unit = {}, onRevoke: (() -> Unit)? = null) {
     // The browser the question "Remove this browser?" is about.
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    // The name of the phone the window "Revoke access" is about.
+    var revoking by rememberSaveable { mutableStateOf<String?>(null) }
     SettingsPage {
         val again = RowButton(stringResource(R.string.render_retry), onClick = onRetry)
         when (view) {
@@ -204,11 +220,9 @@ internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemo
                     RowHeading(stringResource(R.string.set_phones))
                     RowGroup {
                         if (view.phones.isEmpty()) FactRow(stringResource(R.string.set_no_phones))
-                        for (phone in view.phones) FactRow(
-                            title = phone.name,
-                            state = listOfNotNull(if (phone.current) stringResource(R.string.nat_dev_this_phone) else null, phone.details).joinToString(" · "),
-                            warning = phone.problems.joinToString("\n").ifEmpty { null },
-                        )
+                        for (phone in view.phones) PhoneRow(phone, canRevoke = onRevoke != null) {
+                            if (phone.current) onThisPhone() else revoking = phone.name
+                        }
                     }
                 }
                 if (view.browsers.isNotEmpty()) {
@@ -218,6 +232,17 @@ internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemo
                     }
                     InfoLine(stringResource(R.string.nat_info_browsers))
                 }
+            }
+        }
+    }
+
+    val phone = revoking
+    if (phone != null && onRevoke != null) {
+        TickDialog(onDismiss = { revoking = null }, title = phone, text = stringResource(R.string.nat_dev_revoke_text)) {
+            DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { revoking = null }
+            DialogButton(stringResource(R.string.nat_dev_revoke)) {
+                revoking = null
+                onRevoke()
             }
         }
     }
@@ -232,4 +257,13 @@ internal fun DevicesScreenContent(view: DevicesView, onRetry: () -> Unit, onRemo
             DialogButton(stringResource(R.string.dialog_cancel), kind = ButtonKind.Ghost) { asking = null }
         }
     }
+}
+
+/** A phone of the list; only one that nothing can be done with is no button. */
+@Composable
+private fun PhoneRow(phone: PhoneLine, canRevoke: Boolean, onOpen: () -> Unit) {
+    val state = listOfNotNull(if (phone.current) stringResource(R.string.nat_dev_this_phone) else null, phone.details).joinToString(" · ")
+    val trouble = phone.problems.joinToString("\n").ifEmpty { null }
+    if (phone.current || canRevoke) OpenRow(phone.name, state, warning = trouble, both = true, onClick = onOpen)
+    else FactRow(phone.name, state, warning = trouble)
 }

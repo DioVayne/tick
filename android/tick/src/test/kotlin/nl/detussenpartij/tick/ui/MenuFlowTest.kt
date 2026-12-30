@@ -13,10 +13,10 @@ import nl.detussenpartij.tick.core.net.HttpRequest
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.HttpTransport
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.feature.places.PlaceBarRules
 import nl.detussenpartij.tick.feature.places.PlaceTrouble
 import nl.detussenpartij.tick.feature.places.PlacesFeature
-import nl.detussenpartij.tick.feature.settings.OwnSettings
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.ShareTick
 import org.junit.Assert.assertEquals
@@ -97,7 +97,7 @@ class MenuFlowTest {
     @Test fun `the round with your letter opens your account`() = app(SampleTick(), today, open = true) { stack ->
         click(s(R.string.side_account) + ", Sam")
         rest(600)
-        assertEquals(Screen.Destination(Dest.SETTINGS, OwnSettings.ACCOUNT), stack.current)
+        assertEquals(Screen.Destination(Dest.SETTINGS, ShellNav.ACCOUNT), stack.current)
         assertFalse(drawer.isOpen)
     }
 

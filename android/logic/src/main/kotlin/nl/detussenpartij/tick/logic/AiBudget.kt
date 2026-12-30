@@ -1,10 +1,7 @@
 package nl.detussenpartij.tick.logic
 
-import java.time.Duration
-import java.time.Instant
 import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.roundToLong
 
 /** What a person may use of the AI per day (public/aifeatures.js): all AI features share one budget, counted in tokens. */
 object AiBudget {
@@ -23,6 +20,24 @@ object AiBudget {
     /** How full the bar is, from 0 to 1 (`usageBar`). */
     fun share(used: Double, budget: Double): Double = if (budget > 0) min(1.0, used / budget) else 1.0
 
-    /** In how many hours the budget is full again; 0 when that is within the hour (`resetText`). */
-    fun hoursUntil(reset: Instant, now: Instant): Long = (Duration.between(now, reset).toMillis() / 3_600_000.0).roundToLong().coerceAtLeast(0)
+    /** How much of the budget of today is used, as the app says it: a percentage, never a number of tokens. */
+    sealed interface Used {
+        /** A whole number from 0 to 100; 100 only when it is all used, or more than that. */
+        data class Percent(val n: Int) : Used
+
+        /** Something, but less than 1%. */
+        data object Little : Used
+
+        /** The server gives no budget to compare with. */
+        data object NoLimit : Used
+    }
+
+    /** What [Used] says for this many [used] tokens. */
+    fun used(used: Double, budget: Double): Used = when {
+        budget <= 0 -> Used.NoLimit
+        used <= 0 -> Used.Percent(0)
+        used >= budget -> Used.Percent(100)
+        used / budget < 0.01 -> Used.Little
+        else -> Used.Percent(floor(used / budget * 100).toInt().coerceAtMost(99))
+    }
 }

@@ -7,7 +7,7 @@ On a Tick that offers it (like app.ticktodo.nl), **Try the demo** gives you your
 - A few **sample tasks**: one with a reminder tomorrow, one that repeats every week and one every month, one that is overdue, a pinned task with a note, and lists **Groceries** and **Work**.
 - A **shared list** "Weekend away" from Sam, a sample person. You can tick off and add tasks in it, just like in a list you share with someone at home.
 
-Everything works as in a normal account: adding, editing, ticking off, dragging, lists, repeating, the Tickmanager and the settings for display and time.
+Everything works as in a normal account: adding, editing, ticking off, dragging, lists, repeating, Tidy up and the settings for display and time.
 
 ## What a demo can't do
 A demo can't reach other people or devices. Sharing with someone, sending email, notifications on your phone, linking the Android app, keys, attachments, a background photo, linking a calendar, moving and importing all say **That isn't possible in the demo**.

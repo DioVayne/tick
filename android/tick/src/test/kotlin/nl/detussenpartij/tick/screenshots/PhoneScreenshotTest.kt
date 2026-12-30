@@ -27,7 +27,8 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.feature.phone.PhoneFeature
-import nl.detussenpartij.tick.feature.phone.PhoneScreenContent
+import nl.detussenpartij.tick.core.design.SettingsPage
+import nl.detussenpartij.tick.feature.phone.PhoneRightsContent
 import nl.detussenpartij.tick.feature.phone.SyncSettingsContent
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.phonecal.PhoneCalSettingsContent
@@ -76,13 +77,13 @@ class PhoneScreenshotTest {
     )
 
     @Test fun `the phone screen, whole, with something still to allow`() {
-        for ((lang, night) in looks) capture("phone", lang, night, height = 1100) { PhoneScreenContent(checks) {} }
-        capture("phone", "nl", false, height = 1700, fontScale = 1.5f) { PhoneScreenContent(checks) {} }
+        for ((lang, night) in looks) capture("phone", lang, night, height = 1100) { SettingsPage { PhoneRightsContent(checks, {}, {}) {} } }
+        capture("phone", "nl", false, height = 1700, fontScale = 1.5f) { SettingsPage { PhoneRightsContent(checks, {}, {}) {} } }
     }
 
     @Test fun `the phone screen when all is well, in the Google Play app`() {
         val play = listOf(PhoneCheck.NOTIFICATIONS, PhoneCheck.EXACT_ALARMS, PhoneCheck.LOCATION, PhoneCheck.LOCATION_ALWAYS, PhoneCheck.CALENDAR).map { PhoneCheckRow(it, true) }
-        for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phone-ok", lang, night, height = 700) { PhoneScreenContent(play) {} }
+        for ((lang, night) in listOf("en" to false, "nl" to true)) capture("phone-ok", lang, night, height = 700) { SettingsPage { PhoneRightsContent(play, {}, {}) {} } }
     }
 
     @Test fun `refreshing - when the last round failed, and when all is sent`() {

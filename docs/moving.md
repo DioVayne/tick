@@ -19,9 +19,9 @@ The code works for one hour. **Stop code** in the same window makes it stop at o
 ## What comes along
 
 - All your tasks: open, completed and in the trash, with subtasks, notes, reminders, repeats, the place on a task, and pinned tasks.
-- Your favourite places, your empty lists, and the lists you skip in the [Tickmanager](tickmanager.md).
+- Your favourite places, your empty lists, and the lists you skip in [Tidy up](tickmanager.md).
 - The files of your attachments and your background photo.
-- Your settings: time zone, reminder time, overdue nudge, week start, driving mode, Tickmanager and its days, and your fallback webhook.
+- Your settings: time zone, reminder time, overdue nudge, week start, driving mode, Tidy up and its days, and your fallback webhook.
 - Your [linked calendars](calendar.md). The new Tick stores their secret addresses with its own key and fetches them the next time you open the app.
 
 ## Shared tasks and lists

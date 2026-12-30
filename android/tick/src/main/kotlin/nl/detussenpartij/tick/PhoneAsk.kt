@@ -17,6 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import nl.detussenpartij.tick.core.feature.LocalSettingsOpen
+import nl.detussenpartij.tick.core.nav.Dest
+import nl.detussenpartij.tick.core.nav.LocalNavigator
 
 /*
  * Asking the phone for what a feature needs, for every screen that lists it ("What the phone must allow", and the walk past
@@ -51,8 +54,9 @@ private fun settingsHint(check: PhoneCheck): Int = when (check) {
  * @property facts read again every time the screen comes back (the phone's settings may have changed meanwhile).
  * @property go does what the button of a check does: the phone's question, Tick's explanation first, or the right
  *   screen of the phone's settings.
+ * @property change opens the place where something that is allowed can be changed ([PhoneChecks.change]).
  */
-internal class PhoneAsk(val facts: PhoneFacts, val go: (PhoneCheck) -> Unit)
+internal class PhoneAsk(val facts: PhoneFacts, val change: (PhoneCheck) -> Unit, val go: (PhoneCheck) -> Unit)
 
 /**
  * The asking for a screen that lists permissions; it also draws the explanation that comes before a question about
@@ -79,7 +83,7 @@ internal fun rememberPhoneAsk(enabled: Set<String>): PhoneAsk {
         onPauseOrDispose {}
     }
     val ask = rememberAsking({ facts }, ::changed)
-    return PhoneAsk(facts) { check -> ask(check, PhoneChecks.action(check, facts, reminders = "reminders" in on, places = "places" in on)) }
+    return PhoneAsk(facts, change = { check -> ask(check, PhoneChecks.change(check)) }) { check -> ask(check, PhoneChecks.action(check, facts, reminders = "reminders" in on, places = "places" in on)) }
 }
 
 /**
@@ -115,6 +119,10 @@ internal fun rememberAsking(facts: () -> PhoneFacts?, changed: () -> Unit): (Pho
         launcher.launch(permissions.toTypedArray())
     }
 
+    // From a page of Settings beside it in a wide window, else as a screen.
+    val nav = LocalNavigator.current
+    val open = LocalSettingsOpen.current ?: nav::open
+
     fun go(check: PhoneCheck, action: PhoneAction) {
         when (action) {
             is PhoneAction.Ask -> ask(check, action.permissions)
@@ -132,6 +140,8 @@ internal fun rememberAsking(facts: () -> PhoneFacts?, changed: () -> Unit): (Pho
                 }
             }
             PhoneAction.Battery -> activity?.let { LegacyLocation.askBattery(it) }
+            PhoneAction.BatteryPage -> open(Dest.SETTINGS, "battery")
+            PhoneAction.AppPage -> context.openAppSettings()
         }
     }
 

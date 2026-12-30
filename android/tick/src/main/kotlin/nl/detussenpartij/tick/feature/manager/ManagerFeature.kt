@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import nl.detussenpartij.tick.AccountSwitch
 import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.LocalFeatures
 import nl.detussenpartij.tick.core.data.LocalRepository
@@ -25,19 +24,20 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.NavPlace
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
+import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.AccountSettings
 import nl.detussenpartij.tick.R
 
 /**
- * Tidy up, the Tickmanager of the web app (public/manager.js): tasks that were not looked at for a long time come
+ * Tidy up (public/manager.js; the web app called it the Tickmanager): tasks that were not looked at for a long time come
  * back one by one, and for each the person chooses: schedule it, move it to the top, leave it, or delete it. In the
  * bottom bar right of the "+", with the number of old tasks, and in the drawer.
  *
  * Its entries are gone when the person switched the Tickmanager off for the account (`tickmanager` in `/config.js`),
- * as those of the web app are; "Show Tickmanager" in Settings ([ManagerSettings]) changes that for every
- * device, and the user can switch the feature off on this phone alone.
+ * as those of the web app are, and when the feature is switched off on this phone alone. The row and the page in Settings
+ * ([TidyRow], [TidyPage]) show both as one switch.
  */
 object ManagerFeature : Feature {
     override val id = "manager"
@@ -45,15 +45,14 @@ object ManagerFeature : Feature {
     override val about: (@Composable () -> String) = { stringResource(R.string.nat_line_manager) }
 
     /**
-     * There while the account shows the Tickmanager, and on a Tick that lets the app change that also while it does
+     * There while Tidy up is on for the account, and on a Tick that lets the app change that also while it does
      * not: its switch in Settings must stay to bring it back. The entries follow the account ([shown]).
      */
     override fun available(ctx: FeatureContext): Boolean = shown(ctx.server) || ctx.server.flag(AccountSettings.SERVER_FLAG)
 
-    /** Does the account show the Tickmanager? Yes until the server says no, as `CONFIG.tickmanager !== false`. */
+    /** Is Tidy up on for the account? Yes until the server says no, as `CONFIG.tickmanager !== false`. */
     internal fun shown(server: ServerConfig): Boolean = server.flags[FLAG] != false
 
-    /** "Show Tickmanager", under the name the screen has in the app. */
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
             id = "manager",
@@ -61,10 +60,14 @@ object ManagerFeature : Feature {
             group = SettingsGroup.Tasks,
             order = 20,
             words = R.string.nat_find_manager,
+            place = SettingsPlace.Page,
+            row = { open -> TidyRow(open) },
+            // Switched off on this phone it stays, to be switched on again here.
+            stays = true,
             everyDevice = true,
             // With the party the two are named in one sentence.
             info = { stringResource(if (featureOn("celebrate")) R.string.nat_info_celebrate_tidy else R.string.nat_info_tidy) },
-            content = { ManagerSettings() },
+            content = { TidyPage() },
         ),
     )
 
@@ -80,8 +83,6 @@ object ManagerFeature : Feature {
             backTo = { stringResource(R.string.mgr_back_card) },
             mark = { managerMark() },
             offered = { shownNow() },
-            // The bar says what you do there, the drawer has the name of the web app's sidebar.
-            menuLabel = { stringResource(R.string.mgr_title) },
         ),
         // The round stands in the page: its title bar stays, the bottom bar is away while there is a card. Going back stops it.
         Destination(
@@ -106,7 +107,7 @@ object ManagerFeature : Feature {
     private const val FLAG = "tickmanager"
 }
 
-/** Does the account show the Tickmanager right now? Follows the setting the moment it is changed. */
+/** Is Tidy up on for the account right now? Follows the setting the moment it is changed. */
 @Composable
 private fun shownNow(): Boolean {
     val start = LocalFeatures.current?.context?.server ?: ServerConfig.NONE
@@ -114,16 +115,9 @@ private fun shownNow(): Boolean {
     return ManagerFeature.shown(config)
 }
 
-/** "Tidy up" (`managerRow`, "Show Tickmanager", in public/settingsview.js): on the account, so for every device. */
+/** Is Tidy up there: on for the account and on this phone? For what only works with it. */
 @Composable
-internal fun ManagerSettings() {
-    AccountSwitch(
-        name = stringResource(R.string.bb_manager),
-        note = stringResource(R.string.nat_tidy_row),
-        read = { it.tickmanager },
-        save = { settings, on -> settings.setTickmanager(on) },
-    )
-}
+internal fun tidyOn(): Boolean = featureOn("manager") && shownNow()
 
 /** The number of old tasks on the entry in the bar, what a screen reader says for it, and the warm colour of its icon (the full orange in the drawer). */
 @Composable

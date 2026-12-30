@@ -13,7 +13,7 @@ At the top of Settings: what changed in Tick recently, per version (named after 
 - **Background photo** (when attachments are set up): one photo for all your devices; another device picks it up after you open Settings there.
 - **When you tick off** (you, on all your devices): what you see when you tick off a task. **Confetti** (the default), **Critters** (one of 150 little creatures on a coin), **Pixel party** (one of 150 short pixel animations) or **Nothing**. Each time you get a random one; it pops up from the box and disappears by itself, without getting in your way. **Try it** shows your choice right away. When your device is set to reduce motion, a critter just appears and fades without moving, and Pixel party and confetti stay away. Changing it needs a connection.
 - **Driving mode** (you, on all your devices): on by default. See [Driving mode](driving-mode.md).
-- **Show Tickmanager** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tickmanager](tickmanager.md).
+- **Show Tidy up** (you, on all your devices): on by default. Off hides Tidy up in the bar at the bottom of your phone, the orange button, the sidebar item and the card next to your list. See [Tidy up](tickmanager.md).
 
 ## Places
 Your favorite places: add, edit, delete. See [Places](places.md#favorite-places).
@@ -82,7 +82,7 @@ The app has a page per subject. The line under each name says how it stands now,
 | **Notifications** | Overdue tasks, reminder without a time, *Counter at Today*, a test notification, *Is a notification not coming?*, *Use notifications* |
 | **Places** | *Use location notifications*, your places, on time on the road, driving mode |
 | **Calendars** | Calendars on this phone, and *Linked calendars*: colors, blocking or informational, linking one with its address |
-| **Tasks** | When you tick off, *Tidy up* (the browser calls it *Show Tickmanager*), quick add |
+| **Tasks** | When you tick off, *Tidy up*, quick add |
 | **Widget** | *Use the widget*, and the settings of each widget |
 | **Date and time** | Week starts on, when does a task expire, time zone |
 | **This phone** | Permissions, battery, refreshing, the log of location notifications, app updates (GitHub version) |

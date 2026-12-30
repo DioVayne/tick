@@ -1,5 +1,8 @@
 package nl.detussenpartij.tick.feature.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,8 +21,6 @@ import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
-import nl.detussenpartij.tick.core.design.FactRow
-import nl.detussenpartij.tick.core.design.InfoLine
 import nl.detussenpartij.tick.core.design.LocalLookStore
 import nl.detussenpartij.tick.core.design.OpenRow
 import nl.detussenpartij.tick.core.design.RowGroup
@@ -51,7 +52,6 @@ internal object OwnSettings {
     const val DENSITY = "display.density"
     const val LANGUAGE = "display.language"
     const val COUNTER = "counter"
-    const val ACCOUNT = "account"
     const val LOGOUT = "logout"
     const val FEATURES = "features"
     const val ABOUT = "about"
@@ -96,22 +96,13 @@ internal object OwnSettings {
             content = { CounterBlock() },
         ),
         SettingsSection(
-            id = ACCOUNT,
-            title = R.string.set_account,
-            group = SettingsGroup.Account,
-            order = 10,
-            words = R.string.nat_find_account,
-            place = SettingsPlace.Boxes,
-            content = { AccountBlock() },
-        ),
-        SettingsSection(
             id = LOGOUT,
             title = R.string.ui_logout,
             group = SettingsGroup.Account,
             order = 90,
             words = R.string.nat_find_logout,
             place = SettingsPlace.Boxes,
-            info = { stringResource(R.string.nat_logout_note) },
+            info = { accountFoot() },
             content = { LogoutBlock() },
         ),
         SettingsSection(
@@ -120,10 +111,8 @@ internal object OwnSettings {
             group = SettingsGroup.Help,
             order = 90,
             words = R.string.nat_find_about,
-            place = SettingsPlace.Page,
-            icon = TickIcons.Info,
-            subtitle = { stringResource(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()) },
-            content = { AboutBlock() },
+            heading = SettingsHeading.App,
+            content = { AboutRow() },
         ),
         SettingsSection(
             id = FEATURES,
@@ -138,7 +127,7 @@ internal object OwnSettings {
         ),
     )
 
-    /** "Is a notification not coming?": from the notifications to what the phone allows, the battery and the log. */
+    /** "Is a notification not coming?": from the notifications to what the phone allows. */
     private val noNotice = SettingsSection(
         id = NO_NOTICE,
         title = R.string.nat_no_notice,
@@ -150,7 +139,7 @@ internal object OwnSettings {
         subtitle = { stringResource(R.string.nat_no_notice_note) },
     )
 
-    /** The sections for what the features bring ([theirs]): the way to "This phone" only where there is something to look at. */
+    /** The sections for what the features bring ([theirs]): the way to the permissions only where there is something to look at. */
     fun sections(theirs: List<SettingsSection>): List<SettingsSection> = if (theirs.any { it.group == SettingsGroup.Phone }) always + noNotice else always
 }
 
@@ -163,11 +152,11 @@ internal fun whoAndWhere(): Pair<String?, String> {
     return userName?.takeIf { it.isNotBlank() } to (account as? AccountState.LoggedIn)?.base.orEmpty().substringAfter("://")
 }
 
-/** The account on this phone: who is logged in, and where. As its row on the start screen, but nothing to tap. */
+/** Who is logged in and where, and what logging out does: under the button for it. */
 @Composable
-private fun AccountBlock() {
+private fun accountFoot(): String {
     val (name, address) = whoAndWhere()
-    RowGroup { FactRow(name ?: stringResource(R.string.set_account), address, RowIcon.Letter(name ?: address)) }
+    return if (name != null) stringResource(R.string.nat_account_foot, name, address) else stringResource(R.string.nat_account_foot_address, address)
 }
 
 /**
@@ -215,18 +204,28 @@ private fun LogoutBlock() {
     }
 }
 
-/** About the app: the version, which build it is and how fast it started. */
+/** The version of the app; a tap copies it with which build it is and how fast it started, to send along with a question. */
 @Composable
-private fun AboutBlock() {
+private fun AboutRow() {
+    val context = LocalContext.current
+    val code = BuildConfig.VERSION_CODE.toString()
+    OpenRow(stringResource(R.string.nat_about), stringResource(R.string.nat_about_copy, BuildConfig.VERSION_NAME, code), RowIcon.Plain(TickIcons.Info)) {
+        val facts = aboutText(context)
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.nat_about), facts))
+        Tell.show(context.applicationContext, R.string.nat_about_copied, true)
+    }
+}
+
+/** What "About Tick" copies. */
+internal fun aboutText(context: Context): String {
     val first = StartTimer.toFirstFrameMs
     val full = StartTimer.toFullyDrawnMs
-    RowGroup {
-        FactRow(
-            stringResource(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()),
-            stringResource(if (BuildConfig.PLAY_STORE) R.string.nat_phone_build_play else R.string.nat_phone_build_general),
-        )
-    }
-    if (first != null && full != null) InfoLine(stringResource(R.string.nat_start_times, first.toString(), full.toString()))
+    return listOfNotNull(
+        "Tick",
+        context.getString(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()),
+        context.getString(if (BuildConfig.PLAY_STORE) R.string.nat_phone_build_play else R.string.nat_phone_build_general),
+        if (first != null && full != null) context.getString(R.string.nat_start_times, first.toString(), full.toString()) else null,
+    ).joinToString("\n")
 }
 
 /** "Automatic light or dark": the theme that is chosen, in the row of Display. */

@@ -5,13 +5,11 @@ import androidx.compose.ui.res.stringResource
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.R
-import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.feature.SettingsHeading
-import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.phoneNeeds
 
@@ -44,14 +42,11 @@ object UpdatesFeature : Feature {
     override fun settings(server: ServerConfig) = listOf(
         SettingsSection(
             id = "updates",
-            title = R.string.nat_update_channel,
-            group = SettingsGroup.Phone,
-            order = 60,
+            title = R.string.nat_update_check,
+            group = SettingsGroup.Help,
+            order = 80,
             words = R.string.nat_find_updates,
             heading = SettingsHeading.App,
-            place = SettingsPlace.Page,
-            icon = TickIcons.Download,
-            subtitle = { stringResource(R.string.nat_update_row) },
             content = { UpdatesSettings() },
         ),
     )

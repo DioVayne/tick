@@ -30,15 +30,15 @@ internal class SettingsBlock(
  * @property title its name there and above its page; [about] what is in it, for while it has no state to tell.
  * @property tint which subjects belong together.
  * @property box the boxes of the start screen, from the top: rows with the same number stand in one.
- * @property was what the page this came from was called before, so the search still finds it by that name.
+ * @property was what the page this came from was called before and other words for it, so the search finds it by those.
  */
-internal class GroupLook(@param:StringRes val title: Int, @param:StringRes val about: Int, val icon: ImageVector, val tint: RowTint, val box: Int, @param:StringRes val was: Int? = null)
+internal class GroupLook(@param:StringRes val title: Int, @param:StringRes val about: Int, val icon: ImageVector, val tint: RowTint, val box: Int, vararg val was: Int)
 
 /**
  * Where an argument of `Dest.SETTINGS` leads.
  *
  * @property section the section [at] is in, or the one that is this page; null: the page of the group from its top.
- * @property page the page is [section]'s own ([SettingsPlace.Page]); else it is the page of [group].
+ * @property page the page is [section]'s own ([SettingsPlace.Page], [SettingsPlace.Behind]); else it is the page of [group].
  * @property at the setting to open at.
  */
 internal data class SettingsSpot(val group: SettingsGroup, val section: SettingsSection? = null, val page: Boolean = false, val at: String? = null)
@@ -50,15 +50,16 @@ internal data class SettingsSpot(val group: SettingsGroup, val section: Settings
  */
 internal object SettingsBlocks {
     fun look(group: SettingsGroup): GroupLook = when (group) {
-        SettingsGroup.Account -> GroupLook(R.string.set_account, R.string.nat_about_account, TickIcons.User, RowTint.Blue, 1, R.string.nat_old_account)
+        SettingsGroup.Account -> GroupLook(R.string.set_account, R.string.nat_about_account, TickIcons.User, RowTint.Blue, 1, R.string.nat_old_account, R.string.nat_find_account)
         SettingsGroup.Display -> GroupLook(R.string.set_display, R.string.nat_about_display, TickIcons.Palette, RowTint.Blue, 2)
         SettingsGroup.Notify -> GroupLook(R.string.set_notifications, R.string.nat_about_notify, TickIcons.Bell, RowTint.Blue, 2, R.string.nat_old_notify)
         SettingsGroup.Places -> GroupLook(R.string.set_places, R.string.nat_about_places, TickIcons.Place, RowTint.Blue, 2, R.string.nat_old_notify)
         SettingsGroup.Calendars -> GroupLook(R.string.nat_head_calendars, R.string.nat_about_calendars, TickIcons.Calendar, RowTint.Blue, 2, R.string.nat_old_time)
         SettingsGroup.Tasks -> GroupLook(R.string.nat_group_tasks, R.string.nat_about_tasks, TickIcons.Checkbox, RowTint.Green, 3, R.string.nat_old_tasks)
+        SettingsGroup.Ai -> GroupLook(R.string.nat_web_ai, R.string.nat_web_ai_note, TickIcons.Sparkle, RowTint.Green, 3, R.string.nat_find_ai)
         SettingsGroup.Widget -> GroupLook(R.string.nat_name_widget, R.string.nat_about_widget, TickIcons.Blocks, RowTint.Green, 3, R.string.nat_old_tasks)
         SettingsGroup.Time -> GroupLook(R.string.nat_group_time, R.string.nat_about_time, TickIcons.Clock, RowTint.Green, 3, R.string.nat_old_time)
-        SettingsGroup.Phone -> GroupLook(R.string.nat_head_phone, R.string.nat_about_phone, TickIcons.Phone, RowTint.Grey, 4)
+        SettingsGroup.Phone -> GroupLook(R.string.nat_phone_perms_title, R.string.nat_about_phone, TickIcons.Phone, RowTint.Grey, 4, R.string.nat_head_phone)
         SettingsGroup.Advanced -> GroupLook(R.string.set_advanced, R.string.nat_about_advanced, TickIcons.Sliders, RowTint.Grey, 4)
         SettingsGroup.Help -> GroupLook(R.string.help_title, R.string.nat_about_help, TickIcons.Book, RowTint.Amber, 5, R.string.nat_old_help)
     }
@@ -74,9 +75,6 @@ internal object SettingsBlocks {
         SettingsHeading.YourPlaces -> R.string.nat_head_your_places
         SettingsHeading.OnTheRoad -> R.string.nat_head_road
         SettingsHeading.OnThisPhone -> R.string.nat_head_on_phone
-        SettingsHeading.Adding -> R.string.nat_head_adding
-        SettingsHeading.Smart -> R.string.nat_head_smart
-        SettingsHeading.PlaceCheck -> R.string.nat_head_placecheck
         SettingsHeading.App -> R.string.nat_head_app
     }
 
@@ -89,7 +87,12 @@ internal object SettingsBlocks {
     private const val FEATURE = "feature-"
 
     /** Ids that went into another: a screen the phone kept, or a link, may still have them. */
-    private val BEFORE = mapOf("web.calendars" to "web.calendar")
+    private val BEFORE = mapOf(
+        "web.calendars" to "web.calendar",
+        // A page of its own that became the page of its group.
+        "account" to arg(SettingsGroup.Account), "ai" to arg(SettingsGroup.Ai), "phone" to arg(SettingsGroup.Phone),
+        "quickadd.keepopen" to "quickadd",
+    )
 
     /**
      * The sections of Settings itself and of the features, as they are on a Tick whose server said [server].
@@ -131,7 +134,7 @@ internal object SettingsBlocks {
      * of them; and rows without a heading that follow each other in one box.
      */
     fun blocks(group: SettingsGroup, sections: List<SettingsSection>): List<SettingsBlock> {
-        val here = sections.filter { it.group == group && !it.isMaster }.sortedWith(compareBy({ it.order }, { it.id }))
+        val here = sections.filter { it.group == group && !it.isMaster && it.place != SettingsPlace.Behind }.sortedWith(compareBy({ it.order }, { it.id }))
         val out = ArrayList<SettingsBlock>()
         for (section in here) {
             val heading = section.heading
@@ -144,6 +147,9 @@ internal object SettingsBlocks {
         return out
     }
 
+    /** The pages of [group] without a row of their own ([SettingsPlace.Behind]). */
+    fun behind(group: SettingsGroup, sections: List<SettingsSection>): List<SettingsSection> = sections.filter { it.group == group && it.place == SettingsPlace.Behind }
+
     private fun SettingsBlock.isRows() = title == null && sections.all { it.place != SettingsPlace.Boxes }
 
     /**
@@ -155,7 +161,7 @@ internal object SettingsBlocks {
         groups(sections).firstOrNull { arg(it) == arg }?.let { return SettingsSpot(it) }
         if (arg.startsWith(FEATURE)) return sections.firstOrNull { it.id == OwnSettings.FEATURES }?.let { SettingsSpot(it.group, it, page = true, at = arg) }
         val section = sections.firstOrNull { it.id == arg } ?: sections.firstOrNull { s -> s.finds.any { it.id == arg } } ?: return null
-        val page = section.place == SettingsPlace.Page
+        val page = section.place == SettingsPlace.Page || section.place == SettingsPlace.Behind
         return SettingsSpot(section.group, section, page, at = arg.takeIf { !page || it != section.id })
     }
 }

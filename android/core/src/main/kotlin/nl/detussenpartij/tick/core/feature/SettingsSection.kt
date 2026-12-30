@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.core.feature
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -28,13 +29,16 @@ enum class SettingsGroup {
     /** Adding tasks and ticking them off. */
     Tasks,
 
+    /** What uses AI, and how much of it is left today. */
+    Ai,
+
     /** The tasks on the home screen. */
     Widget,
 
     /** How Tick counts days and weeks. */
     Time,
 
-    /** What this phone allows and does: permissions, battery, refreshing, checking a notification. */
+    /** Permissions: what this phone must allow for the features that are on. */
     Phone,
 
     /** What few people need: links with other apps, parts of the app on and off. */
@@ -55,7 +59,7 @@ enum class SettingsHeading {
     /** Notifications: what the app itself shows. */
     InTick,
 
-    /** Notifications: do they work? */
+    /** Notifications and places: do the notifications work? */
     Check,
 
     YourPlaces, OnTheRoad,
@@ -63,16 +67,7 @@ enum class SettingsHeading {
     /** Calendars: the ones of this phone. */
     OnThisPhone,
 
-    /** Tasks: other ways to add one. */
-    Adding,
-
-    /** Tasks: what AI does. */
-    Smart,
-
-    /** This phone: do the location notifications work? */
-    PlaceCheck,
-
-    /** This phone: the app itself. */
+    /** Help: the app itself. */
     App,
 }
 
@@ -99,6 +94,9 @@ sealed interface SettingsPlace {
 
     /** A row on the screen of its group, that opens a page of its own with the content, which draws its own boxes there: for what is long or rarely needed. */
     data object Page : SettingsPlace
+
+    /** A page of its own as [Page], opened from a row another section draws ([LocalSettingsOpen]): it has no row itself. */
+    data object Behind : SettingsPlace
 
     /** A row that opens the screen [dest] ([Destination]) with [arg]. */
     data class Screen(val dest: String, val arg: String? = null) : SettingsPlace
@@ -160,6 +158,8 @@ class SettingsFind(val id: String, @param:StringRes val name: Int, @param:String
  *   each sentence once; keep it to two for a page.
  * @property icon in front of its row ([SettingsPlace.Page], [SettingsPlace.Screen] and [SettingsPlace.Action]).
  * @property subtitle the second line of its row: how it stands now, or what it is for.
+ * @property row draws the row of a [SettingsPlace.Page] itself, for one that also has a switch (`SplitRow`); it is given what
+ *   opens the page. Null: the ordinary row, with [icon] and [subtitle].
  * @property line what it says for the row of its group on the start screen. One line there, so the first section of the
  *   group (by [order]) that does not say [SettingsLine.None] decides. Read it from what the phone has itself, and
  *   follow it: the line must be there at once and stay right. Null: it never says anything.
@@ -184,6 +184,7 @@ class SettingsSection(
     val everyDevice: Boolean = false,
     val icon: ImageVector? = null,
     val subtitle: (@Composable () -> String?)? = null,
+    val row: (@Composable (open: () -> Unit) -> Unit)? = null,
     val line: (@Composable () -> SettingsLine)? = null,
     val dot: (@Composable () -> Boolean)? = null,
     val notice: (@Composable () -> Unit)? = null,
@@ -193,6 +194,12 @@ class SettingsSection(
     val needs: String? = null,
     val content: @Composable () -> Unit = {},
 )
+
+/**
+ * Opens something from a page of Settings: the id of a destination and its argument. In a wide window a page of Settings
+ * then opens beside the start screen. Null outside Settings: use the navigator.
+ */
+val LocalSettingsOpen = staticCompositionLocalOf<((dest: String, arg: String?) -> Unit)?> { null }
 
 /**
  * The switch of a feature on a page of Settings ([Feature.master]), large on top of it or as an ordinary row at its

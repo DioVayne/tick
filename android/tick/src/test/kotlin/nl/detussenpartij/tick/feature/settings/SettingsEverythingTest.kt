@@ -2,7 +2,6 @@ package nl.detussenpartij.tick.feature.settings
 
 import android.app.NotificationManager
 import nl.detussenpartij.tick.BuildConfig
-import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
@@ -50,19 +49,20 @@ class SettingsEverythingTest {
      * @property screen the row and the search open a screen of its feature.
      * @property window what is to choose from in the window its row opens.
      * @property tap what on its row opens that window; null: its name (which is its switch where the row has both).
+     * @property row what its row is called where that is not its name.
      * @property shows what is there once it is open: its controls (by what a screen reader hears), and values.
      */
-    private inner class Setting(val id: String, val name: Int, val was: List<Pair<String, String>> = emptyList(), val own: Boolean = false, val screen: String? = null, val window: List<Int> = emptyList(), val tap: (() -> String)? = null, val shows: () -> List<String> = { emptyList() })
+    private inner class Setting(val id: String, val name: Int, val was: List<Pair<String, String>> = emptyList(), val own: Boolean = false, val screen: String? = null, val window: List<Int> = emptyList(), val tap: (() -> String)? = null, val row: Int? = null, val shows: () -> List<String> = { emptyList() })
 
     private fun choices(setting: Int, vararg values: Int) = values.map { s(R.string.nat_choice, s(setting), s(it)) }
 
     private val settings: Map<SettingsGroup, List<Setting>> = mapOf(
         SettingsGroup.Account to listOf(
-            Setting("account", R.string.set_account) { listOf("Sam", "tick.example.com") },
             Setting("web.account", R.string.nat_web_account, screen = WebPagesFeature.WEB),
             Setting("devices", R.string.set_devices, screen = DevicesFeature.SCREEN) { listOf(s(R.string.nat_dev_browsers)) },
             Setting("web.data", R.string.nat_web_data, screen = WebPagesFeature.WEB),
-            Setting("logout", R.string.ui_logout) { listOf(s(R.string.ui_logout)) },
+            Setting("sync", R.string.nat_phone_refresh, listOf("Refreshing" to "Verversen")) { listOf(s(R.string.nat_phone_refresh)) },
+            Setting("logout", R.string.ui_logout) { listOf(s(R.string.ui_logout), s(R.string.nat_account_foot, "Sam", "tick.example.com")) },
         ),
         SettingsGroup.Display to listOf(
             Setting("display.theme", R.string.set_theme) { choices(R.string.set_theme, R.string.set_theme_auto, R.string.set_theme_light, R.string.set_theme_dark) },
@@ -86,6 +86,8 @@ class SettingsEverythingTest {
             Setting("placelist", R.string.nat_head_your_places, listOf("Places" to "Locaties")) { listOf(s(R.string.nat_place_add)) },
             Setting("road", R.string.nat_road_dialog_title) { listOf(s(R.string.nat_road_dialog_title)) },
             Setting("drive", R.string.set_drive) { listOf(s(R.string.set_drive)) },
+            Setting("placecheck", R.string.nat_placecheck_button, listOf("Test notification" to "Proefmelding")) { listOf(s(R.string.nat_placecheck_button)) },
+            Setting("geolog", R.string.nat_geolog_page, listOf("Location notification log" to "Logboek locatiemeldingen"), own = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_info_geolog)) },
         ),
         SettingsGroup.Calendars to listOf(
             Setting("phonecal", R.string.nat_phonecal_title) { listOf(s(R.string.nat_phonecal_button)) },
@@ -100,11 +102,17 @@ class SettingsEverythingTest {
                 "celebrate", R.string.set_celebrate,
                 window = listOf(R.string.set_celebrate_confetti, R.string.set_celebrate_animals, R.string.set_celebrate_pixel, R.string.set_celebrate_off, R.string.set_celebrate_try, R.string.nat_celebrate_note),
             ) { listOf(s(R.string.set_celebrate)) },
-            Setting("manager", R.string.bb_manager, listOf("Show Tickmanager" to "Tickmanager tonen")) { listOf(s(R.string.nat_tidy_row)) },
-            Setting("quickadd", R.string.nat_quick_title, own = true) { listOf(s(R.string.nat_quick_open)) },
-            Setting("quickadd.keepopen", R.string.nat_quick_keep_open) { listOf(s(R.string.nat_quick_keep_open)) },
-            Setting("voice", R.string.voice_button, own = true) { listOf(s(R.string.nat_voice_help)) },
-            Setting("ai", R.string.nat_web_ai, own = true) { listOf(s(R.string.voice_button), s(R.string.nat_info_ai)) },
+            Setting("manager", R.string.bb_manager, listOf("Tickmanager" to "Tickmanager", "Show Tickmanager" to "Tickmanager tonen", "days" to "dagen", "skip lists" to "lijsten overslaan"), own = true) {
+                listOf(s(R.string.nat_use_tidy), s(R.string.nat_tidy_new), s(R.string.nat_tidy_seen), "Inbox", s(R.string.nat_tidy_foot))
+            },
+            Setting("quickadd", R.string.nat_quick_stay, listOf("Quick add" to "Snel toevoegen", "Add another one after this" to "Hierna nog een toevoegen")) { listOf(s(R.string.nat_quick_stay)) },
+        ),
+        SettingsGroup.Ai to listOf(
+            Setting("voice", R.string.voice_button, listOf("microphone" to "microfoon")) { listOf(s(R.string.voice_button)) },
+            Setting("makesmaller", R.string.ai_f_smaller) { listOf(s(R.string.ai_f_smaller)) },
+            Setting("aiduration", R.string.ai_f_duration) { listOf(s(R.string.ai_f_duration)) },
+            Setting("aimanager", R.string.ai_f_manager, listOf("Tickmanager" to "Tickmanager")) { listOf(s(R.string.ai_f_manager)) },
+            Setting("ai.budget", R.string.ai_today, listOf("tokens" to "tokens", "budget" to "tegoed")) { listOf(s(R.string.ai_today), s(R.string.nat_info_ai)) },
         ),
         SettingsGroup.Widget to listOf(
             Setting("widget", R.string.nat_use_widget, listOf("Widget" to "Widget")) { listOf(s(R.string.nat_use_widget)) },
@@ -116,12 +124,8 @@ class SettingsEverythingTest {
             Setting("timeprefs.zone", R.string.set_timezone, window = listOf(R.string.set_timezone_device, R.string.nat_tz_search)) { listOf(s(R.string.set_timezone)) },
         ),
         SettingsGroup.Phone to listOf(
-            Setting("phone", R.string.nat_phone_perms_title, listOf("What the phone must allow" to "Wat de telefoon moet toestaan"), screen = LegacyPhone.SCREEN) { listOf(s(R.string.nat_phone_perm_allow), s(R.string.nat_phone_perm_location)) },
-            Setting("battery", R.string.nat_battery_title, own = true) { listOf(s(R.string.nat_battery_button), s(R.string.nat_battery_open_settings)) },
-            Setting("sync", R.string.nat_phone_sync_title, own = true) { listOf(s(R.string.nat_phone_refresh)) },
-            Setting("placecheck", R.string.nat_placecheck_title, own = true) { listOf(s(R.string.nat_placecheck_button)) },
-            Setting("geolog", R.string.nat_geolog_page, listOf("Location notification log" to "Logboek locatiemeldingen"), own = true) { listOf(s(R.string.nat_geolog_copy), s(R.string.nat_info_geolog)) },
-            // "App updates" is not in Tick Next itself.
+            Setting("phone", R.string.nat_phone_perms_title, listOf("What the phone must allow" to "Wat de telefoon moet toestaan")) { listOf(s(R.string.nat_phone_perm_missing), s(R.string.nat_phone_perm_location)) },
+            Setting("battery", R.string.nat_battery_title, own = true, row = R.string.nat_battery_show) { listOf(s(R.string.nat_battery_button), s(R.string.nat_battery_open_settings)) },
         ),
         SettingsGroup.Advanced to listOf(
             Setting("web.hatrigger", R.string.nat_web_hatrigger, screen = WebPagesFeature.WEB),
@@ -133,7 +137,8 @@ class SettingsEverythingTest {
         SettingsGroup.Help to listOf(
             Setting("help", R.string.help_title, screen = HelpFeature.HELP) { listOf(s(R.string.help_guide)) },
             Setting("news", R.string.news_title, own = true),
-            Setting("about", R.string.nat_about, own = true) { listOf(s(R.string.nat_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString())) },
+            // "Check for updates" is not in Tick Next itself.
+            Setting("about", R.string.nat_about) { listOf(s(R.string.nat_about_copy, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString())) },
         ),
     )
 
@@ -143,15 +148,17 @@ class SettingsEverythingTest {
         ("Tasks and widget" to "Taken en widget") to setOf(SettingsGroup.Tasks, SettingsGroup.Widget),
         ("Calendar and time" to "Agenda en tijd") to setOf(SettingsGroup.Calendars, SettingsGroup.Time),
         ("Account and devices" to "Account en apparaten") to setOf(SettingsGroup.Account),
+        ("This phone" to "Deze telefoon") to setOf(SettingsGroup.Phone),
+        ("AI features" to "AI-functies") to setOf(SettingsGroup.Ai),
     )
 
     private val everything = ServerConfig(
         testFeatures = setOf("placecheck", "voicetasks"),
-        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "driveMode", "tickmanager", "isAdmin").associateWith { true },
+        flags = listOf("webLogin", "appSettings", "calendarFeeds", "voiceTasks", "makeSmaller", "aiDuration", "aiManager", "driveMode", "tickmanager", "isAdmin").associateWith { true },
     )
 
     /** Not in this build of the app. */
-    private val absent = if (BuildConfig.PLAY_STORE) setOf("road", "voice", "ai") else emptySet()
+    private val absent = if (BuildConfig.PLAY_STORE) setOf("road", "voice") else emptySet()
 
     private fun app(lang: String, vararg screens: Screen, act: AppStage.(BackStack) -> Unit) {
         // A phone that allows nothing yet, so every button that asks for something is there.
@@ -176,11 +183,11 @@ class SettingsEverythingTest {
         for (lang in listOf("en", "nl")) for ((group, all) in here) {
             app(lang, today, Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(group))) { stack ->
                 val at = stack.current
-                // Inside a page of its own; it has its own line in the other test.
-                for (it in all.filter { it.id != "quickadd.keepopen" }) {
+                for (it in all) {
                     if (it.own || it.screen != null) {
-                        assertTrue("$lang: the row of ${it.id}: ${all()}", canClick(s(it.name)))
-                        click(s(it.name), last = true, menu = false)
+                        val row = s(it.row ?: it.name)
+                        assertTrue("$lang: the row of ${it.id}: ${all()}", all().any { said -> said == row || said.startsWith("$row, ") })
+                        click(all().last { said -> said == row || said.startsWith("$row, ") }, last = true, menu = false)
                         if (it.screen != null && it.screen != Dest.SETTINGS) assertEquals(it.id, it.screen, (stack.current as Screen.Destination).id) else assertEquals(it.id, opened(it, group), stack.current)
                     }
                     // Some blocks read how the phone stands on a thread of their own first.
@@ -227,8 +234,7 @@ class SettingsEverythingTest {
             fun ids(query: String) = SettingsSearch.find(query, entries).filter { it.rank < 2 }.map { it.entry.id }
             for (it in settings.values.flatten()) for ((en, nl) in it.was) for (name in listOf(en, nl)) assertTrue("$lang: \"$name\" finds ${it.id}: ${ids(name)}", it.id in ids(name))
             for ((names, groups) in groupsBefore) for (name in names.toList()) for (group in groups) {
-                // "Account" is also what stands first on that page; the two are one result.
-                val id = if (group == SettingsGroup.Account) "account" else SettingsBlocks.arg(group)
+                val id = SettingsBlocks.arg(group)
                 assertTrue("$lang: \"$name\" finds $group: ${ids(name)}", id in ids(name))
             }
         }

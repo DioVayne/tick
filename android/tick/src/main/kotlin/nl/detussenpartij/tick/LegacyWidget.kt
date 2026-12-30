@@ -278,6 +278,14 @@ object LegacyWidget {
         context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Can the home screen of this phone put the widget down when an app asks for it? Not every one can. */
+    fun canAdd(context: Context): Boolean = AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
+
+    /** Asks the home screen to put the widget down; it shows its own question. */
+    fun add(context: Context) {
+        AppWidgetManager.getInstance(context)?.requestPinAppWidget(ComponentName(context, TaskWidgetProvider::class.java), null, null)
+    }
+
     // ---------- the feature `quickadd` ----------
 
     /** The ids of the app shortcuts, as the old app set them (a pinned shortcut is found by its id). */
@@ -315,7 +323,7 @@ object LegacyWidget {
             .setIntent(Intent(Intent.ACTION_VIEW).setClass(context, QuickAddActivity::class.java))
             .build()
         val settings = ShortcutInfo.Builder(context, SHORTCUT_SETTINGS)
-            .setShortLabel(context.getString(R.string.set_phone_settings))
+            .setShortLabel(context.getString(R.string.nat_phone_perms_title))
             .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
             // Its own data URI and "bring the open app forward": an app that is already open gets the request too.
             .setIntent(
@@ -334,11 +342,6 @@ object LegacyWidget {
         }
         // The plus of a widget opens the popup, or the app when the popup is off: its tap target is set when it is drawn.
         redraw(context)
-    }
-
-    /** Opens the Quick add popup (the button in Settings). */
-    fun openQuickAdd(context: Context) {
-        context.startActivity(Intent(context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** "Add another one after this": the popup stays open after adding. */
