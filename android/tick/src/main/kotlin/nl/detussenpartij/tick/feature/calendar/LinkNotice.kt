@@ -79,7 +79,7 @@ internal fun LinkNoticeCard(of: LinkNotice, modifier: Modifier = Modifier, onOpe
     val leave = RowButton(stringResource(R.string.nat_phonecal_leave), onClick = of.onLeave)
     val text = when (val n = of.notice) {
         is CalendarNotice.Gone -> stringResource(R.string.nat_phonecal_gone, context.nameOf(n.link.name), context.via(n.link.via, n.link.sameDevice))
-        is CalendarNotice.Silent -> context.nameOf(n.name) + ": " + context.quiet(n.via, n.days).replaceFirstChar { it.lowercase() }
+        is CalendarNotice.Silent -> context.nameOf(n.name) + "\n" + context.quiet(n.via, n.days)
         is CalendarNotice.Apart ->
             if (n.missing == 1) stringResource(R.string.nat_phonecal_notice_apart_one, context.nameOf(n.name))
             else stringResource(R.string.nat_phonecal_notice_apart_many, n.missing.toString(), context.nameOf(n.name))
