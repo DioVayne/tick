@@ -150,6 +150,8 @@ internal val SERVER_TEXTS: Map<String, ServerSentence> = mapOf(
     "err.move_file_failed" to ServerSentence(R.string.err_move_file_failed),
     "err.calendar_url" to ServerSentence(R.string.err_calendar_url),
     "err.calendar_exists" to ServerSentence(R.string.err_calendar_exists),
+    "err.calendar_phone_active" to ServerSentence(R.string.err_calendar_phone_active),
+    "err.calendar_this_phone" to ServerSentence(R.string.err_calendar_this_phone),
     "err.calendar_free_too_many" to ServerSentence(R.string.err_calendar_free_too_many, "max"),
     "err.calendar_too_many" to ServerSentence(R.string.err_calendar_too_many, "max"),
     "err.app_key_only" to ServerSentence(R.string.err_app_key_only),
