@@ -31,6 +31,8 @@ import nl.detussenpartij.tick.AskedRights
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalState
 import nl.detussenpartij.tick.PhoneCalLinks
+import nl.detussenpartij.tick.nameOf
+import nl.detussenpartij.tick.via
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.calendar.CalendarLink
@@ -46,7 +48,6 @@ import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.nav.LocalNavigator
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.LocalClock
-import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 import nl.detussenpartij.tick.openAppSettings
 
 /**
@@ -157,7 +158,7 @@ internal fun PhoneCalSettings() {
     }
 
     // The page to unlink on; a Tick without pages for the app has none.
-    val page: (() -> Unit)? = if (server.flag(WebPagesFeature.SERVER_FLAG)) ({ nav.open(WebPagesFeature.WEB, "calendar") }) else null
+    val page: (() -> Unit)? = if (server.flag(LegacyPhone.WEB_FLAG)) ({ nav.open(LegacyPhone.WEB, "calendar") }) else null
     val now = state ?: return
     PhoneCalSettingsContent(
         state = now,

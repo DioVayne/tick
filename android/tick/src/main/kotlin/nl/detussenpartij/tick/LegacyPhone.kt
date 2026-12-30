@@ -54,6 +54,13 @@ object LegacyPhone {
     /** The server's setting that says this Tick can link calendars. */
     const val CALENDARS_FLAG: String = Features.CALENDARS
 
+    /** The id of the feature "Calendars on this phone" (feature/phonecal). */
+    const val PHONECAL: String = Features.PHONECAL
+
+    /** The screen with a page of the Tick itself (feature/webpages), and the server's setting that says there are any. */
+    const val WEB: String = "web"
+    const val WEB_FLAG: String = "webLogin"
+
     /** The server's setting that says speaking tasks is on for this Tick (the test feature `voicetasks`). */
     const val VOICE_FLAG: String = Features.VOICE_TASKS
 

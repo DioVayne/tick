@@ -2,11 +2,14 @@ package nl.detussenpartij.tick.ui
 
 import android.app.Application
 import nl.detussenpartij.tick.CalendarTick
+import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.tasklist.TaskView
+import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
+import nl.detussenpartij.tick.feature.webpages.WebPagesFeature
 import nl.detussenpartij.tick.screenshots.LinkSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,6 +86,12 @@ class CalendarLinkFlowTest {
             click(s(R.string.nat_linked_cal), last = true)
             until("the page") { stack.current != page }
         }
+    }
+
+    @Test fun `the names the page uses are those of the features they are of`() {
+        assertEquals(WebPagesFeature.WEB, LegacyPhone.WEB)
+        assertEquals(WebPagesFeature.SERVER_FLAG, LegacyPhone.WEB_FLAG)
+        assertEquals(PhoneCalFeature.id, LegacyPhone.PHONECAL)
     }
 
     @Test fun `a silent calendar that is not on this phone is named, with the way to unlink it`() {

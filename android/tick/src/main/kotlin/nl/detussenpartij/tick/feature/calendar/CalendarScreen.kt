@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.detussenpartij.tick.CouldNotShow
+import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.crash.Shown
@@ -72,7 +73,6 @@ import nl.detussenpartij.tick.core.tasklist.LocalWorkDispatcher
 import nl.detussenpartij.tick.core.tasklist.TaskTimes
 import nl.detussenpartij.tick.core.tasklist.UndoTray
 import nl.detussenpartij.tick.core.web.rememberRelogin
-import nl.detussenpartij.tick.feature.phonecal.PhoneCalFeature
 import nl.detussenpartij.tick.logic.Appointment
 import nl.detussenpartij.tick.logic.Appointments
 import nl.detussenpartij.tick.logic.BusyChoice
@@ -180,7 +180,7 @@ internal fun CalendarScreen(open: LocalDate? = null, focus: String? = null) {
     }
     val tip = Appointments.linkTipShown(on = calendarOn, loaded = m.loaded, linked = m.linked, dismissed = tipHidden)
     // A linked calendar that fell away, went silent or misses appointments of this phone.
-    val notice = rememberLinkNotice(on = calendarOn && enabled.orEmpty().any { it.id == PhoneCalFeature.id })
+    val notice = rememberLinkNotice(on = calendarOn && enabled.orEmpty().any { it.id == LegacyPhone.PHONECAL })
     var asked by remember { mutableStateOf<Appointment?>(null) }
 
     val onMode = { mode: CalendarMode ->

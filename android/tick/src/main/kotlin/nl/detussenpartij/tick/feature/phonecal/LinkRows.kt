@@ -20,10 +20,12 @@ import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.LegacyPhone
 import nl.detussenpartij.tick.LegacyPhone.PhoneCalRow
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.nameOf
+import nl.detussenpartij.tick.quiet
+import nl.detussenpartij.tick.via
 import nl.detussenpartij.tick.core.calendar.CalendarLink
 import nl.detussenpartij.tick.core.calendar.StaleCalendar
 import nl.detussenpartij.tick.core.calendar.Take
-import nl.detussenpartij.tick.core.calendar.Via
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.FactRow
@@ -35,18 +37,6 @@ import nl.detussenpartij.tick.core.design.TickDialog
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.design.WarningRow
-
-/** Where a calendar comes from, in words: "another Tick app on Pixel 9", "Galaxy Tab", "calendar.google.com (linked by address)". */
-internal fun Context.via(via: Via, sameDevice: Boolean): String {
-    val device = via.device ?: return getString(R.string.nat_phonecal_via_host, via.host)
-    return if (sameDevice) getString(R.string.nat_phonecal_via_app, device) else device
-}
-
-/** The name of a calendar; one without a name is "Calendar". */
-internal fun Context.nameOf(name: String): String = name.ifEmpty { getString(R.string.nat_phonecal_unnamed) }
-
-/** "Nothing sent for 3 days: new appointments are missing". */
-internal fun Context.quiet(via: Via, days: Int): String = getString(if (via.device != null) R.string.nat_phonecal_quiet else R.string.nat_phonecal_quiet_host, days.toString())
 
 /** Everything that is not in order with [link], a line each; null: nothing. */
 private fun Context.wrong(link: CalendarLink): String? = listOfNotNull(

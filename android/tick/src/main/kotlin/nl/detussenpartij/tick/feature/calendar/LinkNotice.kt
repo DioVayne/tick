@@ -23,9 +23,9 @@ import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.design.WarningCard
 import nl.detussenpartij.tick.core.taskedit.LocalEditScope
 import nl.detussenpartij.tick.core.tasklist.LocalClock
-import nl.detussenpartij.tick.feature.phonecal.nameOf
-import nl.detussenpartij.tick.feature.phonecal.quiet
-import nl.detussenpartij.tick.feature.phonecal.via
+import nl.detussenpartij.tick.nameOf
+import nl.detussenpartij.tick.quiet
+import nl.detussenpartij.tick.via
 
 /** What is wrong with a linked calendar, and what its two buttons do. */
 internal class LinkNotice(val notice: CalendarNotice, val onUse: () -> Unit, val onLeave: () -> Unit)
