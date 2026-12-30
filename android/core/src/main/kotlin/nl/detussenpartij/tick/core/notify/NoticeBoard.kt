@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
 import nl.detussenpartij.tick.core.R
 import nl.detussenpartij.tick.core.account.SessionMark
 
@@ -53,28 +52,48 @@ object Notices {
     const val EXTRA_KIND = "tick.notice.kind"
     const val ACTION_BUTTON = "nl.detussenpartij.tick.core.NOTICE_BUTTON"
 
-    // Every notification has this number; the tag tells them apart (Android's own pair of tag and id).
+    // Every notification has this number; the tag tells them apart (Android's own pair of tag and id), see TaskNotes.
     internal const val ID = 1
 }
 
-/** A notification that is on the screen now. */
-data class ActiveNotice(val notice: Notice, val postedAt: Long)
+/**
+ * A notification that is on the screen now, under the name [tag] and [id].
+ *
+ * @property browser one the browser handed over, now or to the app before this one: [notice] only says which task and,
+ *   by its tag, what kind.
+ * @property swiped what happens when it is swiped away (a place alert).
+ */
+data class ActiveNotice(
+    val notice: Notice,
+    val postedAt: Long,
+    val tag: String? = TaskNotes.slot(notice),
+    val id: Int = Notices.ID,
+    val browser: Boolean = false,
+    val swiped: PendingIntent? = null,
+)
 
 /** Where notifications go: the phone's notification shade in the app, a list in tests. */
 interface NoticeBoard {
     /** The user allows notifications of the app (and of the reminder channel). */
     fun allowed(): Boolean
 
-    /** Shows [notice], replacing one with the same tag. False when it could not be shown (not allowed, no texts). */
+    /**
+     * Shows [notice] in place of what stands there of the same task, or under the same tag when it is not about a task.
+     * False when it was not shown: not allowed, no texts, or the answer to a button while something newer stands there.
+     */
     fun show(notice: Notice): Boolean
 
-    fun cancel(tag: String)
+    /** Takes [notice] away, and what is older of the same task. Something newer stays: a late answer is not about that. */
+    fun cancel(notice: Notice)
+
+    /** Takes exactly this one away, unless something else came in its place meanwhile. */
+    fun remove(active: ActiveNotice)
 
     /** Takes every notification of the app away (logging out). */
     fun cancelAll()
 
-    /** The notifications that are on the screen now. */
-    fun active(): List<ActiveNotice>
+    /** The notifications that are on the screen now. [tasks]: the open tasks, to recognise a place alert of an older version. */
+    fun active(tasks: Set<String> = emptySet()): List<ActiveNotice>
 }
 
 /**
@@ -91,7 +110,7 @@ internal class SessionBoard(private val board: NoticeBoard) : NoticeBoard by boa
 
 /**
  * [NoticeBoard] on the phone. One channel ([Notices.CHANNEL], high importance: sound and a banner), one notification
- * per tag. A tap opens the app (see [Notices.EXTRA_TASK]); the buttons go to [NoticeButtonReceiver], except
+ * per task ([TaskNotes]). A tap opens the app (see [Notices.EXTRA_TASK]); the buttons go to [NoticeButtonReceiver], except
  * "Reschedule", which opens the task (Android does not let a button start a screen by way of a receiver).
  *
  * Nothing here throws when notifications are not allowed: [show] says false.
@@ -122,17 +141,23 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
     override fun show(notice: Notice): Boolean {
         try {
             if (!ensureChannel() || !allowed()) return false
-            manager?.notify(notice.tag, Notices.ID, build(notice)) ?: return false
-            return true
+            return TaskNotes.show(app, notice, ::build)
         } catch (_: RuntimeException) {
             // A phone that refuses (a full notification list, an odd build): the reminder is lost, the app is not.
             return false
         }
     }
 
-    override fun cancel(tag: String) {
+    override fun cancel(notice: Notice) {
         try {
-            manager?.cancel(tag, Notices.ID)
+            TaskNotes.cancel(app, notice)
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    override fun remove(active: ActiveNotice) {
+        try {
+            TaskNotes.remove(app, active)
         } catch (_: RuntimeException) {
         }
     }
@@ -144,15 +169,13 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
         }
     }
 
-    override fun active(): List<ActiveNotice> = try {
-        manager?.activeNotifications.orEmpty().filter { it.id == Notices.ID }.mapNotNull { n ->
-            Notice.fromJson(n.notification.extras?.getString(Notices.EXTRA_NOTICE))?.let { ActiveNotice(it, n.postTime) }
-        }
+    override fun active(tasks: Set<String>): List<ActiveNotice> = try {
+        TaskNotes.active(app, tasks)
     } catch (_: RuntimeException) {
         emptyList()
     }
 
-    private fun build(notice: Notice): Notification {
+    private fun build(notice: Notice): Notification.Builder {
         val builder = Notification.Builder(app, Notices.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_tick)
             .setContentTitle(notice.title)
@@ -163,7 +186,6 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
             // The same notification again (a button that failed, the answer to a button) does not ring twice.
             .setOnlyAlertOnce(notice.silent)
             .setContentIntent(open(notice, whenPicker = notice.openWhen))
-            .addExtras(Bundle().apply { putString(Notices.EXTRA_NOTICE, notice.toJson()) })
         if (notice.body.isNotEmpty()) builder.setContentText(notice.body).setStyle(Notification.BigTextStyle().bigText(notice.body))
         // Quiet also when it is posted anew (the first one was taken away): a member of a group in which only the
         // summary may ring, and there is no summary. What androidx's setSilent does.
@@ -172,11 +194,12 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
             val intent = if (action.kind == Notice.RESCHEDULE) open(notice, whenPicker = true) else button(notice, action.kind)
             builder.addAction(Notification.Action.Builder(null, action.title, intent).build())
         }
-        return builder.build()
+        return builder
     }
 
-    // Each PendingIntent needs its own identity (extras do not count): the tag, and the button, as the data of the intent.
-    private fun identity(notice: Notice, part: String): Uri = Uri.Builder().scheme("ticknotice").authority(part).appendPath(notice.tag).build()
+    // Each PendingIntent needs its own identity (extras do not count): the task (or the tag), and the button,
+    // as the data of the intent. So a button of a notification that was replaced is one of the newest as well.
+    private fun identity(notice: Notice, part: String): Uri = Uri.Builder().scheme("ticknotice").authority(part).appendPath(TaskNotes.slot(notice)).build()
 
     private fun open(notice: Notice, whenPicker: Boolean): PendingIntent? {
         val launch = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return null

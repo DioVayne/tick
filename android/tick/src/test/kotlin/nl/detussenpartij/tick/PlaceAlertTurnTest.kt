@@ -101,7 +101,7 @@ class PlaceAlertTurnTest {
         app.unregisterReceiver(receiver)
     }
 
-    private fun alert(id: String): Notification? = nm.getNotification(id.hashCode())
+    private fun alert(id: String): Notification? = nm.getNotification(id, 1)
 
     @Test fun `an alert that was swiped away does not come back while you are still there`() {
         rig.server.put(serverTask("a", lat = 52.0))

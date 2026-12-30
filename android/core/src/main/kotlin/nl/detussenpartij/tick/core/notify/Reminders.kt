@@ -21,7 +21,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.feature.PrefsUserSwitches
+import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
+import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.sync.Aftermath
 import nl.detussenpartij.tick.logic.ReminderPlan
@@ -32,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** [Task] as the planner sees it. A task that waits for more conditions has no reminder of its own (`src/condall.ts`). */
 fun Task.asReminderTask(): ReminderTask =
-    ReminderTask(id, remindAt, done = done, deleted = deleted, notified = notified, gated = condWait || json.text("conditions") == "all")
+    ReminderTask(id, remindAt, done = done, deleted = deleted, notified = notified, gated = condWait || json.text("conditions") == "all", turn = if (parentId == null) IsoTime.parse(repeat?.at) else null)
 
 /** The reminders that were shown ([ReminderPlan.key] → the time of that reminder in ms), kept over restarts. */
 interface ReminderLedger {
@@ -318,15 +320,33 @@ class Reminders(
         if (here) sweep(byId)
     }
 
-    /** Takes away notifications of tasks that were ticked, deleted or moved (here or elsewhere): `closeStaleNotes` of the web app. */
+    /**
+     * Takes away notifications of tasks that were ticked, deleted or moved (here or elsewhere): `closeStaleNotes` of the
+     * web app. And of a task with more than one, which only an older version leaves behind, all but the newest.
+     */
     private suspend fun sweep(open: Map<String, Task>) {
-        val active = board.active().filter { it.notice.check && it.notice.taskId != null }
+        val active = board.active(open.keys).filter { it.notice.check && it.notice.taskId != null }
         if (active.isEmpty()) return
         val synced = lastSync.first()
-        for (a in active) {
-            val id = a.notice.taskId ?: continue
-            val task = open[id] ?: lookup(id)
-            if (ReminderPlan.stale(a.notice.remindInstant, task?.asReminderTask(), synced = synced != null && synced > a.postedAt)) board.cancel(a.notice.tag)
+        val (old, good) = active.partition { a ->
+            val id = a.notice.taskId!!
+            outdated(a, open[id] ?: lookup(id), synced != null && synced > a.postedAt)
+        }
+        old.forEach(board::remove)
+        for (same in good.groupBy { it.notice.taskId }.values) same.sortedByDescending { it.postedAt }.drop(1).forEach(board::remove)
+    }
+
+    private fun outdated(a: ActiveNotice, task: Task?, synced: Boolean): Boolean {
+        if (ReminderPlan.stale(a.notice.remindInstant, task?.asReminderTask(), synced, a.notice.occurrenceInstant)) return true
+        if (!a.browser || task == null) return false
+        // One of the browser does not say its time or its turn, only what kind it is (the tags of src/).
+        return when {
+            // The task waits for its trigger again: a repeating task that moved on.
+            a.notice.tag.startsWith("hatrigger-") -> synced && task.json.flag("ha_wait") == true
+            // About a time that is still to come, which may be any.
+            a.notice.tag.startsWith("clash-") -> false
+            // It came at its time, so a time after that is another one.
+            else -> task.remindAt?.let { it.toEpochMilli() > a.postedAt + CLOCK_OFF_MS } != false
         }
     }
 
@@ -371,7 +391,7 @@ class Reminders(
             // The server checked just before sending; the phone's copy may be older or newer than that. Fetch first
             // (a moment), then believe the phone: it also knows what was ticked here and not sent yet.
             val synced = withTimeoutOrNull(PUSH_SYNC_MS) { sync() } == true
-            if (ReminderPlan.stale(at, lookup(notice.taskId)?.asReminderTask(), synced)) return null
+            if (ReminderPlan.stale(at, lookup(notice.taskId)?.asReminderTask(), synced, notice.occurrenceInstant)) return null
         } else scope.launch { sync() }
         return mutex.withLock {
             if (key != null && key in ledger.all()) return@withLock null // the alarm showed it while we fetched
@@ -393,6 +413,9 @@ class Reminders(
 
         /** As the server cuts the notes in a push. */
         const val BODY_MAX = 140
+
+        /** How far the clocks of the phone and the server may be apart. */
+        const val CLOCK_OFF_MS = 2 * 60_000L
 
         /** How long a push waits for fresh tasks before it shows on what the phone has. */
         const val PUSH_SYNC_MS = 8_000L

@@ -78,10 +78,10 @@ public class ActionReceiver extends BroadcastReceiver {
         final String id = intent.getStringExtra(EXTRA_ID);
         final Runnable work;
         if (ACTION_DONE.equals(intent.getAction())) {
-            // Afgevinkt (of het wacht in de wachtrij tot er verbinding is): de locatiemelding mag weg. Wijst de server
-            // het later af, dan staat het bij de niet-opgeslagen wijzigingen in de instellingen.
-            Notify.cancel(app, id);
+            // Afgevinkt (of het wacht in de wachtrij tot er verbinding is): de meldingen van de taak mogen weg. Wijst de
+            // server het later af, dan staat het bij de niet-opgeslagen wijzigingen in de instellingen.
             final String occurrence = intent.getStringExtra(EXTRA_OCCURRENCE);
+            Notify.cancel(app, id, occurrence);
             work = () -> done(app, id, occurrence);
         } else {
             final long rowAt = intent.getLongExtra(EXTRA_TICKED_AT, 0);

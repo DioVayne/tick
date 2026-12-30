@@ -24,8 +24,9 @@ class NoticeButtonsTest {
 
     private fun press(notice: Notice, kind: String) = runBlocking {
         board.show(notice)
+        val there = board.shown.last()
         board.shown.clear()
-        buttons.press(notice, kind)
+        buttons.press(there, kind)
     }
 
     @Test fun `Done ticks the task on the phone and takes the notification away`() {
@@ -95,18 +96,18 @@ class NoticeButtonsTest {
     @Test fun `a server button that fails puts the notification back with the reason, in the server's words`() {
         backend.answer = { FakeBackend.OFFLINE }
         press(overdue, Notice.TOMORROW)
-        assertEquals("no connection", board.on.getValue("overdue-t1").notice.body)
-        assertEquals(2, board.on.getValue("overdue-t1").notice.actions.size)
+        assertEquals("no connection", board.on.getValue("t1").notice.body)
+        assertEquals(2, board.on.getValue("t1").notice.actions.size)
 
         backend.answer = { FakeBackend.failed(503) }
         press(overdue, Notice.TOMORROW)
-        assertEquals("server error 503", board.on.getValue("overdue-t1").notice.body)
+        assertEquals("server error 503", board.on.getValue("t1").notice.body)
 
         // Not logged in: trying again cannot work, so no buttons; a tap opens Tick.
         backend.answer = { FakeBackend.UNAUTHORIZED }
         press(overdue, Notice.TOMORROW)
-        assertEquals("not logged in", board.on.getValue("overdue-t1").notice.body)
-        assertEquals(emptyList<NoticeAction>(), board.on.getValue("overdue-t1").notice.actions)
+        assertEquals("not logged in", board.on.getValue("t1").notice.body)
+        assertEquals(emptyList<NoticeAction>(), board.on.getValue("t1").notice.actions)
 
         // The task is gone (404): nothing to try again.
         backend.answer = { FakeBackend.refused(404) }
@@ -114,10 +115,23 @@ class NoticeButtonsTest {
         assertTrue(board.on.isEmpty())
     }
 
+    @Test fun `a late answer leaves the notification alone that came meanwhile`() {
+        val answers = listOf<ApiResult>(ApiResult.Ok(200, """{"remind_at":"2030-01-08T13:30:00.000Z"}"""), FakeBackend.OFFLINE, FakeBackend.UNAUTHORIZED, FakeBackend.failed(503), FakeBackend.refused(404), FakeBackend.refused(409))
+        for ((notice, kind) in listOf(overdue to Notice.TOMORROW, clash to Notice.FREE)) for (answer in answers) {
+            backend.answer = {
+                board.show(reminder().copy(tag = "hatrigger-t1", body = "Alex is home"))
+                answer
+            }
+            press(notice, kind)
+            assertEquals("$kind, $answer", "Alex is home", board.on.values.single().notice.body)
+            assertEquals("nothing came after it", "Alex is home", board.shown.last().body)
+        }
+    }
+
     @Test fun `without the server's words the app uses its own`() {
         backend.answer = { FakeBackend.failed(500) }
         press(overdue.copy(failed = emptyMap()), Notice.TOMORROW)
-        assertEquals("app says server 500", board.on.getValue("overdue-t1").notice.body)
+        assertEquals("app says server 500", board.on.getValue("t1").notice.body)
     }
 
     @Test fun `accepting and declining an invitation`() {
@@ -142,7 +156,7 @@ class NoticeButtonsTest {
         backend.answer = { ApiResult.Ok(200, """{"id":"t1","remind_at":"2030-01-08T13:30:00.000Z"}""") }
         press(clash, Notice.FREE)
         assertEquals(listOf("POST /api/tasks/t1/free", "refresh"), backend.log)
-        val note = board.on.getValue("clash-t1").notice
+        val note = board.on.getValue("t1").notice
         assertEquals("Moved to Tue, 8 Jan, 14:30", note.body)
         assertEquals("Call Sam clashes with Dentist", note.title)
         assertTrue(note.silent)
@@ -159,7 +173,7 @@ class NoticeButtonsTest {
     @Test fun `no free moment leaves a notification that opens the time picker`() {
         backend.answer = { FakeBackend.refused(409) }
         press(clash, Notice.FREE)
-        val note = board.on.getValue("clash-t1").notice
+        val note = board.on.getValue("t1").notice
         assertEquals(emptyList<NoticeAction>(), note.actions)
         assertTrue(note.openWhen)
         assertEquals("t1", note.openTask)

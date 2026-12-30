@@ -49,7 +49,8 @@ interface NoticeBackend {
  *   without a connection. The notification goes at once.
  * - **Tomorrow**, **Accept**, **Decline** and **To free moment** are the server's to do. The notification stays until
  *   the server answered: when it did not work the text says why (the server's own `failed` texts, else the app's)
- *   and the buttons stay to try again; without a login the buttons go, a tap opens Tick.
+ *   and the buttons stay to try again; without a login the buttons go, a tap opens Tick. When the task rang again
+ *   meanwhile that notification stays as it is: the answer is not about it.
  */
 class NoticeButtons(
     private val backend: NoticeBackend,
@@ -66,12 +67,12 @@ class NoticeButtons(
             kind == Notice.FREE && taskId != null -> free(notice, taskId)
             (kind == Notice.ACCEPT || kind == Notice.DECLINE) && notice.shareId != null -> server(notice, "/api/shares/${notice.shareId}/$kind")
             (kind == Notice.ACCEPT || kind == Notice.DECLINE) && notice.listInviteId != null -> server(notice, "/api/shared-lists/${notice.listInviteId}/$kind")
-            else -> board.cancel(notice.tag)
+            else -> board.cancel(notice)
         }
     }
 
     private suspend fun local(notice: Notice, change: suspend () -> Unit) {
-        board.cancel(notice.tag)
+        board.cancel(notice)
         val taskId = notice.taskId ?: return
         // A push can be ahead of the phone's own copy: fetch the task first. Without a connection the button cannot
         // do anything for a task the phone has never seen.
@@ -92,7 +93,7 @@ class NoticeButtons(
 
     private suspend fun server(notice: Notice, path: String) {
         when (val res = backend.post(path)) {
-            is ApiResult.Ok -> board.cancel(notice.tag)
+            is ApiResult.Ok -> board.cancel(notice)
             else -> failed(notice, res)
         }
         backend.refresh()
@@ -103,12 +104,12 @@ class NoticeButtons(
             is ApiResult.Ok -> {
                 val at = IsoTime.parse(res.obj?.text("remind_at"))
                 val moved = notice.moved
-                if (at == null || moved == null) board.cancel(notice.tag)
+                if (at == null || moved == null) board.cancel(notice)
                 // The new time, in a notification that does not ring again.
-                else board.show(Notice(tag = notice.tag, title = notice.title, body = moved.text.replace("{when}", whenText(at, moved)), taskId = taskId, silent = true))
+                else board.show(Notice(tag = notice.tag, title = notice.title, body = moved.text.replace("{when}", whenText(at, moved)), taskId = taskId, silent = true, at = notice.at))
             }
             // No free moment: tap to open the task and pick a time yourself.
-            is ApiResult.Refused -> if (res.status == 409) board.show(notice.copy(actions = emptyList(), url = "/?task=$taskId&when=1", silent = true)) else board.cancel(notice.tag)
+            is ApiResult.Refused -> if (res.status == 409) board.show(notice.copy(actions = emptyList(), url = "/?task=$taskId&when=1", silent = true)) else board.cancel(notice)
             else -> failed(notice, res)
         }
         backend.refresh()
@@ -120,7 +121,7 @@ class NoticeButtons(
             is ApiResult.Unauthorized -> again(notice, "auth")
             is ApiResult.Failed -> again(notice, "server", res.status)
             // Another 4xx (the task or invitation is gone, it is someone else's): trying again will not help either.
-            else -> board.cancel(notice.tag)
+            else -> board.cancel(notice)
         }
     }
 

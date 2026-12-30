@@ -89,7 +89,7 @@ class LegacyInvariantsTest {
         assertTrue(check.contains("requested") && check.contains("fired"))
     }
 
-    @Test fun `a place notification keeps its channel, id, buttons and extras`() {
+    @Test fun `a place notification keeps its channel, buttons and extras`() {
         assertEquals("locatie", Notify.CHANNEL)
         assertEquals(BuildConfig.APPLICATION_ID + ".DONE", ActionReceiver.ACTION_DONE)
         assertEquals(BuildConfig.APPLICATION_ID + ".UNDO", ActionReceiver.ACTION_UNDO)
@@ -98,8 +98,8 @@ class LegacyInvariantsTest {
 
         assertTrue(Notify.location(app, "task-1", "52.0|4.9|200.0|enter", "2030-01-07T09:00:00.000Z", "Buy bread", "📍 Arrived at Shop"))
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
-        val shown = nm.getNotification("task-1".hashCode())
-        assertNotNull("the id is the hash of the task id", shown)
+        val shown = nm.getNotification("task-1", 1)
+        assertNotNull("under the id of its task, as every notification of a task (TaskNotes)", shown)
         assertEquals("locatie", shown.channelId)
         assertEquals("52.0|4.9|200.0|enter", shown.extras.getString("tick_key"))
 
@@ -120,8 +120,8 @@ class LegacyInvariantsTest {
         assertEquals("52.0|4.9|200.0|enter", swiped.savedIntent.getStringExtra("key"))
         assertEquals("task-1".hashCode() xor 0x5EED, swiped.requestCode)
 
-        Notify.cancel(app, "task-1")
-        assertNull(nm.getNotification("task-1".hashCode()))
+        Notify.cancel(app, "task-1", null)
+        assertNull(nm.getNotification("task-1", 1))
     }
 
     @Test fun `a geofence keeps the shape of its request id`() {
