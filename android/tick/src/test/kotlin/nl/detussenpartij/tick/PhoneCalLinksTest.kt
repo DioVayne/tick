@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import nl.detussenpartij.tick.PhoneCalLinks.Taken
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.calendar.CalendarLink.Kind
+import nl.detussenpartij.tick.core.calendar.CalendarLink.Proof
 import nl.detussenpartij.tick.core.calendar.CalendarNotice
 import nl.detussenpartij.tick.core.calendar.LinkMemory
 import nl.detussenpartij.tick.core.calendar.LinkPlan
@@ -162,6 +163,59 @@ class PhoneCalLinksTest {
         sync()
         assertEquals(before + 1, tick.asked.count { it == "PUT" })
         assertEquals(1, mine().size)
+    }
+
+    @Test fun `ticked before the server said which are ours - the next round asks it, and then it is said`() {
+        // As after an update from before that was kept: ticked and sent, nothing known of it.
+        toggle("2")
+        prefs.edit().remove("phoneCalsOwn").commit()
+        tick.link("Home", home.take(1), device = here)
+        rig.now += 6 * 60_000
+        val before = PhoneCalLinks.ownChanges.value
+        assertTrue("which of the two is ours is not known", open().rows.isEmpty())
+        sync()
+        assertTrue("an open page looks again", PhoneCalLinks.ownChanges.value > before)
+        assertEquals(Kind.TWICE to Proof.LIKELY, open().rows["2"]?.let { it.kind to it.proof })
+    }
+
+    @Test fun `no longer from this phone - only this one goes, and nothing ticks it again`() {
+        toggle("2")
+        val other = tick.link("Home", home.take(1), device = here)
+        rig.now += 6 * 60_000
+        assertTrue(open().rows.getValue("2").mayLeave)
+        prefs.edit().putString("phoneCalsLinks", memory().copy(waiting = LinkMemory.Waiting("2", other.id, rig.now)).text()).commit()
+        runBlocking {
+            PhoneCalLinks.leave(app, "2")
+            LegacyPhone.sendPhoneCals(app)
+            // The list of before is still there.
+            val between = PhoneCalLinks.check(app, rig.repo, rig.now)
+            assertTrue("${between.rows}", between.rows.isEmpty())
+            rig.repo.calendars.refresh()
+        }
+        assertEquals(listOf(other), tick.feeds)
+        assertEquals(setOf("2"), open().maybe.keys)
+        tick.feeds -= other
+        later(20 * 60_000)
+        sync()
+        assertTrue(open().rows.isEmpty())
+        sync()
+        assertEquals("", Prefs.phoneCals(app))
+        assertTrue(tick.feeds.isEmpty())
+    }
+
+    @Test fun `no longer from this phone, of one that was certain - in Tick through the other one, also with the list of before`() {
+        toggle("1")
+        val other = tick.link("Work", work, device = here)
+        rig.now += 6 * 60_000
+        assertEquals(Proof.CERTAIN, open().rows.getValue("1").proof)
+        runBlocking {
+            PhoneCalLinks.leave(app, "1")
+            LegacyPhone.sendPhoneCals(app)
+            assertEquals(other.id, PhoneCalLinks.check(app, rig.repo, rig.now).rows.getValue("1").feed)
+            rig.repo.calendars.refresh()
+        }
+        assertEquals(Kind.IN to other.id, open().rows.getValue("1").let { it.kind to it.feed })
+        assertEquals("", Prefs.phoneCals(app))
     }
 
     @Test fun `a calendar that fell away is asked about, and leaving it makes it an ordinary one`() {

@@ -1044,9 +1044,9 @@
     <string name="nat_phonecal_status_off">Zet een agenda aan om hem in Tick te gebruiken.</string>
     <string name="nat_phonecal_status_waiting">Nog niet gestuurd; dat gebeurt bij de volgende verversing.</string>
     <!-- {n}, {when} -->
-    <string name="nat_phonecal_status_on_one">%1$s agenda in Tick · laatst gestuurd %2$s</string>
+    <string name="nat_phonecal_status_on_one">%1$s van deze telefoon, laatst gestuurd %2$s</string>
     <!-- {n}, {when} -->
-    <string name="nat_phonecal_status_on_many">%1$s agenda\'s in Tick · laatst gestuurd %2$s</string>
+    <string name="nat_phonecal_status_on_many">%1$s van deze telefoon, laatst gestuurd %2$s</string>
     <string name="nat_phonecal_error_permission">Tick mag je agenda niet meer lezen. Tik hierboven om het weer toe te staan.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sturen lukte niet: %1$s. Tick probeert het bij de volgende verversing opnieuw.</string>
@@ -1055,7 +1055,7 @@
     <!-- {device} -->
     <string name="nat_phonecal_via_app">een andere Tick-app op %1$s</string>
     <!-- {host} -->
-    <string name="nat_phonecal_via_host">%1$s (gekoppeld met een adres)</string>
+    <string name="nat_phonecal_via_host">%1$s (agenda-adres)</string>
     <!-- {via} -->
     <string name="nat_phonecal_in">Al in Tick via %1$s</string>
     <string name="nat_phonecal_in_status_one">1 agenda staat al in Tick</string>
@@ -1071,6 +1071,17 @@
     <string name="nat_phonecal_missing_many">%1$s afspraken van deze telefoon staan niet in Tick</string>
     <!-- {via} -->
     <string name="nat_phonecal_twice">Staat dubbel in Tick, ook via %1$s</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_likely">Staat waarschijnlijk dubbel in Tick, ook via %1$s</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_name">Er staat nog een agenda met deze naam in Tick, via %1$s. De afspraken zijn anders.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_twice_ask">Staat %1$s dubbel in Tick?</string>
+    <string name="nat_phonecal_only_here_one">1 afspraak komt alleen van deze telefoon</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_only_here_many">%1$s afspraken komen alleen van deze telefoon</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_maybe">Staat misschien al in Tick via %1$s</string>
     <string name="nat_phonecal_take_failed">Het weghalen van de andere lukte niet</string>
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_gone">%1$s kwam binnen via %2$s en staat niet meer in Tick.</string>
@@ -1083,13 +1094,13 @@
     <!-- {via}, {when} -->
     <string name="nat_phonecal_in_text">De afspraken komen binnen via %1$s, laatst %2$s. Deze telefoon stuurt ze niet nog een keer, anders staat alles dubbel.</string>
     <!-- {when} -->
-    <string name="nat_phonecal_from">Komt er niets meer vandaan, dan kan deze telefoon het vanaf %1$s overnemen. Eerder? Ontkoppel hem dan bij Gekoppelde agenda\'s en kies hier voor deze telefoon.</string>
+    <string name="nat_phonecal_from">Komt er niets meer vandaan, dan kan deze telefoon het vanaf %1$s overnemen. Eerder? Ontkoppel hem dan bij Alle agenda\'s in Tick en kies hier voor deze telefoon.</string>
     <string name="nat_phonecal_also">Toch ook van deze telefoon</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_twice_title">%1$s staat dubbel in Tick</string>
     <!-- {via} -->
     <string name="nat_phonecal_twice_text">De afspraken komen van deze telefoon en via %1$s.</string>
-    <string name="nat_phonecal_remove">Van deze telefoon weghalen</string>
+    <string name="nat_phonecal_remove">Niet meer van deze telefoon</string>
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_page_text">Ontkoppel op de volgende pagina %1$s (%2$s). Kom dan hier terug: deze telefoon neemt het meteen over. Zo staat er niets dubbel en raakt er niets kwijt.</string>
     <!-- {calendar}, {n}, {via} -->
@@ -1783,7 +1794,7 @@
     <string name="nat_places_refused_text">Locatiemeldingen komen pas als je telefoon dit toestaat.</string>
     <string name="nat_places_off">Uit. Je krijgt geen melding bij je plekken.</string>
     <string name="nat_counter">Teller bij Vandaag</string>
-    <string name="nat_linked_cal">Gekoppelde agenda\'s</string>
+    <string name="nat_linked_cal">Alle agenda\'s in Tick</string>
     <string name="nat_linked_cal_note">Kleuren, bezet of vrij, nieuwe toevoegen</string>
     <string name="nat_now_off">Uit</string>
     <string name="nat_now_notify_off">Staan uit op deze telefoon</string>
@@ -1821,10 +1832,10 @@
     <string name="nat_head_app">De app</string>
     <!-- {time} -->
     <string name="nat_now_overdue">Verlopen taken om %1$s</string>
-    <string name="nat_now_cal_none">Geen gekoppeld</string>
-    <string name="nat_now_cal_one">1 gekoppeld</string>
+    <string name="nat_now_cal_none">Nog geen agenda\'s</string>
+    <string name="nat_now_cal_one">1 agenda</string>
     <!-- {n} -->
-    <string name="nat_now_cal_many">%1$s gekoppeld</string>
+    <string name="nat_now_cal_many">%1$s agenda\'s</string>
     <string name="nat_now_week_mon">Week begint op maandag</string>
     <string name="nat_now_week_sun">Week begint op zondag</string>
     <string name="nat_no_notice">Komt een melding niet?</string>
@@ -1954,8 +1965,8 @@
     <string name="nat_find_quickadd">nieuwe taak delen snelkoppeling venster invoeren hierna nog een toevoegen meer taken achter elkaar blijven</string>
     <string name="nat_find_voice">microfoon stem dicteren spraak praten opnemen</string>
     <string name="nat_find_widget">startscherm beginscherm gebruiken taken</string>
-    <string name="nat_find_phonecal">google samsung outlook afspraken bezet koppelen agenda kalender</string>
-    <string name="nat_find_web_calendar">agenda agendas kalender kleur kleuren blokkerend info informatief bezet vrij partner naam ical ics google outlook icloud afspraken url kleuren en of agenda koppelen met een adres</string>
+    <string name="nat_find_phonecal">google samsung outlook afspraken bezet koppelen gekoppeld gekoppelde agenda kalender dubbel</string>
+    <string name="nat_find_web_calendar">agenda agendas kalender kleur kleuren blokkerend info informatief bezet vrij partner naam ical ics google outlook icloud afspraken url kleuren en of agenda koppelen met een adres gekoppeld gekoppelde koppeling</string>
     <string name="nat_find_week">maandag zondag eerste dag</string>
     <string name="nat_find_day_reset">nieuwe dag nacht middernacht verlopen</string>
     <string name="nat_find_timezone">klok land reizen buitenland uren</string>

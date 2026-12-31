@@ -644,6 +644,7 @@ final class Prefs {
     }
 
     static void setPhoneCalsOwn(Context c, String json) {
+        if (!java.util.Objects.equals(json, phoneCalsOwn(c))) PhoneCalLinks.INSTANCE.ownChanged();
         if (json != null) mine(sp(c).edit().putString("phoneCalsOwn", json));
         else mine(sp(c).edit().remove("phoneCalsOwn"));
     }

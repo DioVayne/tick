@@ -59,6 +59,28 @@ class CalendarLinkFlowTest {
         }
     }
 
+    @Test fun `there twice with little in it - said in the row, and one tap takes this phone's one away`() {
+        val sample = LinkSample {
+            mine("2", homeName, home.take(1))
+            calendars.link(homeName, home.take(1), device = here, ago = 30 * 60_000L)
+        }
+        sample.prefs().edit().putString("phoneCalsOwn", """{"2":"own2"}""").commit()
+        val start = Screen.Destination(Dest.SETTINGS)
+        on(sample, start) { stack ->
+            until("counted once: ${all()}") { has(s(R.string.nat_now_cal_one)) }
+            stack.push(page)
+            until("said") { all().any { s(R.string.nat_phonecal_twice_likely, via(sample)) in it } }
+            click(s(R.string.nat_phonecal_remove))
+            until("gone from this phone") { sample.calendars.feeds.singleOrNull()?.key == "old-app" }
+            until("an ordinary switch, with a word: ${all()}") { all().any { s(R.string.nat_phonecal_maybe, via(sample)) in it } }
+            rest(200)
+            assertFalse(has(s(R.string.nat_phonecal_remove)))
+            assertEquals("", sample.prefs().getString("phoneCals", ""))
+            stack.pop()
+            until("still one") { has(s(R.string.nat_now_cal_one)) }
+        }
+    }
+
     @Test fun `opening the page asks the server at most once`() {
         val sample = LinkSample { calendars.link(workName, work, device = "Tablet") }
         on(sample, page) {
@@ -193,7 +215,7 @@ class CalendarLinkFlowTest {
         until("from this phone") { sample.calendars.feeds.singleOrNull()?.key == CalendarTick.ME }
         click(s(R.string.nat_web_close))
         rest(200)
-        assertTrue(all().none { gone(sample) in it })
+        assertTrue("${all()} ${sample.calendars.asked}", all().none { gone(sample) in it })
         assertEquals(1, sample.calendars.asked.count { it == "PUT" })
         assertTrue("${sample.calendars.asked}", sample.calendars.asked.size <= 4)
     }

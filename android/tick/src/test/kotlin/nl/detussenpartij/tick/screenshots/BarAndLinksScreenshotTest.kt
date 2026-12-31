@@ -1,5 +1,6 @@
 package nl.detussenpartij.tick.screenshots
 
+import nl.detussenpartij.tick.CalendarTick
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
@@ -82,6 +83,24 @@ class BarAndLinksScreenshotTest {
                 calendars.link(if (look.lang == "nl") "Oud werk" else "Old work", work.take(1), device = "Galaxy A5", ago = 12 * LinkSample.DAY)
             }.also { it.prefs().edit().putString("phoneCalsOwn", """{"2":"own2"}""").commit() }
         }) { until("the warnings") { has(this, R.string.nat_phonecal_quiet, "3") && has(this, R.string.nat_phonecal_twice, "Galaxy Tab") } }
+    }
+
+    @Test fun `the page - there twice, for certain and most likely, and one that may be there`() {
+        for (look in looks + Look("nl", night = true)) shot("links-twice", look, page, {
+            LinkSample(look.lang) {
+                mine("1", workName, work)
+                calendars.link(workName, work, device = here, ago = LinkSample.HOUR)
+                mine("2", homeName, home)
+                calendars.link(homeName, home.take(2), device = here, ago = LinkSample.HOUR)
+                calendars.link(sportsName, emptyList(), device = here, ago = LinkSample.HOUR)
+            }.also { it.prefs().edit().putString("phoneCalsOwn", """{"1":"own1","2":"own2"}""").commit() }
+        }) { until("the warnings") { listOf(R.string.nat_phonecal_twice, R.string.nat_phonecal_twice_likely, R.string.nat_phonecal_maybe).all { has(this, it, s(R.string.nat_phonecal_via_app, CalendarTick.HERE)) } } }
+    }
+
+    @Test fun `the start of Settings - how many calendars`() {
+        for (look in listOf(Look("nl"), Look("nl", night = true), Look("nl", font = 1.5f, width = 360))) shot("links-home", look, Screen.Destination(Dest.SETTINGS), {
+            LinkSample(look.lang) { (1..10).forEach { calendars.link("Agenda $it", emptyList(), device = here) } }
+        }) { until("counted") { has(this, R.string.nat_now_cal_many, "10") } }
     }
 
     @Test fun `the page - one fell away`() {
