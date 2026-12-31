@@ -3,16 +3,12 @@ package nl.detussenpartij.tick.feature.webpages
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.calendarLine
 import nl.detussenpartij.tick.core.data.LocalRepository
-import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
@@ -24,10 +20,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.places.MapAccess
-import nl.detussenpartij.tick.core.places.PlaceMap
-import nl.detussenpartij.tick.core.places.PlaceMapControl
 import nl.detussenpartij.tick.core.web.WebHost
-import nl.detussenpartij.tick.core.web.WebMap
 
 /**
  * A page of the Tick itself inside the app, for the screens the app has no own version of.
@@ -68,9 +61,6 @@ internal class WebPageEntry(
  *
  * Only on a Tick that offers it (`webLogin` in `GET /api/config`); nobody logged in means no answer of the server, so
  * no pages. No switch: it is a way to reach settings, not something to turn off.
- *
- * The map of the screens that pick a place is such a page too ([WebMap]): while this feature is on and there is a map
- * for this login ([MapAccess]) it fills [PlaceMap.screen]; otherwise those screens say why they do without.
  *
  * After the switch-over from the app before this one the login cannot open them yet: one card above the tasks asks to
  * log in once more ([LoginOnceCard]).
@@ -122,28 +112,6 @@ object WebPagesFeature : Feature {
     internal fun adminRow(server: ServerConfig): Boolean = server.flag(ADMIN_FLAG)
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
-
-    private var watching: Job? = null
-
-    /** The map is offered while this feature is on and there is one for this login. */
-    override fun start(ctx: FeatureContext) {
-        val core = TickCore.peek() ?: return
-        watching?.cancel()
-        watching = core.scope.launch { core.repository.mapAccess.collect { offerMap(it == MapAccess.YES) } }
-    }
-
-    override fun stop() {
-        watching?.cancel()
-        watching = null
-        offerMap(false)
-    }
-
-    /** Gives the place chooser its map ([PlaceMap]), or takes it away. */
-    internal fun offerMap(offer: Boolean) {
-        PlaceMap.screen = if (offer) MAP else null
-    }
-
-    private val MAP: @Composable (PlaceMapControl, Modifier) -> Unit = { map, modifier -> WebMap(map, WebPageTexts, modifier) }
 
     override fun listParts(): List<ListPart> {
         val look = LoginOnceLook()

@@ -8,8 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -25,6 +29,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.AccountState
 import nl.detussenpartij.tick.core.data.LocalRepository
+import nl.detussenpartij.tick.core.data.TickRepository
 import nl.detussenpartij.tick.core.design.TickTheme
 import nl.detussenpartij.tick.core.net.TickJson
 import nl.detussenpartij.tick.core.places.MapPin
@@ -36,9 +41,11 @@ import nl.detussenpartij.tick.core.places.Spot
 import java.util.Locale
 
 /**
- * The map of the web app as a part of a screen (`PlaceMap.screen`): its own map page (`/?map=1`, public/map.js) in a
- * page host, with only the map and its pin left of it. What stood around the map in that page (the search, the radius,
- * the buttons) is hidden: the app has its own, in the look of the web app. See [MapScript] for how the two talk.
+ * The map of the screens that pick a place (`PlaceMap.screen`): a page of the Tick in a page host, with only a map and
+ * its pin. There are two of those pages, and [TickRepository.openMap] says which one this Tick has:
+ *
+ * - the page without a login ([OpenMapPage]), made for the app;
+ * - on an older Tick the map page of the web app ([LoginMapPage]), that needs a login which may open web pages.
  *
  * It covers the page until the map is really there, and says how it stands in [PlaceMapControl.phase].
  */
@@ -46,6 +53,40 @@ import java.util.Locale
 fun WebMap(map: PlaceMapControl, texts: WebTexts, modifier: Modifier = Modifier) {
     val repo = LocalRepository.current
     val base = remember { (repo.account.value as? AccountState.LoggedIn)?.base.orEmpty() }
+    // The map that is open stays: only when its own page turns out to be gone ([OpenMapPage]) the other takes its place.
+    var open by remember(map) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(map) { repo.openMap.collect { if (open == null || !it) open = it } }
+
+    val colors = TickTheme.colors
+    Box(modifier.clipToBounds().background(colors.fill)) {
+        when (open) {
+            true -> key(map) { OpenMapPage(map, base) }
+            false -> LoginMapPage(map, base, texts)
+            null -> Unit
+        }
+        if (map.phase != PlaceMapPhase.SHOWN) {
+            Box(Modifier.fillMaxSize().background(colors.fill), contentAlignment = Alignment.Center) {
+                if (map.phase == PlaceMapPhase.LOADING) {
+                    Text(
+                        stringResource(texts.loading),
+                        style = TickTheme.type.label,
+                        color = colors.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The map page of the web app (`/?map=1`, public/map.js), opened with the login. What stood around the map in that page
+ * (the search, the radius, the buttons) is hidden: the app has its own, in the look of the web app. See [MapScript] for
+ * how the two talk.
+ */
+@Composable
+private fun LoginMapPage(map: PlaceMapControl, base: String, texts: WebTexts) {
     val path = remember(map) { WebAddress.mapPath(map.start) }
     val state = remember(map) { WebPageState() }
     val keep = rememberSaveable(saver = KeepSaver) { WebKeep() }
@@ -71,33 +112,17 @@ fun WebMap(map: PlaceMapControl, texts: WebTexts, modifier: Modifier = Modifier)
         map.phase = if (there == true) PlaceMapPhase.SHOWN else PlaceMapPhase.FAILED
     }
 
-    val colors = TickTheme.colors
-    Box(modifier.clipToBounds().background(colors.fill)) {
-        PageHost(base, path, state, keep, texts)
-        if (map.phase != PlaceMapPhase.SHOWN) {
-            Box(Modifier.fillMaxSize().background(colors.fill), contentAlignment = Alignment.Center) {
-                if (map.phase == PlaceMapPhase.LOADING) {
-                    Text(
-                        stringResource(texts.loading),
-                        style = TickTheme.type.label,
-                        color = colors.muted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-            }
-        }
-    }
+    PageHost(base, path, state, keep, texts)
 }
 
 /** How long the page gets to put its map on the screen. Leaflet and the page's own modules come over the network. */
-private const val MAP_MS = 20_000L
-private const val STEP_MS = 80L
+internal const val MAP_MS = 20_000L
+internal const val STEP_MS = 80L
 
 /** How long the map may take to say where its pin is. */
-private const val PIN_MS = 1_000L
+internal const val PIN_MS = 1_000L
 
-/** The map of [WebMap] while it is on the screen. */
+/** The map of [LoginMapPage] while it is on the screen. */
 private class WebMapDriver(private val view: WebView, private val base: String) : PlaceMapDriver {
     private fun tell(script: String?) {
         if (script != null) view.evaluateJavascript(script, null)

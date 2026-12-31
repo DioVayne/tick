@@ -12,7 +12,7 @@ import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
 import nl.detussenpartij.tick.feature.settings.SettingsBlocks
-import nl.detussenpartij.tick.feature.webpages.WebPageTexts
+import nl.detussenpartij.tick.WebPageTexts
 import nl.detussenpartij.tick.ui.Screen
 import org.junit.Test
 import org.junit.runner.RunWith

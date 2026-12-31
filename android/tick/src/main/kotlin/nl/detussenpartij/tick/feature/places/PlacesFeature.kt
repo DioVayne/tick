@@ -1,7 +1,11 @@
 package nl.detussenpartij.tick.feature.places
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
@@ -14,10 +18,15 @@ import nl.detussenpartij.tick.core.feature.SettingsMaster
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
 import nl.detussenpartij.tick.core.feature.TimelineLine
+import nl.detussenpartij.tick.core.places.MapAccess
+import nl.detussenpartij.tick.core.places.PlaceMap
+import nl.detussenpartij.tick.core.places.PlaceMapControl
+import nl.detussenpartij.tick.core.web.WebMap
 import nl.detussenpartij.tick.LegacyLocation
 import nl.detussenpartij.tick.PhoneCheck
 import nl.detussenpartij.tick.phoneNeeds
 import nl.detussenpartij.tick.R
+import nl.detussenpartij.tick.WebPageTexts
 
 /**
  * Place alerts: a notification for a task when you arrive at or leave its place, also with the app closed. The work
@@ -27,6 +36,8 @@ import nl.detussenpartij.tick.R
  *
  * Switched off (Settings → Features) the geofences, the alarm and the subscription to driving and cycling go, and a
  * sync, the 15-minute job and a restart of the phone set nothing again.
+ *
+ * It also gives the screens that pick a place their map ([PlaceMap], [WebMap]): a page of the Tick.
  */
 object PlacesFeature : Feature {
     override val id = "places"
@@ -102,9 +113,29 @@ object PlacesFeature : Feature {
     /** "Remind me at a place" in the composer and the detail panel (PlaceLine.kt). */
     override fun timelineLines(): List<TimelineLine> = listOf(PlaceTimelineLine)
 
-    override fun start(ctx: FeatureContext) = LegacyLocation.startPlaces()
+    private var watching: Job? = null
 
-    override fun stop() = LegacyLocation.stopPlaces()
+    /** The map is offered while this feature is on and there is one for who is logged in (`TickRepository.mapAccess`). */
+    override fun start(ctx: FeatureContext) {
+        LegacyLocation.startPlaces()
+        val core = TickCore.peek() ?: return
+        watching?.cancel()
+        watching = core.scope.launch { core.repository.mapAccess.collect { offerMap(it == MapAccess.YES) } }
+    }
+
+    override fun stop() {
+        watching?.cancel()
+        watching = null
+        offerMap(false)
+        LegacyLocation.stopPlaces()
+    }
+
+    /** Gives the place chooser its map ([PlaceMap]), or takes it away; without one it says why. */
+    internal fun offerMap(offer: Boolean) {
+        PlaceMap.screen = if (offer) MAP else null
+    }
+
+    private val MAP: @Composable (PlaceMapControl, Modifier) -> Unit = { map, modifier -> WebMap(map, WebPageTexts, modifier) }
 
     override fun onLanguageChanged() = LegacyLocation.nameChannel()
 }

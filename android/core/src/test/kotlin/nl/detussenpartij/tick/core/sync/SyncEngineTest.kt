@@ -59,7 +59,7 @@ class SyncEngineTest {
         assertEquals(listOf("a", "b"), rig.titles().sorted())
         assertEquals(emptyList<String>(), transport.writes())
         assertEquals(
-            setOf("GET /api/tasks", "GET /api/tasks?done=1&limit=100", "GET /api/lists", "GET /api/config", "GET /config.js"),
+            setOf("GET /api/tasks", "GET /api/tasks?done=1&limit=100", "GET /api/lists", "GET /api/config", "GET /config.js", "GET /api/hello"),
             transport.lines().toSet(),
         )
         assertEquals(rig.now, rig.state().lastSync)

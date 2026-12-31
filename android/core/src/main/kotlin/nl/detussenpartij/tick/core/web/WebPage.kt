@@ -594,7 +594,7 @@ fun PublicWebPage(base: String, path: String, title: String, texts: WebTexts, on
  * A page host, set up by [configure]; or an empty view when the phone has no WebView to give at the moment (it is
  * switched off, or the store is replacing it): making one then throws. [none] hears about that.
  */
-private fun pageHost(context: Context, keep: WebKeep, none: () -> Unit, configure: WebView.() -> Unit): View {
+internal fun pageHost(context: Context, keep: WebKeep, none: () -> Unit, configure: WebView.() -> Unit): View {
     WebHost.opened(context)
     var made: WebView? = null
     return try {
@@ -610,7 +610,7 @@ private fun pageHost(context: Context, keep: WebKeep, none: () -> Unit, configur
 }
 
 /** The end of what [pageHost] gave. */
-private fun release(view: View, keep: WebKeep) {
+internal fun release(view: View, keep: WebKeep) {
     if (view !is WebView) return
     if (keep.view === view) keep.view = null
     view.setDownloadListener(null)

@@ -49,13 +49,16 @@ class OldKeyTest {
     private var config: String? = """{"vapidPublicKey":"x","testFeatures":[],"webLogin":true,"appSettings":true}"""
     private var user = "u1"
 
+    /** This Tick has the map without a login. */
+    private var openMap = false
+
     private inner class Server(private val inner: HttpTransport) : HttpTransport {
         override fun send(request: HttpRequest): HttpResponse {
             val post = request.method == "POST"
             val url = request.url
             return when {
                 url.endsWith("/api/config") -> config?.let { HttpResponse(200, it) } ?: HttpResponse(500, "")
-                url.endsWith("/api/hello") -> HttpResponse(200, """{"app":"tick","signup":false,"forgot":true,"demo":false}""")
+                url.endsWith("/api/hello") -> HttpResponse(200, """{"app":"tick","signup":false,"forgot":true,"demo":false,"openMap":$openMap}""")
                 post && url.endsWith("/login") -> HttpResponse(200, """{"ok":true}""", mapOf("set-cookie" to listOf("tick_session=1798761600000.abc.1.sid; Path=/; HttpOnly")))
                 post && url.endsWith("/api/pair") -> HttpResponse(201, """{"id":"p1","code":"483920"}""")
                 post && url.endsWith("/api/pair/redeem") -> HttpResponse(201, """{"key":"tick_new","user_id":"$user","kind":"app"}""")
@@ -264,6 +267,27 @@ class OldKeyTest {
                 logIn()
                 assertEquals("back in the list", listOf<Screen>(all), stack.screens)
                 assertFalse(all().toString(), card())
+            }
+        }
+    }
+
+    @Test fun `on a Tick whose map needs no login the card does not speak of the map, and the map is there`() {
+        openMap = true
+        takenOver()
+        for (lang in listOf("en", "nl")) {
+            val tick = tick(lang)
+            stage(tick, lang, BackStack(listOf(all))) {
+                assertTrue(all().toString(), card() && all().any { s(R.string.nat_again_card_rest) in it })
+                assertFalse(all().toString(), all().any { s(R.string.nat_again_card_map) in it })
+            }
+            FakeMap().run {
+                use(tick.repo) {
+                    stage(tick, lang, BackStack(listOf(all, Screen.Destination(Dest.TASK, "passport")))) {
+                        click(s(R.string.add_place))
+                        assertEquals(1, controls.size)
+                        assertFalse(has(s(R.string.nat_place_map_login)))
+                    }
+                }
             }
         }
     }

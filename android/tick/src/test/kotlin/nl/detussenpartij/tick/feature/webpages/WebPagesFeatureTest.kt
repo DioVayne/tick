@@ -4,7 +4,6 @@ import nl.detussenpartij.tick.core.feature.FeatureContext
 import nl.detussenpartij.tick.core.feature.FeatureRegistry
 import nl.detussenpartij.tick.core.feature.MemoryUserSwitches
 import nl.detussenpartij.tick.core.feature.ServerConfig
-import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
 import nl.detussenpartij.tick.core.web.WebTarget
@@ -84,22 +83,5 @@ class WebPagesFeatureTest {
         assertFalse(WebPagesFeature.adminRow(ServerConfig.NONE))
         assertFalse(WebPagesFeature.adminRow(ServerConfig(flags = mapOf("webLogin" to true, "isAdmin" to false))))
         assertTrue("an administrator gets the row that opens the Tick in the browser", WebPagesFeature.adminRow(ServerConfig(flags = mapOf("isAdmin" to true))))
-    }
-
-    // ---------- the map of the place chooser ----------
-
-    @Test fun `the map is offered only while it can open, and taken away again`() {
-        val before = PlaceMap.screen
-        try {
-            WebPagesFeature.offerMap(true)
-            assertNotNull(PlaceMap.screen)
-            WebPagesFeature.offerMap(false)
-            assertNull("a login that cannot open web pages: the chooser has no map", PlaceMap.screen)
-            WebPagesFeature.offerMap(true)
-            WebPagesFeature.stop()
-            assertNull("the feature went off", PlaceMap.screen)
-        } finally {
-            PlaceMap.screen = before
-        }
     }
 }
