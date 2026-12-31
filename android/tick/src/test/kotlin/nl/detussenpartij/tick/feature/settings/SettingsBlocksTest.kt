@@ -64,8 +64,11 @@ class SettingsBlocksTest {
         return SettingsBlocks.of(registry.enabled() + extra, server, registry.switchedOff())
     }
 
+    /** The update check is only in the official app from GitHub: a build with that package has it by itself (the release workflow). */
+    private val official = sections(everything).any { it.id == "updates" }
+
     /** With every feature there is: also the update check, which is not in Tick Next itself. */
-    private val all = sections(everything, extra = listOf(UpdatesFeature))
+    private val all = sections(everything, extra = if (official) emptyList() else listOf(UpdatesFeature))
 
     /** The page of [group]: its large switch, and what stands under it; the switch at its end is [foot]. */
     private fun page(group: SettingsGroup, sections: List<SettingsSection>) = SettingsBlocks.top(group, sections)?.id to ids(group, sections)
@@ -155,7 +158,8 @@ class SettingsBlocksTest {
 
     @Test fun `a Tick that offers less has less - an older server, nobody the administrator, no calendars`() {
         val old = sections(ServerConfig(flags = mapOf("driveMode" to true))).map { it.id }
-        for (id in listOf("web.account", "web.calendar", "web.admin", "ai.budget", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice", "updates")) assertFalse(id, id in old)
+        for (id in listOf("web.account", "web.calendar", "web.admin", "ai.budget", "phonecal", "timeprefs", "remindertime", "overdue", "devices", "placecheck", "voice")) assertFalse(id, id in old)
+        assertEquals("the update check does not depend on the Tick", official, "updates" in old)
         for (id in listOf("display", "reminders", "places", "drive", "celebrate", "manager", "widget", "logout", "phone", "battery", "geolog", "sync", "features", "news", "help", "about")) assertTrue(id, id in old)
         val user = sections(ServerConfig(flags = everything.flags - "isAdmin" - listOf("voiceTasks", "makeSmaller", "aiDuration", "aiManager").toSet()))
         assertFalse(user.any { it.id == "web.admin" || it.group == SettingsGroup.Ai })
