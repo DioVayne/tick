@@ -52,8 +52,8 @@ android {
         applicationId tickAppId
         minSdk 31
         targetSdk 36
-        versionCode 1017
-        versionName '1.99.0'
+        versionCode 1019
+        versionName '1.99.2'
         // Start address (empty in the general app); on the emulator: -PtickBase=http://localhost:8787 (with adb reverse)
         buildConfigField 'String', 'TICK_BASE', "\"${tickBase}\""
         // May the login go to another address than that one? Not in a build of your own with tickBase; always in the

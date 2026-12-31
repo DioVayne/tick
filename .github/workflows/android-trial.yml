@@ -17,8 +17,8 @@ permissions:
 
 env:
   RETURN_FROM: android-v1.15.27
-  RETURN_NAME: 1.99.1
-  RETURN_CODE: 1018
+  RETURN_NAME: 1.99.3
+  RETURN_CODE: 1020
   # The release key, as in OFFICIAL_APP (src/assetlinks.ts).
   CERT: 23:DE:94:99:96:1B:4A:C6:31:1C:E1:03:74:7E:BC:D6:82:C8:95:66:EC:BF:DF:6A:2B:C8:5E:C4:60:A0:6E:38
 
@@ -77,7 +77,7 @@ jobs:
             echo "$fp"
             [ "$fp" = "$CERT" ] || { echo "::error::$1 has another key"; exit 1; }
           }
-          check 1-overstap.apk 1017 1.99.0
+          check 1-overstap.apk 1019 1.99.2
           check 2-terug.apk "$RETURN_CODE" "$RETURN_NAME"
           sha256sum *.apk | tee sha256.txt
 
