@@ -1,6 +1,9 @@
 # The trial of the switch-over (docs/switch-over.md), only on the branch feature/overstap-proef; never merge this file.
 # Builds two files with the release key: the native app as an update of the current one, and the return build. They are
 # an artifact of the run, never a release: a release would offer them to everybody (the app looks at releases/latest).
+# Everybody who is logged in at GitHub can download an artifact of a public repository, so it is encrypted for the key
+# of which .github/trial-cert.pem is the public half; the other half is only on the server the trial is given out from:
+#   openssl cms -decrypt -binary -inform DER -inkey key.pem -in trial.tar.cms -out trial.tar
 # Why here: the current app from GitHub has the release key (OFFICIAL_APP in src/assetlinks.ts), which only lives in the
 # secrets. Android refuses an update with any other key.
 name: Android trial of the switch-over
@@ -16,6 +19,8 @@ env:
   RETURN_FROM: android-v1.15.27
   RETURN_NAME: 1.99.1
   RETURN_CODE: 1018
+  # The release key, as in OFFICIAL_APP (src/assetlinks.ts).
+  CERT: 23:DE:94:99:96:1B:4A:C6:31:1C:E1:03:74:7E:BC:D6:82:C8:95:66:EC:BF:DF:6A:2B:C8:5E:C4:60:A0:6E:38
 
 jobs:
   trial:
@@ -70,15 +75,26 @@ jobs:
             grep -qF "name='nl.detussenpartij.tick' versionCode='$2' versionName='$3'" <<< "$line" || { echo "::error::$1 is not $3 ($2)"; exit 1; }
             fp="$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr a-f A-F | sed 's/../&:/g; s/:$//')"
             echo "$fp"
-            [ -n "$fp" ] && grep -qF "$fp" "$GITHUB_WORKSPACE/src/assetlinks.ts" || { echo "::error::$1 has another key"; exit 1; }
+            [ "$fp" = "$CERT" ] || { echo "::error::$1 has another key"; exit 1; }
           }
           check 1-overstap.apk 1017 1.99.0
           check 2-terug.apk "$RETURN_CODE" "$RETURN_NAME"
           sha256sum *.apk | tee sha256.txt
 
+      - name: Remove the release key
+        if: always()
+        run: rm -f android/release.jks ../return/android/release.jks
+
+      - name: Encrypt
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          tar -C "$RUNNER_TEMP/trial" -cf "$RUNNER_TEMP/trial.tar" .
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$RUNNER_TEMP/trial.tar" -out "$RUNNER_TEMP/out/trial.tar.cms" .github/trial-cert.pem
+          ls -l "$RUNNER_TEMP/out"
+
       - uses: actions/upload-artifact@v4
         with:
           name: overstap-proef
-          path: ${{ runner.temp }}/trial
+          path: ${{ runner.temp }}/out/trial.tar.cms
           retention-days: 1
           if-no-files-found: error
