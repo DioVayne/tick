@@ -171,4 +171,10 @@ function open(box) {
   Object.defineProperty(window, 'tickMap', { value: Object.freeze({ ready: !!api, failed: !api, ...(api ?? none) }) });
 }
 
-if (typeof document !== 'undefined') open(document.getElementById('map'));
+// Pas als de hele pagina er is: een oudere WebView (91, Android 12) voert dit soms al uit voordat leaflet.css geldt, en dan
+// zou build() denken dat de stijl ontbreekt. Komt een bestand echt niet, dan komt `load` ook en zegt build() het alsnog.
+if (typeof document !== 'undefined') {
+  const go = () => open(document.getElementById('map'));
+  if (document.readyState === 'complete') go();
+  else window.addEventListener('load', go, { once: true });
+}

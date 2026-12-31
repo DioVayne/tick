@@ -99,6 +99,11 @@ describe('het script van de kaart', () => {
     expect(code).not.toMatch(/\blocation\b|localStorage|sessionStorage|indexedDB|cookie|postMessage|onmessage|['"]message['"]|hashchange|\bfetch\b|XMLHttpRequest|\bimport\b|\bopener\b|\bparent\b|innerHTML/);
   });
 
+  it('maakt de kaart pas als de hele pagina geladen is, ook de stijlen (WebView 91 is anders soms te vroeg)', () => {
+    expect(code).toMatch(/if \(document\.readyState === 'complete'\) go\(\);\s*else window\.addEventListener\('load', go, \{ once: true \}\);/);
+    expect(code.match(/(?<!function )\bopen\(/g)).toHaveLength(1);
+  });
+
   it('heeft dezelfde grenzen als de server', () => {
     expect(RADIUS).toEqual({ min: RADIUS_MIN, max: RADIUS_MAX, default: RADIUS_DEFAULT });
     expect(MAX_OTHERS).toBe(MAX_PLACES - 1);
