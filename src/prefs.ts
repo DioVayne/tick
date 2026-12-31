@@ -163,5 +163,10 @@ export async function setSetting(db: D1Database, key: string, value: string | nu
 export function requestLocale(req: Request, defaultLocale: 'en' | 'nl'): 'en' | 'nl' {
   const cookie = /(?:^|;\s*)tick_lang=([^;]*)/.exec(req.headers.get('cookie') ?? '')?.[1];
   if (cookie === 'en' || cookie === 'nl') return cookie;
+  return headerLocale(req, defaultLocale);
+}
+
+/** Alleen de taal die de browser vraagt, zonder een cookie te lezen (src/appmap.ts). */
+export function headerLocale(req: Request, defaultLocale: 'en' | 'nl'): 'en' | 'nl' {
   return pickLocale(parseAcceptLanguage(req.headers.get('accept-language'))) ?? defaultLocale;
 }

@@ -34,7 +34,7 @@ import nl.detussenpartij.tick.core.web.WebPage
 import nl.detussenpartij.tick.core.web.WebPageFrame
 import nl.detussenpartij.tick.core.web.WebPhase
 import nl.detussenpartij.tick.feature.places.PlaceChooser
-import nl.detussenpartij.tick.feature.webpages.WebPageTexts
+import nl.detussenpartij.tick.WebPageTexts
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

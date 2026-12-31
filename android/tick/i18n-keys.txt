@@ -782,6 +782,8 @@ nat.phonecal_taken
 nat.phonecal_take_not_sent
 nat.phonecal_take_later
 nat.phonecal_take_awake
+nat.phonecal_leave_last
+nat.phonecal_leave_not_asked
 nat.phonecal_take_refused
 nat.phonecal_notice_apart_one
 nat.phonecal_notice_apart_many
@@ -870,6 +872,10 @@ nat.web_relogin
 nat.web_relogin_note
 nat.web_relogin_button
 nat.web_file_again
+nat.again_card
+nat.again_card_map
+nat.again_card_rest
+nat.again_later
 
 # Milestone 5: sharing (feature/share, feature/sharedlists, feature/celebrate, core/sharing)
 add.share
@@ -1039,6 +1045,8 @@ drive.check
 set.drive
 nat.place_map_offline
 nat.place_map_failed
+nat.place_map_login
+nat.place_map_never
 map.search_button
 map.close
 map.move_first
@@ -1664,4 +1672,6 @@ locbar.hide
 set.background
 nat.line_background
 nat.web_background_note
+nat.web_background_login
+nat.web_background_relogin
 nat.find_background

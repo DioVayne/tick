@@ -1115,6 +1115,10 @@
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_take_awake">%1$s komt nog binnen via %2$s. Er is niets veranderd.</string>
     <!-- {calendar} -->
+    <string name="nat_phonecal_leave_last">%1$s staat nu nog maar één keer in Tick, van deze telefoon. Er is niets veranderd.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_leave_not_asked">Tick is nu niet te bereiken. %1$s blijft zoals het is.</string>
+    <!-- {calendar} -->
     <string name="nat_phonecal_take_refused">Deze telefoon stuurt %1$s nu, maar de andere kon niet weg. Hij staat dubbel tot je die ontkoppelt.</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_notice_apart_one">1 afspraak van %1$s staat niet in Tick.</string>
@@ -1212,6 +1216,10 @@
     <string name="nat_web_relogin_note">Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.</string>
     <string name="nat_web_relogin_button">Opnieuw inloggen</string>
     <string name="nat_web_file_again">De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.</string>
+    <string name="nat_again_card">Log nog één keer in voor je achtergrondfoto en de instellingen van je account.</string>
+    <string name="nat_again_card_map">Ook de kaart om een plek te kiezen is er dan weer.</string>
+    <string name="nat_again_card_rest">Al het andere werkt, en op deze telefoon gaat niets verloren.</string>
+    <string name="nat_again_later">Later</string>
     <string name="add_share">Samen doen met…</string>
     <string name="add_share_set">Samen met</string>
     <string name="nat_celebrate_switch">Een klein feestje bij afvinken</string>
@@ -1434,6 +1442,8 @@
     <string name="set_drive">Rijmodus</string>
     <string name="nat_place_map_offline">De kaart werkt alleen online. De plekken die je al hebt, werken ook zonder.</string>
     <string name="nat_place_map_failed">De kaart kon niet laden. De plekken die je al hebt, werken ook zonder.</string>
+    <string name="nat_place_map_login">Log opnieuw in om de kaart te zien. De plekken die je al hebt, werken ook zonder.</string>
+    <string name="nat_place_map_never">Op deze Tick heeft de app geen kaart. Je kunt wel een adres zoeken.</string>
     <string name="map_search_button">Zoek</string>
     <string name="map_close">Sluiten</string>
     <string name="map_move_first">Schuif de kaart eerst naar de volgende plek</string>
@@ -2105,5 +2115,7 @@
     <string name="set_background">Achtergrondfoto</string>
     <string name="nat_line_background">Je foto achter de lijsten op deze telefoon.</string>
     <string name="nat_web_background_note">Achter je lijsten</string>
+    <string name="nat_web_background_login">Je ziet hem als je opnieuw inlogt</string>
+    <string name="nat_web_background_relogin">Log opnieuw in om je achtergrondfoto in de app te zien of een andere te kiezen.</string>
     <string name="nat_find_background">behang wallpaper afbeelding plaatje foto achter eigen</string>
 </resources>

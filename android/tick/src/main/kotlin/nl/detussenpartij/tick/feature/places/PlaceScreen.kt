@@ -21,9 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import nl.detussenpartij.tick.R
@@ -31,6 +34,7 @@ import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.data.Online
 import nl.detussenpartij.tick.core.places.Found
 import nl.detussenpartij.tick.core.places.GeoSearch
+import nl.detussenpartij.tick.core.places.MapAccess
 import nl.detussenpartij.tick.core.places.PlaceMap
 import nl.detussenpartij.tick.core.places.PlaceMapControl
 import nl.detussenpartij.tick.core.places.PlaceMapPhase
@@ -38,6 +42,7 @@ import nl.detussenpartij.tick.core.places.PlaceMapRequest
 import nl.detussenpartij.tick.core.places.PlacePick
 import nl.detussenpartij.tick.core.places.SavedPlaces
 import nl.detussenpartij.tick.core.places.Spot
+import nl.detussenpartij.tick.core.web.rememberRelogin
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -217,13 +222,14 @@ internal fun rememberPlaceActions(desk: PlaceDesk): PlaceActions {
     )
 }
 
-/** Draws the map of [desk], when the app has one, and tells [desk] about it. Null: there is none (any more). */
+/** Draws the map of [desk], when the app has one, and tells [desk] about it; or says why there is none. */
 @Composable
 internal fun rememberDeskMap(desk: PlaceDesk): MapPart {
+    val login = rememberRelogin()
     val draw = PlaceMap.screen
     if (draw == null) {
         LaunchedEffect(Unit) { desk.control = null }
-        return MapPart.None
+        return missingMap(login)
     }
     val control = remember(desk, desk.attempt, draw) {
         val pick = desk.pick.value
@@ -232,10 +238,37 @@ internal fun rememberDeskMap(desk: PlaceDesk): MapPart {
     LaunchedEffect(control) { desk.control = control }
     return when (control.phase) {
         PlaceMapPhase.OFFLINE -> MapPart.Gone(offline = true) { desk.attempt++ }
+        PlaceMapPhase.NEEDS_LOGIN -> MapPart.Login(login)
         PlaceMapPhase.FAILED -> MapPart.Gone(offline = false) { desk.attempt++ }
         else -> MapPart.Shown(control, draw)
     }
 }
+
+/** Why there is no map to draw ([MapAccess]). [login]: "Log in again". */
+@Composable
+private fun missingMap(login: () -> Unit): MapPart {
+    val repo = LocalRepository.current
+    val scope = rememberCoroutineScope()
+    val access by remember(repo) { repo.mapAccess }.collectAsStateWithLifecycle(null)
+    val offline by remember(repo) { repo.syncState.map { it.offline }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    // Right after logging in the map is on its way; when it does not come, that is said.
+    var late by remember(access) { mutableStateOf(false) }
+    LaunchedEffect(access) {
+        delay(MAP_LATE_MS)
+        late = true
+    }
+    val retry: () -> Unit = { scope.launch { repo.refresh() } }
+    return when (access) {
+        MapAccess.NEEDS_LOGIN -> MapPart.Login(login)
+        MapAccess.NEVER -> MapPart.Never
+        MapAccess.YES -> if (late) MapPart.Gone(offline = false, retry) else MapPart.None
+        MapAccess.UNKNOWN -> if (offline) MapPart.Gone(offline = true, retry) else MapPart.None
+        null -> MapPart.None
+    }
+}
+
+/** How long a map that should be there may take to come. */
+private const val MAP_LATE_MS = 1_500L
 
 /** Closing with the phone's own back, first what is open over the map: the list of the search. */
 @Composable

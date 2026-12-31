@@ -77,8 +77,14 @@ import nl.detussenpartij.tick.core.taskedit.StepColors
 
 /** The map of a place screen. */
 internal sealed interface MapPart {
-    /** The app has none (a Tick that opens no pages for the app): not a word about it. */
+    /** There is none, and it is not known yet why (a moment, or until the Tick answered): not a word about it. */
     data object None : MapPart
+
+    /** The app has none on this Tick, whatever the person does. */
+    data object Never : MapPart
+
+    /** It is there after logging in again ([login]). */
+    class Login(val login: () -> Unit) : MapPart
 
     /** It is on the screen, or on its way. */
     class Shown(val control: PlaceMapControl, val draw: @Composable (PlaceMapControl, Modifier) -> Unit) : MapPart
@@ -135,7 +141,7 @@ internal fun PlaceFrame(
                 // What can be tapped has room around it already.
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (map !is MapPart.Shown) NoMap(title, map as? MapPart.Gone, spot, locating, on::here)
+                if (map !is MapPart.Shown) NoMap(title, map, spot, locating, on::here)
                 body()
                 if (low) Column { foot() }
             }
@@ -255,21 +261,28 @@ private fun HereMark() {
 
 /** What stands where the map would be: that it is not there and what still works, and the place in hand in words. */
 @Composable
-private fun NoMap(title: String, gone: MapPart.Gone?, spot: Spot?, locating: Boolean, onHere: () -> Unit) {
+private fun NoMap(title: String, map: MapPart, spot: Spot?, locating: Boolean, onHere: () -> Unit) {
     val colors = TickTheme.colors
     val type = TickTheme.type
     val texts = PlaceTexts.remember()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = type.heading, fontWeight = FontWeight.SemiBold, color = colors.text, modifier = Modifier.semantics { heading() })
-        if (gone != null) {
+        val why = when (map) {
+            MapPart.None, is MapPart.Shown -> null
+            MapPart.Never -> R.string.nat_place_map_never
+            is MapPart.Login -> R.string.nat_place_map_login
+            is MapPart.Gone -> if (map.offline) R.string.nat_place_map_offline else R.string.nat_place_map_failed
+        }
+        if (why != null) {
             Text(
-                stringResource(if (gone.offline) R.string.nat_place_map_offline else R.string.nat_place_map_failed),
+                stringResource(why),
                 style = type.label,
                 color = colors.muted,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            BoxButton(stringResource(R.string.render_retry), gone.retry)
         }
+        if (map is MapPart.Gone) BoxButton(stringResource(R.string.render_retry), map.retry)
+        if (map is MapPart.Login) BoxButton(stringResource(R.string.nat_web_relogin_button), map.login)
         if (spot != null) {
             Row(
                 Modifier.fillMaxWidth().clip(TickTheme.shapes.control).background(StepColors.place.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),

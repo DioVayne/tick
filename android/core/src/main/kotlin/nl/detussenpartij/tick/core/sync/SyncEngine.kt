@@ -32,6 +32,7 @@ import nl.detussenpartij.tick.core.net.Api
 import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.net.ServerError
 import nl.detussenpartij.tick.core.net.WebConfig
+import nl.detussenpartij.tick.core.places.OpenMap
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
 import nl.detussenpartij.tick.core.store.Aside
@@ -522,7 +523,7 @@ class SyncEngine(
                 tx.allTasks().forEach { tx.removeTask(it.id) }
                 tx.ops().forEach { tx.removeOp(it.seq) }
                 tx.replaceLists(emptyList())
-                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE, Meta.STEPS, Meta.LATER, Meta.LATER_REFUSED)) tx.setMeta(key, null)
+                for (key in listOf(Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.OPEN_MAP, Meta.WEB_CONFIG, Meta.ZONE, Meta.RESYNC, Meta.LIST_TAKEN, Meta.FIRST_USE, Meta.STEPS, Meta.LATER, Meta.LATER_REFUSED)) tx.setMeta(key, null)
             }
             // A login that does not know yet whose it is does not take away what the database does know.
             val owner = if (was != null && Owner.whose(was, account) == Owner.Whose.UNKNOWN && account.userId.isEmpty()) Owner.normal(was) else owner(account)
@@ -688,11 +689,14 @@ class SyncEngine(
     /** Fetches [want] and writes it, with [answers] (the server's answers to light changes), in one transaction. */
     private suspend fun fetch(mark: SessionMark, account: Account, want: Parts, byUser: Boolean, answers: List<Pair<OutboxOp, JsonObject?>>): SyncResult {
         val now = clock()
-        val (configAt, unset) = store.read { it.meta(Meta.CONFIG_AT)?.toLongOrNull() to (it.meta(Meta.CONFIG) == null || it.meta(Meta.WEB_CONFIG) == null) }
+        val (configAt, unset, openMap) = store.read { Triple(it.meta(Meta.CONFIG_AT)?.toLongOrNull(), it.meta(Meta.CONFIG) == null || it.meta(Meta.WEB_CONFIG) == null, it.meta(Meta.OPEN_MAP)) }
         val configAge = now - (configAt ?: 0L)
         // A light round leaves the settings alone, but not when the phone has none: after the switch-over the app may
         // not be opened for days, and what works in the background (the phone's calendars, Quick add) reads them.
         val configDue = (want.config && (byUser || configAge !in 0 until CONFIG_EVERY_MS)) || (want.tasks && unset)
+        // Whether there is a map without a login: with the settings, but only until the Tick has one, and never for a
+        // light round (a map is for somebody who looks). When it goes again, the map itself finds out.
+        val helloDue = want.config && !OpenMap.kept(openMap) && (configDue || openMap == null)
         fun get(path: String) = api.call(mark, "GET", path)
         // All at once: every request is a trip over the network.
         val results = coroutineScope {
@@ -702,6 +706,7 @@ class SyncEngine(
                 if (want.lists) async(io) { get("/api/lists") } else null,
                 if (configDue) async(io) { get("/api/config") } else null,
                 if (configDue) async(io) { get("/config.js") } else null,
+                if (helloDue) async(io) { get(OpenMap.ASK) } else null,
             ).map { it?.await() }
         }
         val (openRes, doneRes, listsRes, configRes, webRes) = results
@@ -715,6 +720,7 @@ class SyncEngine(
         val lists = (listsRes as? ApiResult.Ok)?.array?.mapNotNull { (it as? JsonObject)?.let(TaskList::fromJson) }
         val config = (configRes as? ApiResult.Ok)?.obj
         val web = (webRes as? ApiResult.Ok)?.let { WebConfig.parse(it.body) }
+        val maps = OpenMap.said(results.last())
         val userId = account.userId.ifEmpty { web?.text("userId").orEmpty() }
 
         val written = store.write(mark) { tx ->
@@ -727,6 +733,7 @@ class SyncEngine(
                 if (kept != tx.lists()) tx.replaceLists(kept)
             }
             if (config != null) tx.put(Meta.CONFIG, config.toString())
+            if (maps != null) tx.put(Meta.OPEN_MAP, OpenMap.keep(maps))
             if (web != null) {
                 tx.put(Meta.WEB_CONFIG, web.toString())
                 // A zone this phone does not know: the phone's own is used then, and not the one of an earlier answer.

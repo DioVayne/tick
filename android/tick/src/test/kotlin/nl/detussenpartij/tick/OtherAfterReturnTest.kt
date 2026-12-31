@@ -36,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
+import nl.detussenpartij.tick.core.takeover.LoginOnce
 import java.io.File
 
 /**
@@ -133,7 +134,8 @@ class OtherAfterReturnTest {
         assertFalse(CookieManager.getInstance().hasCookies())
         assertEquals("nothing of Sam on the screen, what the browser showed Alex stays", listOf("For Alex"), nm.shown().map { it.notification.extras.getString(Notification.EXTRA_TITLE) })
         assertFalse("$water|5" in PrefsReminderLedger(app).all())
-        assertEquals("", prefs.all.keys.intersect(LegacyInvariants.OWN_WIPED.toSet() + "keyKind").joinToString())
+        assertEquals("only the question to log in once more, for Alex's key", "nextLogin", prefs.all.keys.intersect(LegacyInvariants.OWN_WIPED.toSet() + "keyKind").joinToString())
+        assertTrue(LoginOnce.due(app, Account(TICK, "tick_alex", "u2")))
 
         assertEquals("Alex's login", Account(TICK, "tick_alex", "u2"), PrefsAccountStore(app).load())
         assertEquals("$TICK|u2", PrefsAccountStore(app).browserOwner())

@@ -26,7 +26,7 @@ import nl.detussenpartij.tick.core.web.PublicEnd
 import nl.detussenpartij.tick.core.web.PublicWebPage
 import nl.detussenpartij.tick.core.web.WebAddress
 import nl.detussenpartij.tick.core.web.WebHost
-import nl.detussenpartij.tick.feature.webpages.WebPageTexts
+import nl.detussenpartij.tick.WebPageTexts
 import nl.detussenpartij.tick.screenshots.SampleTick
 import org.junit.After
 import org.junit.Assert.assertEquals

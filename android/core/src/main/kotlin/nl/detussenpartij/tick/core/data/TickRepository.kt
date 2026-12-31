@@ -47,6 +47,8 @@ import nl.detussenpartij.tick.core.background.BackgroundPhoto
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.conditions.Conditions
+import nl.detussenpartij.tick.core.places.MapAccess
+import nl.detussenpartij.tick.core.places.OpenMap
 import nl.detussenpartij.tick.core.places.SavedPlaces
 import nl.detussenpartij.tick.core.triggers.Triggers
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -168,6 +170,27 @@ class TickRepository(
      * pasted key: a screen then offers to log in again (see [webLink] and [settings]).
      */
     val appLogin: StateFlow<Boolean> = appKey
+
+    /** Is there a map to pick a place on, and if not, why. */
+    val mapAccess: Flow<MapAccess> =
+        combine(appKey, store.meta(Meta.CONFIG), store.meta(Meta.WEB_CONFIG), store.meta(Meta.OPEN_MAP)) { app, config, web, open ->
+            MapAccess.of(app, serverConfig(config, web).flags[MapAccess.SERVER_FLAG] ?: if (config == null) null else false, OpenMap.kept(open))
+        }.distinctUntilChanged().flowOn(io)
+
+    /** Which map [mapAccess] is about: the page without a login ([OpenMap]), or false for the one behind it. */
+    val openMap: Flow<Boolean> = store.meta(Meta.OPEN_MAP).map(OpenMap::kept).distinctUntilChanged().flowOn(io)
+
+    /**
+     * The page of [openMap] was not there (a server that was put back to an older version). Asks the Tick again and keeps
+     * what it says; [mapAccess] and [openMap] follow. True when it has that map no more; false when it says it has, or
+     * says nothing.
+     */
+    suspend fun openMapMissing(): Boolean = withContext(io) {
+        val mark = sessions.mark() ?: return@withContext false
+        val there = OpenMap.said(engine.api.call(mark, "GET", OpenMap.ASK)) ?: return@withContext false
+        store.write(mark) { it.setMeta(Meta.OPEN_MAP, OpenMap.keep(there)) }
+        !there
+    }
 
     /** The open tasks (subtasks included, the trash not), in the order of the list: pinned first, then by position. */
     val openTasks: Flow<List<Task>> = store.openTasks()

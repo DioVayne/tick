@@ -110,6 +110,9 @@ object Meta {
     const val CONFIG = "config"
     const val CONFIG_AT = "configAt"
 
+    /** "1" when this Tick has the map without a login, "0" when it has not: [nl.detussenpartij.tick.core.places.OpenMap]. */
+    const val OPEN_MAP = "openMap"
+
     /** The object inside `/config.js`. */
     const val WEB_CONFIG = "webConfig"
 

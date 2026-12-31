@@ -50,9 +50,9 @@ internal class BackgroundServer(private val inner: HttpTransport) : HttpTranspor
 
 internal object BackgroundSample {
     /** The [SampleTick] on a [BackgroundServer], as it is after the first round of the sync. */
-    fun tick(lang: String, setup: BackgroundServer.() -> Unit = {}): Pair<SampleTick, BackgroundServer> {
+    fun tick(lang: String, setup: BackgroundServer.() -> Unit = {}, kind: String = Account.KIND_APP): Pair<SampleTick, BackgroundServer> {
         lateinit var server: BackgroundServer
-        val tick = SampleTick(lang, wrap = { BackgroundServer(it).apply(setup).also { s -> server = s } }, kind = Account.KIND_APP)
+        val tick = SampleTick(lang, wrap = { BackgroundServer(it).apply(setup).also { s -> server = s } }, kind = kind)
         tick.features.setServerConfig(runBlocking { tick.repo.serverConfig.first() })
         return tick to server
     }

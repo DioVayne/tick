@@ -264,6 +264,26 @@ object WebAddress {
         return TextCut.to(decoded.trim(), MAX_PLACE_NAME).trim()
     }
 
+    // ---------- the map without a login ----------
+
+    /** The page that is only a map and needs no login (src/appmap.ts). Nothing is ever added to it. */
+    const val OPEN_MAP_PATH = "/app-map"
+
+    /** The one address of that page on the Tick at [base]; null for a base that is no plain address. */
+    fun openMap(base: String): String? = origin(base)?.let { it + OPEN_MAP_PATH }
+
+    /**
+     * What the page host of that map does with [url]. The page is one address, to the letter: not its path with
+     * something behind it, no query, no fragment. Of other sites only an https address may go to the phone's browser
+     * (the line that says who made the map), and only when the host saw a tap ([MapWebClient]).
+     */
+    fun mapTarget(base: String, url: String): MapTarget = when {
+        url == openMap(base) -> MapTarget.OWN
+        sameOrigin(base, url) -> MapTarget.REFUSED
+        origin(url)?.startsWith("https://") == true -> MapTarget.EXTERNAL
+        else -> MapTarget.REFUSED
+    }
+
     // ---------- pages without a login (making an account, a forgotten password) ----------
 
     /** The page where an account is made, and the one that mails a link for a new password (src/signup.ts, src/forgot.ts). */
@@ -310,6 +330,18 @@ object WebAddress {
     private val ENCODED = listOf("%2f", "%5c", "%2e", "%25")
     private val TOKEN = Regex("^[A-Za-z0-9_-]{43}$")
     private val REASONS = setOf("closed", "logout", "deleted")
+}
+
+/** What the page host of the map without a login does with an address ([WebAddress.mapTarget]). */
+enum class MapTarget {
+    /** The page itself: the only one that loads. */
+    OWN,
+
+    /** An https address of another site: the phone's browser, after a tap. */
+    EXTERNAL,
+
+    /** Everything else, every other page of the Tick included. */
+    REFUSED,
 }
 
 /** What the page host without a session does with an address ([WebAddress.publicTarget]). */

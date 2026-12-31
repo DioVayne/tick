@@ -185,7 +185,7 @@ class PhoneCalLinksTest {
         assertTrue(open().rows.getValue("2").mayLeave)
         prefs.edit().putString("phoneCalsLinks", memory().copy(waiting = LinkMemory.Waiting("2", other.id, rig.now)).text()).commit()
         runBlocking {
-            PhoneCalLinks.leave(app, "2")
+            assertEquals(PhoneCalLinks.Left.DONE, PhoneCalLinks.leave(app, rig.repo, "2", other.id))
             LegacyPhone.sendPhoneCals(app)
             // The list of before is still there.
             val between = PhoneCalLinks.check(app, rig.repo, rig.now)
@@ -203,13 +203,31 @@ class PhoneCalLinksTest {
         assertTrue(tick.feeds.isEmpty())
     }
 
+    @Test fun `no longer from this phone, but the other app was just removed - the last one stays`() {
+        toggle("1")
+        val other = tick.link("Work", work, device = here)
+        rig.now += 6 * 60_000
+        assertTrue(open().rows.getValue("1").mayLeave)
+        // Without an answer of the server nothing changes either.
+        rig.server.offline = true
+        assertEquals(PhoneCalLinks.Left.NOT_ASKED, runBlocking { PhoneCalLinks.leave(app, rig.repo, "1", other.id) })
+        rig.server.offline = false
+        tick.feeds -= other
+        assertTrue("the page does not know it yet", open().rows.getValue("1").mayLeave)
+        assertEquals(PhoneCalLinks.Left.LAST, runBlocking { PhoneCalLinks.leave(app, rig.repo, "1", other.id) })
+        assertEquals("1", Prefs.phoneCals(app))
+        sync()
+        assertEquals(1, mine().size)
+        assertTrue("and it is not said to be there twice any more", open().rows.isEmpty())
+    }
+
     @Test fun `no longer from this phone, of one that was certain - in Tick through the other one, also with the list of before`() {
         toggle("1")
         val other = tick.link("Work", work, device = here)
         rig.now += 6 * 60_000
         assertEquals(Proof.CERTAIN, open().rows.getValue("1").proof)
         runBlocking {
-            PhoneCalLinks.leave(app, "1")
+            PhoneCalLinks.leave(app, rig.repo, "1", other.id)
             LegacyPhone.sendPhoneCals(app)
             assertEquals(other.id, PhoneCalLinks.check(app, rig.repo, rig.now).rows.getValue("1").feed)
             rig.repo.calendars.refresh()

@@ -2,27 +2,25 @@ package nl.detussenpartij.tick.feature.webpages
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import nl.detussenpartij.tick.R
 import nl.detussenpartij.tick.calendarLine
-import nl.detussenpartij.tick.core.data.TickCore
+import nl.detussenpartij.tick.core.data.LocalRepository
 import nl.detussenpartij.tick.core.design.TickIcons
 import nl.detussenpartij.tick.core.feature.Destination
 import nl.detussenpartij.tick.core.feature.Feature
 import nl.detussenpartij.tick.core.feature.FeatureContext
+import nl.detussenpartij.tick.core.feature.ListPart
 import nl.detussenpartij.tick.core.feature.ServerConfig
 import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.feature.SettingsPlace
 import nl.detussenpartij.tick.core.feature.SettingsSection
-import nl.detussenpartij.tick.core.places.PlaceMap
-import nl.detussenpartij.tick.core.places.PlaceMapControl
+import nl.detussenpartij.tick.core.places.MapAccess
 import nl.detussenpartij.tick.core.web.WebHost
-import nl.detussenpartij.tick.core.web.WebMap
 
 /**
  * A page of the Tick itself inside the app, for the screens the app has no own version of.
@@ -37,6 +35,7 @@ import nl.detussenpartij.tick.core.web.WebMap
  * @property info what the explanation at the foot of its page says of it.
  * @property shows does this block exist for this person on this Tick? The same condition as the web app's own
  *   Settings (public/settingsview.js), from the same answers of the server.
+ * @property relogin what a login that cannot open it reads there, above the button to log in again.
  * @property ready how to see that the page shows what it was opened for (`WebPage`).
  */
 internal class WebPageEntry(
@@ -49,6 +48,7 @@ internal class WebPageEntry(
     val order: Int,
     val icon: ImageVector? = null,
     @param:StringRes val info: Int? = null,
+    @param:StringRes val relogin: Int = R.string.nat_web_relogin,
     val ready: String = WebHost.SETTINGS_READY,
     val shows: (ServerConfig) -> Boolean = { true },
 )
@@ -62,8 +62,8 @@ internal class WebPageEntry(
  * Only on a Tick that offers it (`webLogin` in `GET /api/config`); nobody logged in means no answer of the server, so
  * no pages. No switch: it is a way to reach settings, not something to turn off.
  *
- * The map of the screens that pick a place is such a page too ([WebMap]): while this feature is on and the login can
- * open web pages it fills [PlaceMap.screen]; otherwise those screens do without a map.
+ * After the switch-over from the app before this one the login cannot open them yet: one card above the tasks asks to
+ * log in once more ([LoginOnceCard]).
  *
  * The administrator's pages are not in the app: an administrator gets one row that opens the Tick in the phone's
  * browser ([ADMIN_FLAG]).
@@ -78,7 +78,7 @@ object WebPagesFeature : Feature {
     const val WEB = Dest.WEB
 
     /** The server's yes in `GET /api/config`: this Tick can open its pages for the app (src/weblogin.ts). */
-    const val SERVER_FLAG = "webLogin"
+    const val SERVER_FLAG = MapAccess.SERVER_FLAG
 
     /** The server's yes for linking calendars by their address (`calendarOn` in src/index.ts). */
     internal const val CALENDAR_FLAG = "calendarFeeds"
@@ -91,7 +91,7 @@ object WebPagesFeature : Feature {
 
     internal val PAGES = listOf(
         // The photo behind the lists, for the whole account. The row stands in a block that is no page by itself: see BACKGROUND_READY.
-        WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, info = R.string.nat_info_background, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
+        WebPageEntry(BACKGROUND, "/?settings=account", R.string.set_background, R.string.nat_web_background_note, R.string.nat_find_background, SettingsGroup.Display, 20, info = R.string.nat_info_background, relogin = R.string.nat_web_background_relogin, ready = WebHost.BACKGROUND_READY) { it.flag(FILES_FLAG) },
         WebPageEntry("account", "/?settings=account", R.string.nat_web_account, R.string.nat_web_account_note, R.string.nat_find_web_account, SettingsGroup.Account, 20, TickIcons.User),
         WebPageEntry("data", "/?settings=data", R.string.nat_web_data, R.string.nat_web_data_note, R.string.nat_find_data, SettingsGroup.Account, 40, TickIcons.Data),
         WebPageEntry("calendar", "/?settings=calendar", R.string.nat_linked_cal, R.string.nat_linked_cal_note, R.string.nat_find_web_calendar, SettingsGroup.Calendars, 20) { it.flag(CALENDAR_FLAG) },
@@ -113,27 +113,13 @@ object WebPagesFeature : Feature {
 
     override fun available(ctx: FeatureContext): Boolean = ctx.server.flag(SERVER_FLAG)
 
-    private var watching: Job? = null
-
-    /** The map is offered while this feature is on and the login can open web pages (the app's own key). */
-    override fun start(ctx: FeatureContext) {
-        val core = TickCore.peek() ?: return
-        watching?.cancel()
-        watching = core.scope.launch { core.repository.appLogin.collect(::offerMap) }
+    override fun listParts(): List<ListPart> {
+        val look = LoginOnceLook()
+        return listOf(ListPart(id = "webpages.login", above = true, order = UNDER_ADD, typing = false, known = { look.known() }) { LoginOnceCard(look, it) })
     }
 
-    override fun stop() {
-        watching?.cancel()
-        watching = null
-        offerMap(false)
-    }
-
-    /** Gives the place chooser its map ([PlaceMap]), or takes it away. */
-    internal fun offerMap(offer: Boolean) {
-        PlaceMap.screen = if (offer) MAP else null
-    }
-
-    private val MAP: @Composable (PlaceMapControl, Modifier) -> Unit = { map, modifier -> WebMap(map, WebPageTexts, modifier) }
+    /** Under the bar for a new task, at the place of the line about the reminders on Today, which goes first. */
+    private const val UNDER_ADD = 61
 
     override fun destinations() = listOf(
         Destination(
@@ -156,7 +142,7 @@ object WebPagesFeature : Feature {
             words = page.words,
             place = SettingsPlace.Screen(WEB, page.id),
             icon = page.icon,
-            subtitle = { stringResource(page.note) },
+            subtitle = { pageNote(page) },
             info = page.info?.let { sentence -> { stringResource(sentence) } },
             line = if (page.group == SettingsGroup.Calendars) ({ calendarLine() }) else null,
         )
@@ -173,6 +159,13 @@ object WebPagesFeature : Feature {
             subtitle = { stringResource(R.string.nat_web_admin_note) },
         ),
     )
+
+    /** What the row says under the name; of the photo that is not there with this login, how it comes. */
+    @Composable
+    private fun pageNote(page: WebPageEntry): String {
+        val app by LocalRepository.current.appLogin.collectAsStateWithLifecycle()
+        return stringResource(if (page.id == BACKGROUND && !app) R.string.nat_web_background_login else page.note)
+    }
 
     /** The id of a page among the sections of Settings, where "account" is the app's own. */
     internal fun section(page: String): String = "web.$page"

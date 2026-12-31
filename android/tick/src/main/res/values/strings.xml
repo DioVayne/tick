@@ -1115,6 +1115,10 @@
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_take_awake">%1$s is still coming in through %2$s. Nothing changed.</string>
     <!-- {calendar} -->
+    <string name="nat_phonecal_leave_last">%1$s is in Tick only once now, from this phone. Nothing changed.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_leave_not_asked">Tick could not be reached. %1$s stays as it is.</string>
+    <!-- {calendar} -->
     <string name="nat_phonecal_take_refused">This phone sends %1$s now, but the other one could not be removed. It is in Tick twice until you unlink it.</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_notice_apart_one">1 appointment of %1$s is not in Tick.</string>
@@ -1212,6 +1216,10 @@
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
     <string name="nat_web_file_again">The page was opened again while you were choosing. Choose the file once more.</string>
+    <string name="nat_again_card">Sign in once more for your background photo and the settings of your account.</string>
+    <string name="nat_again_card_map">It also brings back the map for choosing a place.</string>
+    <string name="nat_again_card_rest">Everything else works, and nothing on this phone is lost.</string>
+    <string name="nat_again_later">Later</string>
     <string name="add_share">Do it together with…</string>
     <string name="add_share_set">Together with</string>
     <string name="nat_celebrate_switch">A small party when you tick off</string>
@@ -1434,6 +1442,8 @@
     <string name="set_drive">Driving mode</string>
     <string name="nat_place_map_offline">The map only works online. The places you already have work without it.</string>
     <string name="nat_place_map_failed">The map could not load. The places you already have work without it.</string>
+    <string name="nat_place_map_login">Log in again to see the map. The places you already have work without it.</string>
+    <string name="nat_place_map_never">The app has no map on this Tick. You can search for an address.</string>
     <string name="map_search_button">Search</string>
     <string name="map_close">Close</string>
     <string name="map_move_first">Move the map to the next place first</string>
@@ -2105,5 +2115,7 @@
     <string name="set_background">Background photo</string>
     <string name="nat_line_background">Your photo behind the lists on this phone.</string>
     <string name="nat_web_background_note">Behind your lists</string>
+    <string name="nat_web_background_login">You see it after you log in again</string>
+    <string name="nat_web_background_relogin">Log in again to see your background photo in the app, or to choose another one.</string>
     <string name="nat_find_background">wallpaper picture photo image behind back own</string>
 </resources>

@@ -208,9 +208,26 @@ The takeover itself took 0.05 to 0.8 seconds with a few tasks and 0.6 seconds wi
 | Point | What it means | Who |
 |---|---|---|
 | **Changes waiting inside Chrome's copy of the web app** | The app cannot read them. Nothing is lost at once: they stay in Chrome and are sent when that person opens their Tick in the browser with a connection. But nobody tells them. A last 1.15.x could: the web app tells the app how many changes wait (`tick://sync?waiting=n`, a small change in `public/` and in `android/app`), the app keeps that number, and the native app says once after the update "Open Tick in your browser once, n changes are still waiting there". Not built | Owner decides |
-| **The key of the current app is not of the kind `app`** | Pages of Settings that come from the Tick ask to log in again, once, in plain words ("Log in again to open this page. What you changed on this phone is sent first."). Nothing is lost, and until then everything else works: tasks, changes, widgets, place alerts, reminders | Nobody; on purpose |
+| **The key of the current app is not of the kind `app`** | The server gives such a key no web pages, no settings of the account and no background photo. So until that person logs in once more: no background photo behind the lists, the pages of Settings that come from the Tick and the settings of the account cannot be opened or changed. On a Tick whose server does not have the map without a login (`openMap` in `GET /api/hello`) there is also no map when choosing a place; with it the map is there at once. Everything else works: tasks, changes, widgets, place alerts (also setting one, by search, favourite or "My location"), calendars, reminders. Each of those places says so and has the button "Log in again", and after the switch-over a card above the lists asks it once ("Log in" / "Later"). Logging in again loses nothing. How: "The login of before the switch-over" in [ARCHITECTURE.md](../ARCHITECTURE.md) | Nobody; what an old key may do is on purpose |
 | **Theme and language of the web app** | Lived in Chrome or on the account. The native app follows the phone until something is chosen | Nobody |
 | **Features the server decides about** are off until the first refresh | Seconds after the first start with a connection | Nobody |
 | **`FCM_APPS`** on both Ticks must list the real application ids, not only those with `.next` | Otherwise no push after the update | Owner, with the Firebase steps |
 | **`src/appupdate.ts`, `.github/workflows/android-release.yml`** read and build `android/app` | At the switch they must point to `android/tick` with the switch | Manager |
 | **Removing it** | `core/takeover`, `TickDelegationService`, `OLD_WIPED` and the old data can go once nobody comes from 1.15.x or goes back any more | Later |
+
+## 6. What to try with a key that is not of the kind `app`
+
+A login made by the current app is one. Try each of these after a switch-over, once **before** logging in again and once after it. "Everything else works" was written here before anybody had opened the place chooser with such a key: it had no map and said nothing (found by the owner on 2026-12-31).
+
+| Where | Before logging in again | After it |
+|---|---|---|
+| The card above the lists | There once; "Later" makes it go for good, also after a restart | Gone by itself |
+| Choosing a place, of a task and of a new task, on a Tick with the map without a login | The map, at once; the card above the lists does not speak of the map | The same map |
+| The same on a Tick without it | A sentence and "Log in again" where the map is; search, favourites, radius and "My location" work | The map, with the place, radius and arrival or leaving that were chosen; the new task is still there |
+| Editing a favourite place | As choosing a place | The map |
+| Background photo | None behind the lists; the row and the page say why | Behind the lists, without a new start |
+| Every page of Settings that comes from the Tick | "Log in again to open this page" with the button | Opens |
+| Settings of the account | One card above them; nothing can be changed | Can be changed |
+| Linked devices, days of Tidy up | "Log in again" with the button | The list; can be changed |
+| Calendars of this phone | Still sent; "doesn't count as busy" asks to log in, a calendar of another device is removed on the page Linked calendars | Still sent, each once |
+| Changes waiting without a connection, place alerts, notifications the browser hands over | Work | Sent once; still there |
