@@ -1,0 +1,84 @@
+# The trial of the switch-over (docs/switch-over.md), only on the branch feature/overstap-proef; never merge this file.
+# Builds two files with the release key: the native app as an update of the current one, and the return build. They are
+# an artifact of the run, never a release: a release would offer them to everybody (the app looks at releases/latest).
+# Why here: the current app from GitHub has the release key (OFFICIAL_APP in src/assetlinks.ts), which only lives in the
+# secrets. Android refuses an update with any other key.
+name: Android trial of the switch-over
+
+on:
+  push:
+    branches: ['feature/overstap-proef']
+
+permissions:
+  contents: read
+
+env:
+  RETURN_FROM: android-v1.15.27
+  RETURN_NAME: 1.99.1
+  RETURN_CODE: 1018
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: The code of the current app, with only another number
+        run: |
+          git worktree add ../return "$RETURN_FROM"
+          cd ../return
+          sed -i "s/versionCode 55/versionCode $RETURN_CODE/; s/versionName '1.15.27'/versionName '$RETURN_NAME'/" android/app/build.gradle
+          git diff --stat
+          [ "$(git diff --numstat | tr '\t' ' ')" = "2 2 android/app/build.gradle" ] || { echo "::error::More or less than the two numbers changed"; exit 1; }
+
+      - name: Release key
+        env:
+          TICK_KEYSTORE_BASE64: ${{ secrets.TICK_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$TICK_KEYSTORE_BASE64" ] || { echo "::error::Secret TICK_KEYSTORE_BASE64 is missing"; exit 1; }
+          echo "$TICK_KEYSTORE_BASE64" | base64 -d | tee android/release.jks > ../return/android/release.jks
+
+      - name: Test and build both
+        env:
+          ORG_GRADLE_PROJECT_tickPackage: nl.detussenpartij.tick
+          ORG_GRADLE_PROJECT_tickKeystore: release.jks
+          ORG_GRADLE_PROJECT_tickKeystorePassword: ${{ secrets.TICK_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_tickKeyAlias: ${{ secrets.TICK_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_tickKeyPassword: ${{ secrets.TICK_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trial"
+          (cd android && bash ./gradlew --no-daemon -PtickSwitch=on :logic:test :core:testDebugUnitTest :tick:testDebugUnitTest :tick:assembleRelease)
+          cp /tmp/tick-android-build/tick/outputs/apk/release/*.apk "$RUNNER_TEMP/trial/1-overstap.apk"
+          cp /tmp/tick-android-build/tick/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/trial/1-overstap-mapping.txt"
+          rm -rf /tmp/tick-android-build
+          (cd ../return/android && bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease)
+          cp /tmp/tick-android-build/app/outputs/apk/release/*.apk "$RUNNER_TEMP/trial/2-terug.apk"
+
+      # The same package and key as the app people have, and rising numbers: else Android refuses.
+      - name: Check both
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          cd "$RUNNER_TEMP/trial"
+          check() {
+            line="$("$tools/aapt2" dump badging "$1" | grep -m1 '^package:')"; echo "$line"
+            grep -qF "name='nl.detussenpartij.tick' versionCode='$2' versionName='$3'" <<< "$line" || { echo "::error::$1 is not $3 ($2)"; exit 1; }
+            fp="$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr a-f A-F | sed 's/../&:/g; s/:$//')"
+            echo "$fp"
+            [ -n "$fp" ] && grep -qF "$fp" "$GITHUB_WORKSPACE/src/assetlinks.ts" || { echo "::error::$1 has another key"; exit 1; }
+          }
+          check 1-overstap.apk 1017 1.99.0
+          check 2-terug.apk "$RETURN_CODE" "$RETURN_NAME"
+          sha256sum *.apk | tee sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overstap-proef
+          path: ${{ runner.temp }}/trial
+          retention-days: 1
+          if-no-files-found: error
