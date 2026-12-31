@@ -56,7 +56,8 @@ fun WebMap(map: PlaceMapControl, texts: WebTexts, modifier: Modifier = Modifier)
     LaunchedEffect(map, phase, finished, state.generation) {
         map.driver = null
         map.phase = when {
-            finished || phase == WebPhase.FAILED || phase == WebPhase.NEEDS_LOGIN -> PlaceMapPhase.FAILED
+            finished || phase == WebPhase.FAILED -> PlaceMapPhase.FAILED
+            phase == WebPhase.NEEDS_LOGIN -> PlaceMapPhase.NEEDS_LOGIN
             phase == WebPhase.OFFLINE -> PlaceMapPhase.OFFLINE
             else -> PlaceMapPhase.LOADING
         }

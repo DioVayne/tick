@@ -87,7 +87,10 @@ internal class TakeOver(
         if (who == null || (outbox == null && cache == null)) {
             // Logged out in the old app, or it never fetched anything, or this app is the first one on this phone: at
             // most its jobs and its channel are left (and a goodbye, see Farewells).
-            if (!prefs.contains(OldApp.SINCE)) rest(null, who)
+            if (!prefs.contains(OldApp.SINCE)) {
+                if (who != null) LoginOnce.taken(prefs, who)
+                rest(null, who)
+            }
             return false
         }
         val mark = OldApp.mark(who, outbox)
@@ -98,7 +101,10 @@ internal class TakeOver(
             // The old app ran again, fetched, and left the queue as it was: nothing to take, but the browser is theirs again.
             // By the time of the list: this app never leaves a newer one there than it has itself.
             val ours = store.now { tx -> tx.meta(Meta.LAST_SYNC)?.toLongOrNull() }
-            if (ours != null && (prefs.all[OldApp.LAST_SYNC] as? Long ?: 0) > ours) prefs.edit().putString(PrefsAccountStore.BROWSER, Owner.of(who)).commit()
+            val ranAgain = ours != null && (prefs.all[OldApp.LAST_SYNC] as? Long ?: 0) > ours
+            if (ranAgain) prefs.edit().putString(PrefsAccountStore.BROWSER, Owner.of(who)).commit()
+            // Also when a version of this app took it over that did not write down whose key it was: the login still goes on then.
+            if (ranAgain || (!prefs.contains(LoginOnce.KEY) && Owner.whose(prefs.all[PrefsAccountStore.BROWSER] as? String, who) == Owner.Whose.SAME)) LoginOnce.taken(prefs, who)
             return false
         }
         val now = clock()
@@ -111,6 +117,8 @@ internal class TakeOver(
             // Of the key of the person before; the app before this one does not know it.
             prefs.edit().remove(PrefsAccountStore.KEY_KIND).remove(PrefsAccountStore.KIND_OF).commit()
         }
+        // Before the step that says it is done, or an app that is ended in between never asks.
+        LoginOnce.taken(prefs, who)
         seen(tasks, now)
         val taken = store.now { tx ->
             // Ended after this step the last time: only the rest is to be done.

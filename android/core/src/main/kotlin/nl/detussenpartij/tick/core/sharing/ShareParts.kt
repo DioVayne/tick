@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import nl.detussenpartij.tick.core.design.BarButton
 import nl.detussenpartij.tick.core.design.BarButtonSize
@@ -101,12 +102,12 @@ fun ShareButton(label: String, modifier: Modifier = Modifier, primary: Boolean =
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modifier: Modifier = Modifier, report: String? = null, onReport: () -> Unit = {}, onAccept: () -> Unit, onDecline: () -> Unit) {
+fun InviteBar(text: String, accept: String, decline: String, busy: Boolean, modifier: Modifier = Modifier, report: String? = null, onReport: () -> Unit = {}, minText: Dp = 200.dp, onAccept: () -> Unit, onDecline: () -> Unit) {
     val colors = TickTheme.colors
     val sp = TickTheme.spacing
     val shape = TickTheme.shapes.card
     BarRow(
-        minText = 200.dp,
+        minText = minText,
         gap = 10.dp,
         air = BarButtonSize.Normal.air,
         modifier = modifier

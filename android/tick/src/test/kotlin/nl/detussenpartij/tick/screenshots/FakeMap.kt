@@ -1,5 +1,12 @@
 package nl.detussenpartij.tick.screenshots
 
+import nl.detussenpartij.tick.core.places.MapAccess
+import nl.detussenpartij.tick.core.data.TickRepository
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.runtime.Composable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -54,9 +61,10 @@ internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMa
 
     override suspend fun pin(): MapPin = pin
 
-    fun use(work: () -> Unit) {
+    /** The map is there while [work] runs; with [repo] only while that has one for its login, as the app does (`WebPagesFeature`). */
+    fun use(repo: TickRepository? = null, work: () -> Unit) {
         val before = PlaceMap.screen
-        PlaceMap.screen = { control, modifier ->
+        val draw: @Composable (PlaceMapControl, Modifier) -> Unit = { control, modifier ->
             LaunchedEffect(control) {
                 controls += control
                 control.driver = this@FakeMap.takeIf { phase == PlaceMapPhase.SHOWN }
@@ -75,9 +83,13 @@ internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMa
                 Text("\uD83D\uDCCD", fontSize = 30.sp)
             }
         }
+        PlaceMap.screen = draw.takeIf { repo == null }
+        val follow = CoroutineScope(Dispatchers.Unconfined)
+        if (repo != null) follow.launch { repo.mapAccess.collect { PlaceMap.screen = draw.takeIf { _ -> it == MapAccess.YES } } }
         try {
             work()
         } finally {
+            follow.cancel()
             PlaceMap.screen = before
         }
     }
