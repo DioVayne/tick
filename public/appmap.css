@@ -1,0 +1,28 @@
+/* Q-130: de kaart van de native app (/app-map, src/appmap.ts). De kleuren en de kaartregels zijn die van style.css (.mapscreen).
+   Thema: volgt de telefoon, tot de app er zelf een doorgeeft (tickMap.start of theme zet data-theme en data-palette). */
+:root { color-scheme: light; --bg: #fff; --card: #fff; --text: #191919; --accent: #3d6cf2; --link: #3d6cf2; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --bg: #1e1e1e; --card: #282828; --text: #e6e6e6; --accent: #4772fa; --link: #6d90fb; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --bg: #1e1e1e; --card: #282828; --text: #e6e6e6; --accent: #4772fa; --link: #6d90fb; }
+:root[data-palette="retro"] { --bg: #fbefd0; --card: #fff6dc; --text: #3a1f0d; --accent: #ff8c00; --link: #a0522d; }
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="retro"]:not([data-theme="light"]) { --bg: #2a1708; --card: #38200f; --text: #f6e3b4; --link: #e8a35c; }
+}
+:root[data-theme="dark"][data-palette="retro"] { --bg: #2a1708; --card: #38200f; --text: #f6e3b4; --link: #e8a35c; }
+
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+[hidden] { display: none !important; }
+.mapscreen { position: fixed; inset: 0; --line: color-mix(in srgb, var(--text) 24%, var(--bg)); }
+.mapwrap { position: absolute; inset: 0; }
+.mapwrap .map { position: absolute; inset: 0; z-index: 0; }
+.map:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pin { position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-50%, -100%); font-size: 2rem; line-height: 1; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.loc-circle { stroke: var(--accent); fill: var(--accent); fill-opacity: .15; stroke-width: 2; }
+.loc-circle.loc-other { fill-opacity: .07; stroke-dasharray: 6 5; stroke-width: 1.5; }
+.mapscreen .leaflet-container { background: var(--bg); font: inherit; font-size: .75rem; }
+.mapscreen .leaflet-bar a { background: var(--card); color: var(--text); border-color: var(--line); }
+.mapscreen .leaflet-container .leaflet-control-attribution { padding: 0; background: var(--card); color: var(--text); }
+/* De hele vlag is de link, hoog genoeg om met een vinger te raken. */
+.mapscreen .leaflet-container .leaflet-control-attribution a { display: block; padding: 5px 8px; color: var(--link); }
+.maperror { position: absolute; inset: 0; margin: 0; padding: 16px; display: grid; place-items: center; text-align: center; }

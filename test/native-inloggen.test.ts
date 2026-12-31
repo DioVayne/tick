@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
   it('een besloten Tick zonder mail en demo biedt niets aan', async () => {
-    expect(await hello(env)).toEqual({ app: 'tick', signup: false, forgot: false, demo: false });
+    expect(await hello(env)).toEqual({ app: 'tick', signup: false, forgot: false, demo: false, openMap: true });
   });
 
   it('zelfde voorwaarden als de pagina\'s zelf: /signup, /forgot en /demo', async () => {
@@ -53,7 +53,7 @@ describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
       expect(h.forgot, 'forgot').toBe((await page(e, '/forgot')) === 200);
       expect(h.demo, 'demo').toBe((await page(e, '/demo')) === 200);
     }
-    expect(await hello(openDemoEnv)).toEqual({ app: 'tick', signup: true, forgot: true, demo: true });
+    expect(await hello(openDemoEnv)).toEqual({ app: 'tick', signup: true, forgot: true, demo: true, openMap: true });
   });
 
   it('de beheerder zet de demo uit: dan biedt de app hem ook niet meer aan', async () => {
@@ -67,7 +67,7 @@ describe('GET /api/hello: wat deze Tick vóór het inloggen aanbiedt', () => {
   it('werkt zonder inlog en verraadt niets over accounts', async () => {
     const res = await callWith(openEnv, '/api/hello');
     expect(res.status).toBe(200);
-    expect(Object.keys(await json(res)).sort()).toEqual(['app', 'demo', 'forgot', 'signup']);
+    expect(Object.keys(await json(res)).sort()).toEqual(['app', 'demo', 'forgot', 'openMap', 'signup']);
   });
 });
 
