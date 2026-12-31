@@ -332,6 +332,8 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
   - The app stopped right after the other calendar was removed: the page says "In Tick twice" until the next fetch.
 
 **After the switch-over: not built**
+- **One tag per task on the server** (decided 2026-12-31): the web app can still show two notifications of one task, because `src/hatrigger.ts`, `src/condall.ts`, `src/push.ts` and `src/clash.ts` each have a tag of their own. `BrowserNotes` in the app, which takes the bare id for a time reminder, changes with it.
+- **A clear mark on the web page Linked calendars** (decided 2026-12-31) at a calendar of a phone that sent nothing for two days; now it only says when it was last updated.
 - **AI switches for the whole account** (decided 2026-12-30, Q-128): they count on this phone only. With "How long a task takes" off the times are not shown, but the server still estimates new tasks and uses budget for it. A switch for the account needs a change on the server.
 - **Calendars taken over between devices by themselves** (decided 2026-12-30): when the phone that sends a calendar stops, another phone that has the same one takes over without being asked.
 - Sharing pictures to Tick; the bar "confirm your e-mail address" (a task of its own); reporting a task of somebody else, demo and administration open in the browser or as a web page.
