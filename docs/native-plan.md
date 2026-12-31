@@ -343,6 +343,8 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - The calendars of the phone can skip a round: job 101 once came 13 min 58 s after the last sending, just under the brake of 14 minutes, and then a change waits for a later round.
 - A calendar that is away from the phone for a while (its Google account logged out, a work profile paused) is unticked and stays so when it comes back, and nobody says it (`PhoneCal.java`, as in the app before this one). Better: keep the tick and leave the calendar out while it is away. From the last check before the switch-over, 2026-12-31.
 - A repeating task ticked in the widget seconds before the update can stand one turn too far until the first refresh (`TakeOver.kt`, the ticks out of `pending`). Only on the screen; nothing is sent. Same check.
+- Server, `src/fieldtime.ts`: the time of a change counts at most 7 days back, so a phone that was offline longer can overwrite a newer change somebody else made to the same field. An existing rule, but this app keeps more changes offline. Same check.
+- Server: a task "only when everything is true" with a time and a shared Home Assistant trigger goes on waiting in silence when the owner stops sharing the trigger; its time does not remind either. Same check.
 
 **After the switch-over: small losses** (each only when the app is ended, or the login ends, in that very moment; accepted until then)
 - A voice recording that is still running (first of this list).
