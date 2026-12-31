@@ -147,7 +147,7 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         val token = prefs.getString(TOKEN, "").orEmpty().trim()
         if (base.isEmpty() || token.isEmpty()) return null
         // The app before this one stores another key without knowing the kind (a return to it): then it is not of this key.
-        val kind = prefs.getString(KEY_KIND, "").orEmpty().takeIf { prefs.getString(KIND_OF, null).let { of -> of == null || of == print(token) } }
+        val kind = prefs.getString(KEY_KIND, "").orEmpty().takeIf { prefs.getString(KIND_OF, null).let { of -> of == null || of == keyPrint(token) } }
         return Account(base, token, prefs.getString(USER_ID, "").orEmpty(), kind.orEmpty())
     }
 
@@ -159,7 +159,7 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         val browser = Owner.browser(browserOwner(), account)
         prefs.edit().putString(BASE, account.base).putString(TOKEN, account.token.trim()).putString(USER_ID, account.userId)
             .apply { if (browser == null) remove(BROWSER) else putString(BROWSER, browser) }
-            .apply { if (account.kind.isEmpty()) remove(KEY_KIND).remove(KIND_OF) else putString(KEY_KIND, account.kind).putString(KIND_OF, print(account.token.trim())) }
+            .apply { if (account.kind.isEmpty()) remove(KEY_KIND).remove(KIND_OF) else putString(KEY_KIND, account.kind).putString(KIND_OF, keyPrint(account.token.trim())) }
             .commit()
     }
 
@@ -170,8 +170,6 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
     override fun clearLogin() {
         prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).remove(KIND_OF).remove(BROWSER).commit()
     }
-
-    private fun print(token: String) = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
     override fun browserOwner(): String? = prefs.all[BROWSER] as? String
 
@@ -195,6 +193,9 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         const val BROWSER = "nextBrowser"
     }
 }
+
+/** Which key [token] is, without saying it: a few bytes of its hash. */
+internal fun keyPrint(token: String): String = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
 /** [AccountStore] in memory: for tests. */
 class MemoryAccountStore(private var account: Account? = null, private var base: String = account?.base.orEmpty(), @Volatile var browser: String? = null) : AccountStore {

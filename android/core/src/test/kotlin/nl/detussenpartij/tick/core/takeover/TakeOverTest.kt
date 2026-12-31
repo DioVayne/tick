@@ -236,7 +236,7 @@ class TakeOverTest {
         put("pending" to """{"$a":${now - 5_000}}""", "widget_7_view" to "Home", "quickDraft" to """{"title":"Tea"}""")
         val before = prefs.all.toMap()
         start().first.titles()
-        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince", "nextBrowser"))
+        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince", "nextBrowser", "nextLogin"))
     }
 
     @Test fun `broken and half-written data is left out by itself`() {
@@ -420,6 +420,77 @@ class TakeOverTest {
         put("lastSync" to now + 60_000)
         start(at = now + 120_000).first.titles()
         assertEquals("https://tick.test|u1", whose)
+    }
+
+    // ---------- the question to log in once more ----------
+
+    private fun asks(account: Account) = LoginOnce.due(app, account)
+
+    /** Another run of the app before this one: it fetched, with the login [account] has. */
+    private fun oldRan(account: Account, minutes: Long): Account {
+        put("lastSync" to now + minutes * 60_000)
+        start(account = account, at = now + (minutes + 1) * 60_000).first.titles()
+        return account
+    }
+
+    @Test fun `a login that was taken over is asked to log in once more, until Later or another key`() {
+        old()
+        start().first.titles()
+        assertTrue(asks(sam))
+        start().first.titles()
+        assertTrue("at every start", asks(sam))
+        assertFalse("the key of this app", asks(sam.copy(token = "tick_own", kind = Account.KIND_APP)))
+        assertFalse("a key that was pasted here", asks(sam.copy(token = "tick_pasted")))
+        LoginOnce.later(app, sam)
+        assertFalse(asks(sam))
+        start().first.titles()
+        assertFalse("for good", asks(sam))
+        assertFalse("the key itself is not kept a second time", prefs.getString(LoginOnce.KEY, "")!!.contains(sam.token))
+    }
+
+    @Test fun `after a return it asks again only when the key is an old one again`() {
+        old()
+        start().first.titles()
+        LoginOnce.later(app, sam)
+        assertFalse("the same old key", asks(oldRan(sam, 5)))
+        assertFalse("the key this app got", asks(oldRan(sam.copy(token = "tick_own", kind = Account.KIND_APP), 10)))
+        assertTrue("logged in again in the old app", asks(oldRan(sam.copy(token = "tick_old2"), 15)))
+        // The old app sent something, so its queue is another one.
+        LoginOnce.later(app, sam.copy(token = "tick_old2"))
+        put("outbox" to "[${done(b, now)}]")
+        assertFalse(asks(oldRan(sam.copy(token = "tick_old2"), 20)))
+    }
+
+    @Test fun `somebody new is not asked, somebody who was never fetched for is`() {
+        start("new.db", account = null).first.titles()
+        start("new.db").first.titles()
+        assertFalse("logged in here", asks(sam))
+        prefs.edit().clear().commit()
+        start("bare.db").first.titles()
+        assertTrue("linked in the old app", asks(sam))
+    }
+
+    @Test fun `taken over by a version that did not write it down - asked all the same, but not after a login here`() {
+        old()
+        start().first.titles()
+        prefs.edit().remove(LoginOnce.KEY).commit()
+        start(account = sam.copy(kind = Account.KIND_APP)).first.titles()
+        assertFalse(prefs.contains(LoginOnce.KEY))
+        start().first.titles()
+        assertTrue(asks(sam))
+        prefs.edit().remove(LoginOnce.KEY).remove("nextBrowser").commit()
+        start().first.titles()
+        assertFalse("that login is over", asks(sam))
+    }
+
+    @Test fun `somebody else after a return is asked for their own key`() {
+        old()
+        start().first.titles()
+        LoginOnce.later(app, sam)
+        put("outbox" to "[]", "cache" to "[${task(uuid(50), "title" to str("Of Alex"))}]", "lastSync" to now + 1)
+        startCleaning(alex).titles()
+        assertTrue(asks(alex))
+        assertFalse(asks(sam))
     }
 
     // ---------- somebody else after a return ----------

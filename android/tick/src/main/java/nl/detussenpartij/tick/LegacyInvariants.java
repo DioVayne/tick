@@ -126,17 +126,17 @@ final class LegacyInvariants {
     /** Sleutels van de widget en snel toevoegen die bij het account horen en weggaan als dat vergeten wordt. */
     static final String[] WIDGET_WIPED = {"pending", "pendingShown", "pendingLine", "quickDraft", "voiceKept", "agenda", "lastSync"};
     /**
-     * Wat alleen de app van voor de overstap van het account bewaarde, en nextLeft: wat deze app daarover weet
-     * (core/takeover). Gaat weg als het account vergeten wordt, zodat een volgende login niets van een ander overneemt.
+     * Wat alleen de app van voor de overstap van het account bewaarde, en nextLeft en nextLogin: wat deze app
+     * daarover weet (core/takeover; nextLogin: met welke sleutel van de oude app hier nog wordt ingelogd). Gaat weg als het account vergeten wordt, zodat een volgende login niets van een ander overneemt.
      * Niet erbij: farewell (een afscheid dat de server nog moet horen) en nextSince (van het toestel).
      */
     static final String[] OLD_WIPED = {
         "cache", "outbox", "ticked", "outboxNote", "outboxNoteAt", "widgetLists", "widgetListsAt", "syncError", "syncOffline",
-        "logoutSecret", "nextLeft",
+        "logoutSecret", "nextLeft", "nextLogin",
     };
     /** Van alles wat bij het account hoort in dat bestand: wat alleen deze app kent (Prefs.wipeOwnData). */
     static final String[] OWN_WIPED = {
-        "pendingShown", "voiceKept", "phoneCalsOffSent", "phoneCalsOwn", "phoneCalsLinks", "phoneCalsLogin",
+        "pendingShown", "voiceKept", "phoneCalsOffSent", "phoneCalsOwn", "phoneCalsLinks", "phoneCalsLogin", "nextLogin",
     };
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};

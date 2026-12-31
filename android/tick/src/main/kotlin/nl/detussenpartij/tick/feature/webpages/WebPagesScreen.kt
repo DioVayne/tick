@@ -2,6 +2,7 @@ package nl.detussenpartij.tick.feature.webpages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
@@ -19,14 +20,17 @@ import nl.detussenpartij.tick.core.web.WebTexts
 import nl.detussenpartij.tick.core.web.rememberRelogin
 
 /** The app's texts for the page host of `:core` (it has none of its own). */
-internal val WebPageTexts = WebTexts(
+internal val WebPageTexts = webPageTexts(R.string.nat_web_relogin)
+
+/** With [relogin] for a login that cannot open the page. */
+private fun webPageTexts(relogin: Int) = WebTexts(
     back = R.string.nat_back,
     close = R.string.nat_web_close,
     loading = R.string.nat_web_loading,
     offline = R.string.nat_web_offline,
     failed = R.string.nat_web_failed,
     retry = R.string.render_retry,
-    relogin = R.string.nat_web_relogin,
+    relogin = relogin,
     reloginNote = R.string.nat_web_relogin_note,
     reloginButton = R.string.nat_web_relogin_button,
     fileAgain = R.string.nat_web_file_again,
@@ -48,7 +52,7 @@ internal fun WebPageScreen(entry: WebPageEntry?) {
     WebPage(
         path = entry.path,
         title = stringResource(entry.title),
-        texts = WebPageTexts,
+        texts = remember(entry) { webPageTexts(entry.relogin) },
         onDone = { reason ->
             close()
             // The page logged out or removed the account, or (the block "Advanced") took away the key the app itself

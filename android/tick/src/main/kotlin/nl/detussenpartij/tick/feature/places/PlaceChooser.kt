@@ -54,7 +54,7 @@ import nl.detussenpartij.tick.core.taskedit.rememberErrand
  * The place chooser of a task, as `pickLocation` in public/map.js: the map at once, over the whole screen, with the
  * search above it and under it your favourites, on arrival or on leaving, the radius, and the buttons "Use this
  * place", "Another place" and "Save as favourite". The places you used last stand under the favourites. Without a map
- * (no connection, or a Tick that opens no pages for the app) the rest of it does the same work.
+ * (no connection, a login from before the app could show one, a Tick without) it says why, and the rest does the same work.
  *
  * [onUse] gets the choice ("Use this place"); the caller closes the chooser. Draw it over the screen
  * (`TimelineOverlay`).

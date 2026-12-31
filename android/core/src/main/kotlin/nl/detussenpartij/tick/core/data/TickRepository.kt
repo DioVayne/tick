@@ -47,6 +47,7 @@ import nl.detussenpartij.tick.core.background.BackgroundPhoto
 import nl.detussenpartij.tick.core.calendar.Calendars
 import nl.detussenpartij.tick.core.calendar.OnlineCall
 import nl.detussenpartij.tick.core.conditions.Conditions
+import nl.detussenpartij.tick.core.places.MapAccess
 import nl.detussenpartij.tick.core.places.SavedPlaces
 import nl.detussenpartij.tick.core.triggers.Triggers
 import nl.detussenpartij.tick.core.feature.ServerConfig
@@ -168,6 +169,10 @@ class TickRepository(
      * pasted key: a screen then offers to log in again (see [webLink] and [settings]).
      */
     val appLogin: StateFlow<Boolean> = appKey
+
+    /** Is there a map to pick a place on, and if not, why. */
+    val mapAccess: Flow<MapAccess> =
+        combine(appKey, store.meta(Meta.CONFIG), store.meta(Meta.WEB_CONFIG)) { app, config, web -> MapAccess.of(app, serverConfig(config, web).flags[MapAccess.SERVER_FLAG] ?: if (config == null) null else false) }.distinctUntilChanged().flowOn(io)
 
     /** The open tasks (subtasks included, the trash not), in the order of the list: pinned first, then by position. */
     val openTasks: Flow<List<Task>> = store.openTasks()

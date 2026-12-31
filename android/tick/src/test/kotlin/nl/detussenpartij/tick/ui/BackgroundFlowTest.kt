@@ -155,12 +155,23 @@ class BackgroundFlowTest {
 
     @Test fun `the row is there on a Tick that keeps files, also when the app may not have the photo`() {
         for (status in listOf(200, 403)) {
-            val (tick) = BackgroundSample.tick("en") { this.status = status }
+            val (tick) = BackgroundSample.tick("en", { this.status = status })
             appStage(tick, content = { App(tick, all, Screen.Destination(Dest.SETTINGS), Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Display))) }) {
                 assertTrue(all().toString(), canClick(s(R.string.set_background)))
                 assertTrue(has(s(R.string.nat_web_background_note)))
             }
         }
+    }
+
+    @Test fun `a login of before the switch-over is told at the row and on its page how the photo comes`() {
+        val (tick, server) = BackgroundSample.tick("en", red, kind = "")
+        val display = arrayOf(all, Screen.Destination(Dest.SETTINGS), Screen.Destination(Dest.SETTINGS, SettingsBlocks.arg(SettingsGroup.Display)))
+        appStage(tick, content = { App(tick, *display) }) {
+            assertTrue(all().toString(), has(s(R.string.nat_web_background_login)))
+            click(s(R.string.set_background))
+            assertTrue(all().toString(), has(s(R.string.nat_web_background_relogin)) && canClick(s(R.string.nat_web_relogin_button)))
+        }
+        assertEquals("the server is not asked for what it would refuse", emptyList<String>(), server.asked)
     }
 
     @Test fun `another photo is there when the settings are asked again, a removed one is gone`() {
