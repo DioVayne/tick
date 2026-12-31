@@ -1,6 +1,7 @@
 package nl.detussenpartij.tick.core.calendar
 
 import nl.detussenpartij.tick.core.calendar.CalendarLink.Kind
+import nl.detussenpartij.tick.core.calendar.CalendarLink.Proof
 import nl.detussenpartij.tick.logic.Appointment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -206,8 +207,13 @@ class CalendarLinksTest {
         val left = plan(other, linked(feed("f", ago = 0) to work, at = now + 5 * hour), late.memory.copy(hidden = setOf(late.notice!!.key)), at = now + 5 * hour)
         assertNull(left.notice)
         assertTrue(left.rows.getValue("1").apart)
-        // Ticked here by now: both are in Tick, and that they are the same is no longer said.
-        assertTrue(plan(other, linked(feed("f") to work, feed("mine") to other.single().entries!!), memory, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.isEmpty())
+        // Ticked here by now: both are in Tick, and only that the name is the same is still said. It is not remembered as the same.
+        val both = plan(other, linked(feed("f") to work, feed("mine") to other.single().entries!!), memory, ticked = setOf("1"), own = mapOf("1" to "mine"))
+        assertEquals(Proof.NAME, both.rows.getValue("1").proof)
+        assertTrue(both.memory.links.isEmpty())
+        // From another device the name alone is nothing.
+        val tablet = plan(phone, linked(feed("f", device = "Tablet") to work)).memory
+        assertTrue(plan(other, linked(feed("f", device = "Tablet") to work, feed("mine") to other.single().entries!!), tablet, ticked = setOf("1"), own = mapOf("1" to "mine")).rows.isEmpty())
     }
 
     @Test fun `a calendar that fell away is asked about, on the page and in the Calendar`() {
@@ -272,6 +278,145 @@ class CalendarLinksTest {
         assertTrue(plan(phone, linked(feed("f", "Old work", "Google Pixel 7", ago = hour) to emptyList())).stale.isEmpty())
     }
 
+    // ---------- ticked here, and most likely there twice ----------
+
+    /** This phone sends calendar "1" with [mine] in it, and another app on it sends one of the same name with [theirs]. */
+    private fun double(mine: List<Entry>, theirs: List<Entry>, name: String = "Work", other: LinkedCalendar = feed("f", name), memory: LinkMemory = LinkMemory()) =
+        plan(listOf(OnPhone("1", name, mine)), linked(feed("mine", name, ago = 0) to mine, other to theirs), memory, ticked = setOf("1"), own = mapOf("1" to "mine"))
+
+    @Test fun `ticked, with the same name from this phone's other app - said, however little is in it`() {
+        val holidays = listOf(whole("New Year", 5), whole("Easter", 20))
+        val birthdays = (1..12).map { whole("Birthday $it", 3 * it) }
+        val meetings = weekly("Stand-up", 1) + weekly("Retro", 2) + weekly("Planning", 3)
+        for ((what, entries) in mapOf("holidays" to holidays, "birthdays" to birthdays, "only what repeats" to meetings, "one" to work.take(1), "none" to emptyList()))
+            assertEquals(what, Kind.TWICE, double(entries, entries).rows["1"]?.kind)
+        assertEquals("one side is behind", Kind.TWICE, double(work + at("New", 6), work).rows["1"]?.kind)
+        assertEquals("the server never got it in", Kind.TWICE, double(work, emptyList(), other = LinkedCalendar("f", "Work", here, "", null, now)).rows["1"]?.kind)
+    }
+
+    @Test fun `one appointment that differs does not take the warning away`() {
+        val first = double(work, work)
+        assertEquals(Kind.TWICE to Proof.CERTAIN, first.rows["1"]?.let { it.kind to it.proof })
+        val next = double(work + at("New", 6), work, memory = first.memory)
+        val row = next.rows.getValue("1")
+        assertEquals(Triple(Kind.TWICE, Proof.LIKELY, 1), Triple(row.kind, row.proof, row.missing))
+        assertFalse("it is in Tick, from this phone", row.apart)
+        // Taken away here: it was certain once, so it is in Tick through the other one, and says what that one lacks.
+        val left = plan(listOf(OnPhone("1", "Work", work + at("New", 6))), linked(feed("f") to work), next.memory, own = emptyMap()).rows.getValue("1")
+        assertEquals(Triple(Kind.IN, 1, false), Triple(left.kind, left.missing, left.apart))
+    }
+
+    @Test fun `what is only likely is never remembered - taken away here it is an ordinary switch, with a word beside it`() {
+        val holidays = listOf(whole("New Year", 5), whole("Easter", 20))
+        val mine = OnPhone("1", "Work", holidays)
+        val twice = double(holidays, holidays)
+        assertEquals(Proof.LIKELY, twice.rows.getValue("1").proof)
+        assertTrue(twice.rows.getValue("1").mayLeave)
+        assertTrue(twice.memory.links.isEmpty() && twice.maybe.isEmpty())
+        // At once, with the list of before; and with the one of after.
+        for (now in listOf(linked(feed("mine", ago = 0) to holidays, feed("f") to holidays), linked(feed("f") to holidays))) {
+            val left = plan(listOf(mine), now, twice.memory, own = emptyMap())
+            assertTrue("${left.rows}", left.rows.isEmpty())
+            assertEquals(mapOf("1" to Via(here, "")), left.maybe)
+            assertNull(left.notice)
+            assertNull(left.takeNow)
+            val gone = plan(listOf(mine), linked(), left.memory, own = emptyMap())
+            assertTrue("never asked about", gone.rows.isEmpty() && gone.maybe.isEmpty() && gone.notice == null)
+        }
+    }
+
+    @Test fun `the same name and nothing else the same - said in other words`() {
+        val row = double((1..30).map { at("Mine $it", it) }, (1..30).map { at("Theirs $it", it) }).rows.getValue("1")
+        assertEquals(Kind.TWICE to Proof.NAME, row.kind to row.proof)
+        assertEquals(30, row.missing)
+        assertNull("another name is another calendar", double(work.take(2), work.take(2), other = feed("f", "Home")).rows["1"])
+        assertNull("no name is no name", double(work.take(1), work.take(1), name = "").rows["1"])
+    }
+
+    @Test fun `from elsewhere the name is not enough - most of it has to be the same`() {
+        val tablet = feed("f", device = "Tablet")
+        assertNull(double(work.take(2), work.take(2), other = tablet).rows["1"])
+        assertNull(double(emptyList(), emptyList(), other = tablet).rows["1"])
+        assertNull(double(work, listOf(at("Shift Sanne", 1), at("Meeting", 2), at("Course", 5)), other = tablet).rows["1"])
+        assertEquals(Proof.LIKELY, double(work + at("New", 6), work, other = tablet).rows["1"]?.proof)
+        val meetings = weekly("Stand-up", 1)
+        assertEquals("also an address", Proof.LIKELY, double(meetings, meetings, other = feed("f", device = null, host = "calendar.example.com")).rows["1"]?.proof)
+    }
+
+    @Test fun `two of the same name on the phone - only the appointments tell which`() {
+        val a = OnPhone("1", "Work", work.take(2))
+        val b = OnPhone("2", "Work", listOf(at("Match", 5)))
+        fun of(theirs: List<Entry>, ticked: Map<String, List<Entry>>, vararg cals: OnPhone) = plan(
+            cals.toList(), linked(*ticked.map { (cal, e) -> feed("own$cal", ago = 0) to e }.toTypedArray(), feed("f") to theirs), ticked = ticked.keys, own = ticked.keys.associateWith { "own$it" },
+        )
+        val both = mapOf("1" to a.entries!!, "2" to b.entries!!)
+        assertEquals(setOf("2"), of(b.entries!!, both, a, b).rows.keys)
+        assertTrue("neither", of(listOf(at("Other", 3)), both, a, b).rows.isEmpty())
+        assertTrue("both alike", of(a.entries!!, mapOf("1" to a.entries!!, "2" to a.entries!!), a, OnPhone("2", "Work", a.entries)).rows.isEmpty())
+        // One ticked, and the other of that name not: it may be that one.
+        val one = of(emptyList(), mapOf("1" to a.entries!!), a, b)
+        assertTrue(one.rows.isEmpty() && one.maybe.isEmpty())
+        val known = LinkPlan.of(one.memory, LinkFacts(now, linked(feed("own1", ago = 0) to a.entries!!, feed("f") to emptyList()), null, setOf("1"), mapOf("1" to "own1"), here, null, true))
+        assertTrue("also without looking at the phone", known.rows.isEmpty())
+    }
+
+    @Test fun `without reading the phone, and without a fresh answer, it is still said`() {
+        val e = work.take(1)
+        val at = now + 5 * hour
+        val plan = plan(null, linked(feed("mine", ago = 0) to e, feed("f") to e), ticked = setOf("1"), own = mapOf("1" to "mine"), at = at)
+        assertEquals(Kind.TWICE to Proof.LIKELY, plan.rows["1"]?.let { it.kind to it.proof })
+        assertTrue("which ones are ours is not known yet", plan(null, linked(feed("mine", ago = 0) to e, feed("f") to e), ticked = setOf("1"), own = null).rows.isEmpty())
+    }
+
+    @Test fun `a silent one that is only likely - not this phone's one to take away, and not one tap to remove the other`() {
+        val row = double(work.take(1), work.take(1), other = feed("f", ago = 3 * day)).rows.getValue("1")
+        assertEquals(3, row.silentDays)
+        assertFalse(row.mayLeave)
+        assertEquals(Take.PAGE, row.take)
+        val certain = double(work, work, other = feed("f", ago = 3 * day)).rows.getValue("1")
+        assertEquals(false to Take.TAP, certain.mayLeave to certain.take)
+    }
+
+    @Test fun `not ticked and not proven - an ordinary switch with a word beside it, and only for this phone's name`() {
+        val sports = phone[1].entries!!
+        val plan = plan(phone, linked(feed("f", "Sports") to sports))
+        assertTrue(plan.rows.isEmpty() && plan.memory.links.isEmpty())
+        assertEquals(mapOf("2" to Via(here, "")), plan.maybe)
+        assertNull(plan.notice)
+        assertEquals("it is not counted as one", 0, plan.extra)
+        assertTrue(plan(phone, linked(feed("f", "Sports", device = "Tablet") to sports)).maybe.isEmpty())
+        assertTrue("two of that name", plan(phone + OnPhone("3", "Sports", emptyList()), linked(feed("f", "Sports") to sports)).maybe.isEmpty())
+        assertTrue("recognised", plan(phone, linked(feed("f") to work)).maybe.isEmpty())
+    }
+
+    @Test fun `every calendar counts once`() {
+        // Nine from the other app; five from here, four of which are there already.
+        val theirs = (1..9).map { feed("f$it", "Calendar $it") to listOf(whole("Day $it", it)) }
+        val own = (6..10).map { feed("own$it", "Calendar $it", ago = 0) to listOf(whole("Day $it", it)) }
+        val cals = (1..10).map { OnPhone("$it", "Calendar $it", listOf(whole("Day $it", it))) }
+        val ticked = (6..10).associate { "$it" to "own$it" }
+        val all = linked(*(theirs + own).toTypedArray())
+        val plan = plan(cals, all, ticked = ticked.keys, own = ticked)
+        assertEquals(setOf("6", "7", "8", "9"), plan.rows.filter { it.value.kind == Kind.TWICE }.keys)
+        assertEquals(10, all.list!!.size - plan.extra)
+        assertEquals("also without looking at the phone", 4, plan(null, all, ticked = ticked.keys, own = ticked).extra)
+        // Through two others at once, and not from here.
+        val twice = linked(feed("a", device = "Tablet") to work, feed("b") to work)
+        val two = plan(phone, twice)
+        assertEquals(1, two.extra)
+        assertEquals("remembered", 1, plan(null, twice, two.memory).extra)
+        assertEquals("one of them is gone", 0, plan(null, linked(feed("b") to work), two.memory).extra)
+        assertEquals("three times is one", 2, plan(phone, linked(feed("a", device = "Tablet") to work, feed("b") to work, feed("mine") to work), ticked = setOf("1"), own = mapOf("1" to "mine")).extra)
+    }
+
+    @Test fun `right after unticking, a list of before that does not make one's own calendar another one`() {
+        val before = plan(phone, linked(feed("mine", ago = 0) to work), ticked = setOf("1"), own = mapOf("1" to "mine")).memory
+        // The server forgot it, and the phone still has the list in which it stands.
+        val between = plan(phone, linked(feed("mine", ago = 0) to work), before, own = emptyMap())
+        assertTrue("${between.rows}", between.rows.isEmpty())
+        assertTrue("and then it does not say that it fell away", plan(phone, linked(), between.memory).rows.isEmpty())
+    }
+
     // ---------- without a connection ----------
 
     @Test fun `without a fresh answer nothing new is recognised and nothing is said to be missing`() {
@@ -332,6 +477,7 @@ class CalendarLinksTest {
         val m = LinkMemory(
             mapOf("1" to LinkMemory.Link("f", "Work", Via(here, "")), "2" to LinkMemory.Link("g", "", Via(null, "x.test"), 3, 7)),
             setOf("f", "apart:g"), LinkMemory.Taking("1", "f", true, 5, true, true), LinkMemory.Waiting("2", "g", 9, 11),
+            setOf("m"), mapOf("1" to setOf("f", "g")), setOf("3"),
         )
         assertEquals(m, LinkMemory.of(m.text()))
         assertEquals(LinkMemory(), LinkMemory.of(LinkMemory().text()))
