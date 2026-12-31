@@ -11,6 +11,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.PrefsAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
@@ -234,7 +236,7 @@ class TakeOverTest {
         put("pending" to """{"$a":${now - 5_000}}""", "widget_7_view" to "Home", "quickDraft" to """{"title":"Tea"}""")
         val before = prefs.all.toMap()
         start().first.titles()
-        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince"))
+        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince", "nextBrowser"))
     }
 
     @Test fun `broken and half-written data is left out by itself`() {
@@ -367,5 +369,125 @@ class TakeOverTest {
         assertFalse(failed.settled)
         runBlocking { back(store, failed).leave(list = true) }
         assertEquals(before, prefs.getString("cache", null))
+    }
+
+    // ---------- whose the browser's notifications are ----------
+
+    private val accounts get() = PrefsAccountStore(app)
+    private val whose get() = accounts.browserOwner()
+
+    @Test fun `the browser's notifications are of the account that was taken over, until its login ends`() {
+        accounts.save(sam)
+        old()
+        start().first.titles()
+        assertEquals("https://tick.test|u1", whose)
+        // An end that did not get further than this, and a start after it.
+        Sessions(accounts).end(mayReturn = false)
+        assertNull(whose)
+        start().first.titles()
+        assertNull("the next start does not bring it back", whose)
+    }
+
+    @Test fun `linked in the old app but never fetched - of that account too, and nobody's without a login`() {
+        start("bare.db").first.titles()
+        assertEquals("https://tick.test|u1", whose)
+        prefs.edit().clear().commit()
+        old()
+        start("out.db", account = null).first.titles()
+        assertNull(whose)
+    }
+
+    @Test fun `a login made in this app never gets the browser's notifications`() {
+        start("new.db", account = null).first.titles()
+        Sessions(accounts).begin(sam)
+        start("new.db").first.titles()
+        assertNull(whose)
+    }
+
+    @Test fun `after a return to the old app they are of who is logged in there, also when nothing else changed`() {
+        old()
+        val (store, takeOver) = start()
+        store.titles()
+        store.work { tx -> tx.removeTask(a) }
+        runBlocking { back(store, takeOver).leave(list = true) }
+        accounts.save(sam)
+        val sessions = Sessions(accounts)
+        sessions.end(mayReturn = false)
+        sessions.begin(sam)
+        start().first.titles()
+        assertNull("only this app ran in between", whose)
+        // The old app came back, fetched, and had nothing waiting: the queue is as this app left it.
+        put("lastSync" to now + 60_000)
+        start(at = now + 120_000).first.titles()
+        assertEquals("https://tick.test|u1", whose)
+    }
+
+    // ---------- somebody else after a return ----------
+
+    private val alex = Account("https://tick.test", "tick_alex", "u2")
+    private val cleaned = ArrayList<String>()
+
+    /** As [start], and what is cleaned up outside the database is written down; [then] is done in it. */
+    private fun startCleaning(account: Account?, then: () -> Unit = {}): RoomStore {
+        val takeOver = TakeOver(app, { account }, clean = { cleaned += "mayReturn ${it.mayReturn}, taken ${it.taken}, ${PrefsReminderLedger(app).all().size} shown"; then() }) { now + 60_000 }
+        return RoomStore { TickDatabase.open(app).also { db -> takeOver.into(RoomStore { db }) } }.also { open += it }
+    }
+
+    @Test fun `somebody else after a return - what this app kept goes first, by the way every login ends, and again when the app was ended in between`() {
+        old()
+        start().first.titles()
+        put("outbox" to "[${create(fresh, "Of Alex too", now)}]", "cache" to "[${task(uuid(50), "title" to str("Of Alex"), "remind_at" to str(IsoTime.format(now - 60_000)))}]", "lastSync" to now + 1, "keyKind" to "app")
+        startCleaning(alex) { error("ended here") }.see { tx ->
+            assertEquals("still whose it was: the next start does it again", "https://tick.test|u1", tx.meta(Meta.OWNER))
+        }
+        val store = startCleaning(alex)
+        assertEquals(listOf("Of Alex", "Of Alex too"), store.titles())
+        assertEquals("before anything of Alex is written down", List(2) { "mayReturn false, taken true, 0 shown" }, cleaned)
+        assertEquals("what was due for Alex does not ring again", 1, PrefsReminderLedger(app).all().size)
+        assertFalse(prefs.contains("keyKind"))
+        assertEquals("https://tick.test|u2", whose)
+        startCleaning(alex).titles()
+        assertEquals("once", 2, cleaned.size)
+    }
+
+    @Test fun `the same person after a return keeps everything, also with a login that does not say whose it is`() {
+        for (again in listOf(sam, sam.copy(token = "tick_new"), sam.copy(token = "tick_new", userId = ""))) {
+            old()
+            val name = "same-${again.hashCode()}.db"
+            start(name).first.work { tx -> tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = a, at = now, body = """{"title":"Rye bread"}""")) }
+            put("cache" to JsonArray(home()).toString(), "outbox" to "[${done(b, now)}]", "lastSync" to now + 1)
+            val takeOver = TakeOver(app, { again }, clean = { cleaned += "cleaned" }) { now + 60_000 }
+            val store = RoomStore { TickDatabase.open(app, name).also { db -> takeOver.into(RoomStore { db }) } }.also { open += it }
+            assertEquals(listOf("Bins", "Rye bread"), store.titles())
+            assertEquals(2, store.see { it.ops() }.size)
+            prefs.edit().clear().commit()
+        }
+        assertEquals(emptyList<String>(), cleaned)
+    }
+
+    @Test fun `logged out in the old app after a return - nothing is left to see, and only what was not sent waits for the same person`() {
+        old()
+        start().first.work { tx -> tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = a, at = now, body = """{"title":"Rye bread"}""")) }
+        // As the old app does it: `Prefs.setToken(c, "")` and `wipeAccountData`.
+        put("cache" to "[]", "token" to "", "userId" to "")
+        prefs.edit().remove("outbox").commit()
+        val store = startCleaning(null)
+        assertEquals(emptyList<String>(), store.see { tx -> tx.allTasks().map { it.title } })
+        assertNull(store.see { it.meta(Meta.LAST_SYNC) })
+        assertEquals("https://tick.test|u1", store.see { it.meta(Meta.OWNER) })
+        assertEquals(1, store.see { it.ops() }.size)
+        assertEquals(1, cleaned.size)
+        assertTrue(cleaned.single(), cleaned.single().startsWith("mayReturn true, taken false"))
+        assertNull(whose)
+        startCleaning(null).titles()
+        assertEquals("once", 1, cleaned.size)
+    }
+
+    @Test fun `a login that ended in this app is not taken for one the old app ended`() {
+        old()
+        start().first.titles()
+        prefs.edit().remove("token").commit()
+        startCleaning(null).titles()
+        assertEquals(emptyList<String>(), cleaned)
     }
 }

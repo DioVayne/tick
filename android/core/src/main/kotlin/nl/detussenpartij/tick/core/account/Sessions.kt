@@ -202,6 +202,7 @@ class Sessions(private val accounts: AccountStore) {
         check(known() == null) { "a login ends before the next one begins" }
         last?.follow()
         last = null
+        accounts.endBrowser()
         accounts.save(account)
         SessionMark(account, lock).also { mark = it }
     }
@@ -219,6 +220,8 @@ class Sessions(private val accounts: AccountStore) {
             last = it
         }
         mark = null
+        // Here and not only in [forget]: an app that is ended in between must not find it again.
+        accounts.endBrowser()
         clears.forEach { it() }
     }
 

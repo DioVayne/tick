@@ -86,7 +86,7 @@ object LegacyLocation {
         }
         SyncHooks.afterPeriodic += { context -> withContext(Dispatchers.IO) { periodic(context) } }
         SyncHooks.appFront += { context -> resumed(context) }
-        SyncHooks.accountWiped += { context -> accountWiped(context, mayReturn) }
+        SyncHooks.accountWiped += { context -> if (taken) Prefs.wipeOwnData(context) else accountWiped(context, mayReturn) }
         SyncHooks.keyReplaced += { context -> keyReplaced(context) }
         SyncHooks.loggedIn += { context -> loggedIn(context) }
     }
@@ -112,6 +112,9 @@ object LegacyLocation {
      * switch of "on time on the road" belong to the phone and stay (the rules of `wipeAccountData` in the old app).
      * After a revoked key ([mayReturn]) the draft of Quick add and the ticked calendars of this phone stay too: they
      * are for the same person, and go when somebody else logs in.
+     *
+     * Not at the takeover (`Wiped.taken`): the app before this one took the places and its own data of the person before
+     * away itself, and what stands there is of the new person. Then only [Prefs.wipeOwnData].
      */
     fun accountWiped(context: Context, mayReturn: Boolean = false) {
         val app = context.applicationContext

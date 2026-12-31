@@ -134,6 +134,10 @@ final class LegacyInvariants {
         "cache", "outbox", "ticked", "outboxNote", "outboxNoteAt", "widgetLists", "widgetListsAt", "syncError", "syncOffline",
         "logoutSecret", "nextLeft",
     };
+    /** Van alles wat bij het account hoort in dat bestand: wat alleen deze app kent (Prefs.wipeOwnData). */
+    static final String[] OWN_WIPED = {
+        "pendingShown", "voiceKept", "phoneCalsOffSent", "phoneCalsOwn", "phoneCalsLinks", "phoneCalsLogin",
+    };
     /** De ids van de snelkoppelingen onder het app-icoon. */
     static final String[] SHORTCUTS = {"quick_add", "phone_settings"};
 

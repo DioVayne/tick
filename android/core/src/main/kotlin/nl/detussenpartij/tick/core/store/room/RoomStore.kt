@@ -69,21 +69,30 @@ class RoomStore(private val io: CoroutineDispatcher = Dispatchers.IO, database: 
 
     override suspend fun wipe(atMost: Int, owner: String?): Boolean = empty { tx ->
         if (db.outbox().count() > atMost) return@empty false
-        db.tasks().clear()
-        db.lists().clear()
-        db.outbox().clear()
-        db.meta().clear()
+        clear()
         if (owner != null) tx.setMeta(Meta.OWNER, owner)
         true
     }
 
     override suspend fun wipeButUnsent() {
         empty {
-            db.tasks().clear()
-            db.lists().clear()
-            db.meta().clearBut(Meta.STAYS)
+            clearButUnsent()
             true
         }
+    }
+
+    /** [wipe] and [wipeButUnsent] themselves, inside a transaction: also for the takeover ([now]). */
+    internal fun clear() {
+        db.tasks().clear()
+        db.lists().clear()
+        db.outbox().clear()
+        db.meta().clear()
+    }
+
+    internal fun clearButUnsent() {
+        db.tasks().clear()
+        db.lists().clear()
+        db.meta().clearBut(Meta.STAYS)
     }
 
     /** [work] empties the store (true): what was read before is no longer given to anybody, and leaves the memory. */

@@ -19,6 +19,7 @@ import nl.detussenpartij.tick.core.net.ApiResult
 import nl.detussenpartij.tick.core.store.Meta
 import nl.detussenpartij.tick.core.sync.Parts
 import nl.detussenpartij.tick.core.sync.SyncResult
+import nl.detussenpartij.tick.core.takeover.BrowserNotes
 import nl.detussenpartij.tick.core.testing.Rig
 import nl.detussenpartij.tick.core.testing.asTask
 import nl.detussenpartij.tick.core.testing.bool
@@ -30,6 +31,7 @@ import nl.detussenpartij.tick.logic.ReminderPlan
 import nl.detussenpartij.tick.logic.ReminderTask
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -765,6 +767,96 @@ class RemindersTest {
         assertEquals("tick", b.board.shown.single().tag)
         b.board.allow = false
         assertEquals(false, b.reminders.showTest("Tick", "x"))
+    }
+
+    // ---------- the same trigger, by the browser (core/takeover/BrowserNotes) ----------
+
+    /** What the browser hands over about the trigger of [id]; [shows]: may it be shown. Says whether it was. */
+    private suspend fun Bench.browser(id: String, pushes: Boolean = false, shows: Boolean = true, owner: String = "u1", underWay: suspend () -> Unit = {}): Boolean {
+        var shown = false
+        BrowserNotes(
+            ledger, { rig.repo.task(it)?.asReminderTask() }, { rig.engine.sync(Parts.TASKS) is SyncResult.Ok }, { reminders.replan() }, { pushes }, { 0 },
+            { rig.sessions.current() }, { "https://tick.test|$owner" }, { task, show -> reminders.byTrigger(task, show) }, underWay, { rig.now },
+        ).handOver("p#https://tick.test/#1hatrigger-$id") { shows.also { shown = it } }
+        return shown
+    }
+
+    @Test fun `a trigger the browser shows is one with the time of the task, after the time and before it`() = runBlocking {
+        for (minutes in listOf(-40L, 0L, 1L, 30L)) {
+            val b = Bench()
+            b.given(b.waits("a", minutes))
+            b.reminders.replan()
+            // Before the time the server tells it on the time itself.
+            if (minutes > 1) b.rig.now += minutes * minute
+            b.rig.server.tasks["a"] = b.told("a", if (minutes > 1) 0 else minutes)
+            assertTrue(b.browser("a"))
+            b.rig.now += 2 * minute
+            b.rig.repo.refresh()
+            b.reminders.replan()
+            Bench(before = b).reminders.replan(fresh = true)
+            assertEquals("$minutes", emptyList<String>(), b.board.shown.map { it.tag })
+        }
+    }
+
+    @Test fun `a trigger the browser could not show leaves the late reminder, which then comes at once`() = runBlocking {
+        val b = Bench()
+        b.given(b.waits("a", -40))
+        b.rig.server.put(b.told("a", -40))
+        assertFalse(b.browser("a", shows = false))
+        eventually { b.board.shown.map { it.tag } == listOf("a") }
+        // Of somebody else: nothing of it is remembered, and who is logged in is reminded as always.
+        val c = Bench()
+        c.given(c.waits("a", -40))
+        c.rig.server.put(c.told("a", -40))
+        assertFalse(c.browser("a", owner = "u2"))
+        c.rig.repo.refresh()
+        c.reminders.replan()
+        assertEquals(listOf("a"), c.board.shown.map { it.tag })
+        // Nobody logged in.
+        val d = Bench()
+        d.given(d.waits("a", -40))
+        d.rig.sessions.end(mayReturn = false)
+        assertFalse(d.browser("a"))
+        assertTrue(d.ledger.entries.isEmpty())
+    }
+
+    @Test fun `a trigger the push says too is told by the push only, whichever comes first`() = runBlocking {
+        for (first in listOf("browser", "push")) {
+            val b = Bench()
+            b.given(b.waits("a", -40))
+            b.rig.server.put(b.told("a", -40))
+            if (first == "push") assertNotNull(b.reminders.onPush(trigger("a")))
+            assertFalse(b.browser("a", pushes = true, underWay = {
+                // The tasks are fresh, the push is not there yet.
+                b.reminders.replan()
+                if (first == "browser") {
+                    assertTrue(b.board.shown.isEmpty())
+                    assertNotNull(b.reminders.onPush(trigger("a")))
+                }
+            }))
+            delay(50)
+            b.reminders.replan()
+            assertEquals(first, listOf("hatrigger-a"), b.board.shown.map { it.tag })
+        }
+        // It never comes: the late reminder is not lost.
+        val c = Bench()
+        c.given(c.waits("a", -40))
+        c.rig.server.put(c.told("a", -40))
+        assertFalse(c.browser("a", pushes = true))
+        eventually { c.board.shown.map { it.tag } == listOf("a") }
+    }
+
+    @Test fun `after a trigger by the browser the next turn of a repeating task rings as always`() = runBlocking {
+        val b = Bench()
+        b.given(b.waits("a", -40))
+        b.rig.server.put(b.told("a", -40))
+        assertTrue(b.browser("a"))
+        b.rig.server.put(b.reminder("a", 60))
+        b.rig.repo.refresh()
+        b.reminders.replan()
+        b.rig.now += 60 * minute
+        b.reminders.replan()
+        assertEquals(listOf("a"), b.board.shown.map { it.tag })
     }
 
     private suspend fun eventually(what: () -> Boolean) {

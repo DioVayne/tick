@@ -73,4 +73,16 @@ class PrefsAccountStoreTest {
         store.setBase("https://other.example.com")
         assertEquals("https://other.example.com", store.base())
     }
+
+    @Test fun `another key the app before this one stored has no kind, the same key keeps it`() {
+        val store = PrefsAccountStore(context)
+        store.save(Account("https://tick.example.com", "tick_app", "u1", Account.KIND_APP))
+        // As `Prefs.setToken` writes it, after a return.
+        prefs.edit().putString("token", "tick_app").commit()
+        assertTrue(store.load()!!.opensWebPages)
+        prefs.edit().putString("token", "tick_other").commit()
+        assertFalse(store.load()!!.opensWebPages)
+        prefs.edit().remove("keyKindOf").commit()
+        assertTrue("stored by an earlier version", store.load()!!.opensWebPages)
+    }
 }
