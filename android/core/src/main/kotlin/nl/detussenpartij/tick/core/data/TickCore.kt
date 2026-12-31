@@ -234,6 +234,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
                 sessions.current()
             },
             owner = accounts::browserOwner,
+            byTrigger = { task, show -> reminders.byTrigger(task, show) },
         )
     }
 

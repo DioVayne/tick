@@ -40,12 +40,12 @@ class BrowserNotesTest {
 
     private fun notes(since: Long = now - 60 * minute, sync: () -> Unit = {}) = BrowserNotes(
         ledger, { id -> if (id == a) time?.let { ReminderTask(id = a, remindAt = Instant.ofEpochMilli(it)) } else null }, { synced++; sync(); true }, { rang += synced },
-        { pushes }, { since }, { sessions.current() }, accounts::browserOwner, { now },
+        { pushes }, { since }, { sessions.current() }, accounts::browserOwner, { _, show -> show() }, {}, { now },
     )
 
     private fun shown(tag: String? = this.tag, since: Long = now - 60 * minute, sync: () -> Unit = {}): Boolean {
         var shown = false
-        runBlocking { notes(since, sync).handOver(tag) { shown = true } }
+        runBlocking { notes(since, sync).handOver(tag) { true.also { shown = it } } }
         return shown
     }
 
@@ -116,6 +116,7 @@ class BrowserNotesTest {
             notes().handOver(share) {
                 kotlin.concurrent.thread { sessions.end(mayReturn = false) }.join(300)
                 held = mark.live
+                true
             }
         }
         assertEquals(true, held)

@@ -134,6 +134,8 @@ There is no database, and nothing about the theme or the language in the app.
 
 It goes in the same step in which the login ends, before anything else (`Sessions.end`). Because the app may ask the server first (up to 8 seconds), it looks again right before showing, in one step that a logout waits for. A logout takes away what stands there, also Chrome's.
 
+**A trigger of Home Assistant** (`hatrigger-<id>`) goes through `Reminders.byTrigger`, as its push does: when Chrome's is shown, the time of that task that has passed counts as shown and does not ring as well. When it is not shown, the late reminder comes. With a Firebase address Chrome's is left out because the push says it; the time of the task waits a few seconds for that push, and rings when it does not come.
+
 - One task has one notification here too (`TaskNotes.handedOver`): what Chrome hands over keeps Chrome's name, because Chrome looks for it, and the app's own of that task goes; the next one of the app takes Chrome's away. What the current app left standing goes the same way, and when the task is ticked or deleted.
 - Chrome looks for the service only in an app that can open the address of that Tick, so the switch manifest has that filter. Without it Chrome shows everything itself.
 - Chrome takes every answer for granted: one that is missing (the icon as a picture) makes Chrome itself stop. `SwitchTest` has the calls.

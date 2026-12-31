@@ -131,7 +131,7 @@ class TickDelegationService : Service() {
             return true
         }
 
-        private fun show(tag: String?, id: Int, note: Notification, name: String) = try {
+        private fun show(tag: String?, id: Int, note: Notification, name: String): Boolean = try {
             val channel = channelId(name)
             manager.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
             val shown = Notification.Builder.recoverBuilder(app, note).setChannelId(channel)
@@ -139,8 +139,10 @@ class TickDelegationService : Service() {
             if (TaskNotes.browserTask(tag) != null) shown.setOnlyAlertOnce(false)
             Ringing.post(app, tag, id, shown)
             TaskNotes.handedOver(app, tag, id)
+            true
         } catch (e: RuntimeException) {
             Log.w("Tick", "a notification of the browser could not be shown: ${e.javaClass.simpleName}")
+            false
         }
     }
 
