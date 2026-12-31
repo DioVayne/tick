@@ -30,6 +30,7 @@ import nl.detussenpartij.tick.logic.ReminderPlan
 import nl.detussenpartij.tick.logic.ReminderTask
 import nl.detussenpartij.tick.logic.TextCut
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** [Task] as the planner sees it. A task that waits for more conditions has no reminder of its own (`src/condall.ts`). */
@@ -308,6 +309,7 @@ class Reminders(
         val byId = open.associateBy { it.id }
         val added = HashMap<String, Long>()
         for (due in plan.due) {
+            if (triggered.containsKey(due.id)) continue // its trigger is being told right now
             val task = byId[due.id] ?: continue
             val at = due.remindAt ?: continue
             // Not allowed to notify: not marked as shown, so it shows when notifications are turned on (within the hour).
@@ -378,7 +380,49 @@ class Reminders(
         if (!ledger.enabled) return null
         val mark = session() ?: return null
         if (notice.to.isNullOrEmpty() || notice.to != mark.userId) return null
-        return withContext(mark) { arrived(mark, notice) }
+        return withContext(mark) {
+            var shown: Notice? = null
+            byTrigger(triggerTask(notice.tag)) {
+                shown = arrived(mark, notice)
+                shown != null
+            }
+            shown
+        }
+    }
+
+    /** The tasks of which a trigger is being told right now ([byTrigger]), and by how many at once: a push and the browser. */
+    private val triggered = ConcurrentHashMap<String, Int>()
+
+    /**
+     * [show] tells that a trigger of the task [taskId] went off, and says whether that was shown. For a task that only
+     * reminds "when everything is true" its time was a gate until then; after the trigger the server gives it as an
+     * ordinary task whose time has passed (`waitingOf` in src/condall.ts), and the phone would ring once more for that.
+     * So the time that has passed counts as shown. Only that one: a later time (snoozed, the next turn of a repeating
+     * task) rings as always. And when nothing was shown, the late reminder is the only one there is, and it comes.
+     *
+     * With null [taskId] it is about something else, and only [show] is done.
+     */
+    suspend fun byTrigger(taskId: String?, show: suspend () -> Boolean): Boolean {
+        val mark = session()
+        if (taskId == null || mark == null) return show()
+        val before = lookup(taskId)?.asReminderTask()
+        triggered.merge(taskId, 1, Int::plus)
+        var shown = false
+        try {
+            shown = show()
+            if (shown) mutex.withLock {
+                val now = clock()
+                // The server says it on the time itself, and its clock may be a little ahead of the phone's. Only for a
+                // time that was a gate: any other time still to come is a reminder of its own.
+                val gate = before?.takeIf { it.gated }?.remindAt?.takeIf { it.toEpochMilli() <= now + CLOCK_OFF_MS }
+                val times = listOfNotNull(gate, before?.remindAt?.takeIf { it.toEpochMilli() <= now }, lookup(taskId)?.remindAt?.takeIf { it.toEpochMilli() <= now })
+                mark.ifLive { times.distinct().forEach { ledger.add(ReminderPlan.key(taskId, it), it.toEpochMilli()) } }
+            }
+        } finally {
+            triggered.computeIfPresent(taskId) { _, n -> (n - 1).takeIf { it > 0 } }
+            if (!shown) scope.launch { replan() }
+        }
+        return shown
     }
 
     private suspend fun arrived(mark: SessionMark, notice: Notice): Notice? {
@@ -420,6 +464,11 @@ class Reminders(
 
         /** How long a push waits for fresh tasks before it shows on what the phone has. */
         const val PUSH_SYNC_MS = 8_000L
+
+        private const val TRIGGER = "hatrigger-"
+
+        /** The task of which [tag] says that its trigger went off (`src/hatrigger.ts`); null: it is about something else, such as `hatrigger-share-…`. */
+        fun triggerTask(tag: String): String? = tag.removePrefix(TRIGGER).takeIf { tag.startsWith(TRIGGER) && !it.startsWith("share-") }
     }
 }
 

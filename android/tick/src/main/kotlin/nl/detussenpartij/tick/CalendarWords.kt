@@ -5,7 +5,7 @@ import nl.detussenpartij.tick.core.calendar.Via
 
 // What the page Calendars of Settings and the Calendar both say about a linked calendar.
 
-/** Where a calendar comes from, in words: "another Tick app on Pixel 9", "Galaxy Tab", "calendar.google.com (linked by address)". */
+/** Where a calendar comes from, in words: "another Tick app on Pixel 9", "Galaxy Tab", "calendar.google.com (calendar address)". */
 internal fun Context.via(via: Via, sameDevice: Boolean): String {
     val device = via.device ?: return getString(R.string.nat_phonecal_via_host, via.host)
     return if (sameDevice) getString(R.string.nat_phonecal_via_app, device) else device

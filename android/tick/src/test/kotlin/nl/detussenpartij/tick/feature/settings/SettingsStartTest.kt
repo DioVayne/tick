@@ -21,6 +21,7 @@ import nl.detussenpartij.tick.core.feature.SettingsGroup
 import nl.detussenpartij.tick.core.nav.Dest
 import nl.detussenpartij.tick.core.settings.Celebration
 import nl.detussenpartij.tick.logic.WeekStart
+import nl.detussenpartij.tick.screenshots.LinesServer
 import nl.detussenpartij.tick.screenshots.LinesTick
 import nl.detussenpartij.tick.screenshots.SampleTick
 import nl.detussenpartij.tick.screenshots.SettingsTick
@@ -144,6 +145,17 @@ class SettingsStartTest {
             sample.features.context.user.set("places", true)
             covered { shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
             assertTrue("only what is sure: ${all()}", has(three))
+        }
+    }
+
+    @Test fun `a place that went on the computer is not counted any more`() {
+        allowEverything()
+        lateinit var server: LinesServer
+        val lines = LinesTick("en") { server = it }
+        runBlocking { lines.tick.repo.places.load() }
+        server.favourites.remove("p3")
+        app(lines.tick, "en", today, settings()) {
+            until("two: ${all()}") { has(s(R.string.nat_now_places_on, s(R.string.set_places_count, "2"))) }
         }
     }
 

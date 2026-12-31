@@ -390,7 +390,7 @@ class CalendarFlowTest {
         calendar(unlinked()) { stack ->
             click("Link your calendar (Google, Outlook, iCloud)")
             assertEquals(Dest.SETTINGS to "group-calendars", stack.top)
-            assertTrue(all().toString(), has("Linked calendars"))
+            assertTrue(all().toString(), has("All calendars in Tick"))
             back()
             click("Hide this tip")
             assertFalse(has("Link your calendar (Google, Outlook, iCloud)"))
