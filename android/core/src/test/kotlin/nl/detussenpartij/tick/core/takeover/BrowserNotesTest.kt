@@ -1,6 +1,9 @@
 package nl.detussenpartij.tick.core.takeover
 
 import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.MemoryAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.notify.ReminderLedger
 import nl.detussenpartij.tick.core.testing.uuid
 import nl.detussenpartij.tick.logic.ReminderPlan
@@ -30,8 +33,92 @@ class BrowserNotesTest {
     private val rang = ArrayList<Int>()
     private fun key(at: Long) = ReminderPlan.key(a, Instant.ofEpochMilli(at)) to at
 
-    private fun ours(tag: String? = this.tag, since: Long = now - 60 * minute, sync: () -> Unit = {}) = runBlocking {
-        BrowserNotes(ledger, { id -> if (id == a) time?.let { ReminderTask(id = a, remindAt = Instant.ofEpochMilli(it)) } else null }, { synced++; sync(); true }, { rang += synced }, { pushes }, { since }, { now }).ours(tag)
+    private val sam = Account("https://tick.example.com", "tick_sam", "u1")
+    private val alex = Account("https://tick.example.com", "tick_alex", "u2")
+    private val accounts = MemoryAccountStore(sam, browser = "https://tick.example.com|u1")
+    private var sessions = Sessions(accounts)
+
+    private fun notes(since: Long = now - 60 * minute, sync: () -> Unit = {}) = BrowserNotes(
+        ledger, { id -> if (id == a) time?.let { ReminderTask(id = a, remindAt = Instant.ofEpochMilli(it)) } else null }, { synced++; sync(); true }, { rang += synced },
+        { pushes }, { since }, { sessions.current() }, accounts::browserOwner, { now },
+    )
+
+    private fun shown(tag: String? = this.tag, since: Long = now - 60 * minute, sync: () -> Unit = {}): Boolean {
+        var shown = false
+        runBlocking { notes(since, sync).handOver(tag) { shown = true } }
+        return shown
+    }
+
+    private fun ours(tag: String? = this.tag, since: Long = now - 60 * minute, sync: () -> Unit = {}) = !shown(tag, since, sync)
+
+    private val share = "p#https://tick.example.com/#1share-5"
+
+    private fun loggedIn(account: Account?, browser: String? = "https://tick.example.com|u1") {
+        if (account == null) accounts.clearLogin() else accounts.save(account)
+        accounts.browser = browser
+        sessions = Sessions(accounts)
+    }
+
+    @Test fun `nobody logged in - nothing is shown, and nothing asked`() {
+        loggedIn(null)
+        for (one in listOf(tag, share, null)) assertEquals(one, false, shown(one))
+        assertEquals("no round for nobody", 0, synced)
+    }
+
+    @Test fun `only for the account the old app had, and only as long as that login lasts`() {
+        assertEquals(true, shown(share))
+        loggedIn(alex)
+        assertEquals("Alex on the same Tick", false, shown(share))
+        assertEquals(false, shown())
+        loggedIn(sam, browser = null)
+        assertEquals("logged out in between", false, shown(share))
+        loggedIn(sam.copy(userId = ""), browser = "https://tick.example.com|")
+        assertEquals("a login that never said whose it is, and never ended", true, shown(share))
+        loggedIn(sam, browser = "https://tick.example.com|")
+        assertEquals(false, shown(share))
+    }
+
+    @Test fun `only from the Tick of the login, and not from one that looks like it`() {
+        for (other in listOf(
+            "p#https://tick.example.com.evil.org/#1share-5", "p#https://tick.example.com:8443/#1share-5", "p#http://tick.example.com/#1share-5", "p#https://example.com/#1share-5",
+            "p#https://sam@tick.example.com/#1share-5", "p#https://example.com/#1p#https://tick.example.com/#1share-5", "p#https://example.com/?https://tick.example.com/#1$a",
+        )) assertEquals(other, false, shown(other))
+        loggedIn(sam.copy(base = "https://tick.example.com:8443"), "https://tick.example.com:8443|u1")
+        assertEquals(false, shown(share))
+        assertEquals(true, shown("p#https://tick.example.com:8443/#1share-5"))
+    }
+
+    @Test fun `a notification without a name, or in a form that is not known, is not shown`() {
+        for (p in listOf(true, false)) for (odd in listOf(null, "", a, "share-5", "n#https://tick.example.com/#1share-5", "p#", "p##1", "p#tick.example.com#1share-5")) {
+            pushes = p
+            assertEquals("$odd", false, shown(odd))
+        }
+    }
+
+    @Test fun `somebody who logs out while the app is still asking does not get it shown`() {
+        assertEquals(false, shown(share, sync = { sessions.end(mayReturn = false) }))
+        loggedIn(sam)
+        assertEquals("ended by the server", false, shown(share, sync = { sessions.end(mayReturn = true) }))
+        loggedIn(sam)
+        assertEquals("and somebody else came", false, shown(share, sync = {
+            sessions.end(mayReturn = false)
+            sessions.forget()
+            sessions.begin(alex)
+        }))
+        loggedIn(sam)
+        assertEquals("the same person, with a new key", true, shown(share, sync = { sessions.renew(sessions.current()!!, sam.copy(token = "tick_new")) }))
+    }
+
+    @Test fun `it is shown under the login - an end waits for it, and takes it away after that`() {
+        val mark = sessions.current()!!
+        var held: Boolean? = null
+        runBlocking {
+            notes().handOver(share) {
+                kotlin.concurrent.thread { sessions.end(mayReturn = false) }.join(300)
+                held = mark.live
+            }
+        }
+        assertEquals(true, held)
     }
 
     @Test fun `a reminder the app rang or is about to ring is its own`() {
@@ -68,7 +155,7 @@ class BrowserNotesTest {
 
     @Test fun `everything else is shown until the phone has an address of its own for pushes`() {
         time = now
-        for (other in listOf("p#https://tick.example.com/#1share-5", "p#https://tick.example.com/#1overdue-$a", "p#https://tick.example.com/#05", null)) {
+        for (other in listOf("p#https://tick.example.com/#1share-5", "p#https://tick.example.com/#1overdue-$a", "p#https://tick.example.com/#05")) {
             pushes = false
             assertEquals(other, false, ours(other))
             pushes = true

@@ -1,13 +1,22 @@
 package nl.detussenpartij.tick.core.takeover
 
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import nl.detussenpartij.tick.core.account.AccountStore
+import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.account.SessionMark
+import nl.detussenpartij.tick.core.account.TickAddress
 import nl.detussenpartij.tick.core.notify.ReminderLedger
 import nl.detussenpartij.tick.logic.ReminderTask
 
 /**
  * The browser still gets the notifications of the web app after the switch-over: its subscription is its own, and the
  * server does not know that it belonged to the app on this phone. It hands them to the app, as it did before
- * (`TickDelegationService`), and here is decided which of them the app says itself. The others are shown as they are.
+ * (`TickDelegationService`), and here is decided which of them are shown, and which the app says itself.
+ *
+ * What the browser hands over does not say whose it is. So only while the login lasts that the app before this one had
+ * ([owner]), and only from the Tick of that login: after a logout, or for somebody else, nothing is shown ([handOver]).
+ * Of those:
  *
  * - A reminder at a time ([time]): this app rings those itself, also without a connection. Not the ones from before the
  *   takeover: those were the server's.
@@ -22,10 +31,32 @@ class BrowserNotes internal constructor(
     private val ring: suspend () -> Unit,
     private val pushes: suspend () -> Boolean,
     private val since: () -> Long,
+    /** Who is logged in now, or null. */
+    private val session: suspend () -> SessionMark?,
+    /** Whose the browser's subscription is ([AccountStore.browserOwner]), or null: nobody's any more. */
+    private val owner: () -> String?,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /**
+     * Shows the browser's notification [tag] with [show], when it is for who is logged in and the app does not say it
+     * itself. That takes a moment (it asks the server), so it is looked at again at the end, in one step with [show]: a
+     * login that ends in between waits for it, and then takes it away with the rest.
+     */
+    suspend fun handOver(tag: String?, show: Runnable) {
+        val mark = session() ?: return
+        if (!fits(tag, mark) || withContext(mark) { ours(tag) }) return
+        mark.ifLive { if (fits(tag, mark)) show.run() }
+    }
+
+    /** Is [tag] a name the browser gives, of the Tick of this login, and is this the login the browser's notifications are of? */
+    private fun fits(tag: String?, mark: SessionMark): Boolean {
+        val account = mark.account ?: return false
+        val site = tag?.let(SITE::find)?.groupValues?.get(1)?.let(TickAddress::normalize) ?: return false
+        return site == TickAddress.normalize(account.base) && owner() == Owner.of(account)
+    }
+
     /** Does the app say itself what the browser's notification [tag] says? Fetches first: the task may just have been moved elsewhere. */
-    suspend fun ours(tag: String?): Boolean {
+    private suspend fun ours(tag: String?): Boolean {
         withTimeoutOrNull(SYNC_MS) { sync() }
         ring()
         val id = taskOf(tag)
@@ -51,6 +82,9 @@ class BrowserNotes internal constructor(
          * `overdue-<id>`.
          */
         fun taskOf(tag: String?): String? = tag?.let(REMINDER::find)?.groupValues?.get(1)
+
+        /** The site in that name. Without one, or with anything else in front of the `#`, it is not known whose it is. */
+        private val SITE = Regex("""^p#(https?://[^/?#]+)/?#""")
 
         private val REMINDER = Regex("""(?:^|#)[01]?([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$""")
     }

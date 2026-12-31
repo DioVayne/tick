@@ -224,6 +224,11 @@ class TickCore private constructor(context: Context, setup: Setup) {
             ring = { reminders.replan() },
             pushes = { store.read { it.meta(Meta.PUSH) } != null },
             since = before::since,
+            session = {
+                repository.load()
+                sessions.current()
+            },
+            owner = accounts::browserOwner,
         )
     }
 

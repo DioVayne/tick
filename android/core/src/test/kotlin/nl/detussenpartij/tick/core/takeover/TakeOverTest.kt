@@ -11,6 +11,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import nl.detussenpartij.tick.core.account.Account
+import nl.detussenpartij.tick.core.account.PrefsAccountStore
+import nl.detussenpartij.tick.core.account.Sessions
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.net.flag
 import nl.detussenpartij.tick.core.net.text
@@ -234,7 +236,7 @@ class TakeOverTest {
         put("pending" to """{"$a":${now - 5_000}}""", "widget_7_view" to "Home", "quickDraft" to """{"title":"Tea"}""")
         val before = prefs.all.toMap()
         start().first.titles()
-        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince"))
+        assertEquals(before, prefs.all - setOf("nextLeft", "nextSince", "nextBrowser"))
     }
 
     @Test fun `broken and half-written data is left out by itself`() {
@@ -367,5 +369,56 @@ class TakeOverTest {
         assertFalse(failed.settled)
         runBlocking { back(store, failed).leave(list = true) }
         assertEquals(before, prefs.getString("cache", null))
+    }
+
+    // ---------- whose the browser's notifications are ----------
+
+    private val accounts get() = PrefsAccountStore(app)
+    private val whose get() = accounts.browserOwner()
+
+    @Test fun `the browser's notifications are of the account that was taken over, until its login ends`() {
+        accounts.save(sam)
+        old()
+        start().first.titles()
+        assertEquals("https://tick.test|u1", whose)
+        // An end that did not get further than this, and a start after it.
+        Sessions(accounts).end(mayReturn = false)
+        assertNull(whose)
+        start().first.titles()
+        assertNull("the next start does not bring it back", whose)
+    }
+
+    @Test fun `linked in the old app but never fetched - of that account too, and nobody's without a login`() {
+        start("bare.db").first.titles()
+        assertEquals("https://tick.test|u1", whose)
+        prefs.edit().clear().commit()
+        old()
+        start("out.db", account = null).first.titles()
+        assertNull(whose)
+    }
+
+    @Test fun `a login made in this app never gets the browser's notifications`() {
+        start("new.db", account = null).first.titles()
+        Sessions(accounts).begin(sam)
+        start("new.db").first.titles()
+        assertNull(whose)
+    }
+
+    @Test fun `after a return to the old app they are of who is logged in there, also when nothing else changed`() {
+        old()
+        val (store, takeOver) = start()
+        store.titles()
+        store.work { tx -> tx.removeTask(a) }
+        runBlocking { back(store, takeOver).leave(list = true) }
+        accounts.save(sam)
+        val sessions = Sessions(accounts)
+        sessions.end(mayReturn = false)
+        sessions.begin(sam)
+        start().first.titles()
+        assertNull("only this app ran in between", whose)
+        // The old app came back, fetched, and had nothing waiting: the queue is as this app left it.
+        put("lastSync" to now + 60_000)
+        start(at = now + 120_000).first.titles()
+        assertEquals("https://tick.test|u1", whose)
     }
 }

@@ -123,7 +123,7 @@ class TickDelegationService : Service() {
             val held = Aftermath.sending(app) // Android may end the app as soon as the browser lets go
             core.scope.launch {
                 try {
-                    if (core.browserNotes?.ours(tag) != true) show(tag, id, note, name)
+                    core.browserNotes?.handOver(tag) { show(tag, id, note, name) }
                 } finally {
                     held.end()
                 }

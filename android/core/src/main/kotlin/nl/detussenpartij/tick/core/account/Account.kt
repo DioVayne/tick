@@ -52,6 +52,16 @@ object Owner {
     /** The same text with the address in the one way of writing. */
     fun normal(owner: String): String = of(owner.substringBeforeLast('|'), owner.substringAfterLast('|', ""))
 
+    /**
+     * What is left of [browser] ([AccountStore.browserOwner]) when [account] is stored in a login that goes on: the same,
+     * now with the user id when the server only just said it. Null when it is not surely the same person.
+     */
+    internal fun browser(browser: String?, account: Account): String? = when {
+        browser == null || whose(browser, account) == Whose.OTHER -> null
+        whose(browser, account) == Whose.SAME || normal(browser).endsWith("|") -> of(account)
+        else -> null
+    }
+
     /** Is what [owner] says (null: nothing is known) the person of [account]? */
     fun whose(owner: String?, account: Account): Whose {
         if (owner == null) return Whose.UNKNOWN
@@ -100,6 +110,18 @@ interface AccountStore {
 
     /** Forgets the key and the user id. */
     fun clearLogin()
+
+    /**
+     * Whose the notifications are that the browser still hands over after the switch-over ([Owner], docs/switch-over.md):
+     * the login the app before this one had, written by the takeover. Null: nobody's, and none of them is shown.
+     *
+     * It ends with that login, however that goes, and does not come back when the same person logs in again: what the
+     * browser has may be anybody's by then. A new key of a login that goes on keeps it ([save], [Owner.browser]).
+     */
+    fun browserOwner(): String?
+
+    /** That login is over ([browserOwner]). On the disk when this returns. */
+    fun endBrowser()
 }
 
 /**
@@ -131,7 +153,9 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
 
     override fun save(account: Account) {
         // The kind belongs to this key: a login without one removes what the key before it had.
+        val browser = Owner.browser(browserOwner(), account)
         prefs.edit().putString(BASE, account.base).putString(TOKEN, account.token.trim()).putString(USER_ID, account.userId)
+            .apply { if (browser == null) remove(BROWSER) else putString(BROWSER, browser) }
             .apply { if (account.kind.isEmpty()) remove(KEY_KIND) else putString(KEY_KIND, account.kind) }
             .commit()
     }
@@ -141,7 +165,13 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
     }
 
     override fun clearLogin() {
-        prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).commit()
+        prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).remove(BROWSER).commit()
+    }
+
+    override fun browserOwner(): String? = prefs.all[BROWSER] as? String
+
+    override fun endBrowser() {
+        if (prefs.contains(BROWSER)) prefs.edit().remove(BROWSER).commit()
     }
 
     companion object {
@@ -152,16 +182,20 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
 
         /** The kind of the key ([Account.kind]); absent for a key without one. */
         const val KEY_KIND = "keyKind"
+
+        /** [AccountStore.browserOwner]. */
+        const val BROWSER = "nextBrowser"
     }
 }
 
 /** [AccountStore] in memory: for tests. */
-class MemoryAccountStore(private var account: Account? = null, private var base: String = account?.base.orEmpty()) : AccountStore {
+class MemoryAccountStore(private var account: Account? = null, private var base: String = account?.base.orEmpty(), @Volatile var browser: String? = null) : AccountStore {
     @Synchronized override fun load(): Account? = account
 
     @Synchronized override fun base(): String = base
 
     @Synchronized override fun save(account: Account) {
+        browser = Owner.browser(browser, account)
         this.account = account
         base = account.base
     }
@@ -172,6 +206,13 @@ class MemoryAccountStore(private var account: Account? = null, private var base:
 
     @Synchronized override fun clearLogin() {
         account = null
+        browser = null
+    }
+
+    override fun browserOwner(): String? = browser
+
+    override fun endBrowser() {
+        browser = null
     }
 }
 

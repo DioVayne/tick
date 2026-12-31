@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import nl.detussenpartij.tick.core.account.Account
 import nl.detussenpartij.tick.core.account.Owner
+import nl.detussenpartij.tick.core.account.PrefsAccountStore
 import nl.detussenpartij.tick.core.data.FirstUse
 import nl.detussenpartij.tick.core.model.IsoTime
 import nl.detussenpartij.tick.core.model.Task
@@ -80,14 +81,20 @@ internal class TakeOver(
         if (who == null || (outbox == null && cache == null)) {
             // Logged out in the old app, or it never fetched anything, or this app is the first one on this phone: at
             // most its jobs and its channel are left (and a goodbye, see Farewells).
-            if (!prefs.contains(OldApp.SINCE)) rest(null, linked = who != null)
+            if (!prefs.contains(OldApp.SINCE)) rest(null, who)
             return false
         }
         val mark = OldApp.mark(who, outbox)
         // Also the one from before the first sync said whose this login is: a login of the old app may have no user id.
         val marks = setOf(mark, OldApp.mark(who.copy(userId = ""), outbox))
         val left = OldApp.Left.of(OldApp.text(prefs, OldApp.LEFT))
-        if (left?.mark in marks) return false
+        if (left?.mark in marks) {
+            // The old app ran again, fetched, and left the queue as it was: nothing to take, but the browser is theirs again.
+            // By the time of the list: this app never leaves a newer one there than it has itself.
+            val ours = store.now { tx -> tx.meta(Meta.LAST_SYNC)?.toLongOrNull() }
+            if (ours != null && (prefs.all[OldApp.LAST_SYNC] as? Long ?: 0) > ours) prefs.edit().putString(PrefsAccountStore.BROWSER, Owner.of(who)).commit()
+            return false
+        }
         val now = clock()
         val tasks = OldApp.tasks(cache)
         seen(tasks, now)
@@ -95,7 +102,7 @@ internal class TakeOver(
             // Ended after this step the last time: only the rest is to be done.
             OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark in marks } ?: fill(tx, who, tasks, outbox, left, mark, now)
         }
-        rest(taken, linked = true)
+        rest(taken, who)
         return true
     }
 
@@ -158,17 +165,19 @@ internal class TakeOver(
         return OldApp.Left(mark, taken).also { tx.setMeta(Meta.TAKEN, it.text()) }
     }
 
-    /** What the old app registered with Android and this one does not use, and what features do when a login came along ([linked]). */
-    private fun rest(taken: OldApp.Left?, linked: Boolean) {
+    /** What the old app registered with Android and this one does not use, and what features do when a login came along ([who]). */
+    private fun rest(taken: OldApp.Left?, who: Account?) {
         try {
             app.getSystemService(JobScheduler::class.java)?.let { jobs -> OldApp.JOBS.forEach(jobs::cancel) }
             app.getSystemService(NotificationManager::class.java)?.deleteNotificationChannel(OldApp.CHANNEL_LOST)
         } catch (_: RuntimeException) {
             // an old job finds nothing to start, and a channel is only a name in the phone's settings
         }
-        if (linked) SyncHooks.runTakenOver(app)
+        if (who != null) SyncHooks.runTakenOver(app)
         val edit = prefs.edit().putLong(OldApp.SINCE, clock())
         if (taken != null) edit.putString(OldApp.LEFT, taken.text())
+        // The subscription the browser has is the one of the web app in the old app: of who was logged in there.
+        if (who != null) edit.putString(PrefsAccountStore.BROWSER, Owner.of(who))
         edit.commit()
     }
 

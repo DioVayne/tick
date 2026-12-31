@@ -115,10 +115,23 @@ There is no database, and nothing about the theme or the language in the app.
 
 | Notification | Shown? |
 |---|---|
+| Nobody is logged in, or the login of the old app has ended since the takeover | No |
+| From another site than the Tick of the login, or without a name the browser gives | No |
 | A reminder at a time, after the takeover, and reminders are on in the app | Not again: the app rings it itself, also without a connection |
 | A reminder at a time from before the takeover, or of a task this phone does not know | Yes |
 | Anything else (shared, overdue, trigger) while this phone has no Firebase address | Yes, as now |
 | Anything else once it has one | Not again: the server sends it there too |
+
+**Whose it is.** What Chrome hands over does not say for whom it is, and its subscription stays when somebody logs out. So the takeover writes down which login the old app had (`nextBrowser` in the file `tick`: address and user id, `AccountStore.browserOwner`), and only while that login lasts anything is shown:
+
+| What happens | The mark |
+|---|---|
+| Takeover, also again after a return to the old app | Set to who is logged in there |
+| The server says whose an old login without a user id is | Gets the user id |
+| "Log in again to open this page": a new key for the same person | Stays |
+| Logging out, also without a connection; a key the server ended; somebody else logs in; nobody can say whether it is the same person | Gone for good, also when the same person logs in again later |
+
+It goes in the same step in which the login ends, before anything else (`Sessions.end`). Because the app may ask the server first (up to 8 seconds), it looks again right before showing, in one step that a logout waits for. A logout takes away what stands there, also Chrome's.
 
 - One task has one notification here too (`TaskNotes.handedOver`): what Chrome hands over keeps Chrome's name, because Chrome looks for it, and the app's own of that task goes; the next one of the app takes Chrome's away. What the current app left standing goes the same way, and when the task is ticked or deleted.
 - Chrome looks for the service only in an app that can open the address of that Tick, so the switch manifest has that filter. Without it Chrome shows everything itself.
