@@ -160,6 +160,8 @@ Android refuses an older version over a newer one. So the way back is a **return
 
 After the return the web app is in Chrome with its own login, as before the update. If that login has ended in the meantime, it asks once.
 
+**Version codes.** The trials of the switch-over on a real phone used 1017 to 1022 (1.99.0 to 1.99.5, a trial and its return build in turn). So 2.0.0 and every build after it get a version code **above 1022**, or Android refuses them on a phone that had a trial; the return build of 2.0.0 comes above 2.0.0.
+
 **The steps**, `N` = higher than the last native version code, `X` = higher than its version name:
 
 ```bash
