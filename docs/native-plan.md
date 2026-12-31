@@ -341,6 +341,8 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - While the notice that Tick stopped unexpectedly is on the screen, the week grid opens under the status bar (its title and × mix with the clock; Back and the buttons at the bottom work). Seen on an emulator, 2026-12-29. Probably `Shell.kt`, `consumeWindowInsets` around everything under that notice, which a window over the whole screen gets too; other full-screen pickers not tried.
 - Calendar, seen in the trial of m6k: with the phone on its side about four weeks of the month are in view, so a chosen day in the fifth week can be out of sight while its list stands beside it; in Retro light the orange of today on cream looks low in contrast (not measured).
 - The calendars of the phone can skip a round: job 101 once came 13 min 58 s after the last sending, just under the brake of 14 minutes, and then a change waits for a later round.
+- A calendar that is away from the phone for a while (its Google account logged out, a work profile paused) is unticked and stays so when it comes back, and nobody says it (`PhoneCal.java`, as in the app before this one). Better: keep the tick and leave the calendar out while it is away. From the last check before the switch-over, 2026-12-31.
+- A repeating task ticked in the widget seconds before the update can stand one turn too far until the first refresh (`TakeOver.kt`, the ticks out of `pending`). Only on the screen; nothing is sent. Same check.
 
 **After the switch-over: small losses** (each only when the app is ended, or the login ends, in that very moment; accepted until then)
 - A voice recording that is still running (first of this list).
