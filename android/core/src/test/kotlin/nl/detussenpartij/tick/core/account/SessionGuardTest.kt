@@ -96,6 +96,7 @@ class SessionGuardTest {
             known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
             known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes", "PhoneCalSettings.counts", "TidySettings.now")
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
+            known("only the names of notifications and when they came or went, to know when the summary of the group can go; never shown", "Ringing.fresh", "Ringing.gone")
             known("per window of the app: the list for spoken tasks goes to that window, whose recorder takes the mark at the tap", "VoiceInApp.windows")
             known("the refresh button: a round carries its mark, and only that login's next tap joins it", "WidgetRefresh.running", "WidgetRefresh.forJob")
             known("which tap was undone already (task and moment), so that an old row does it no second time; it brings nothing back", "ActionReceiver.UNDONE")

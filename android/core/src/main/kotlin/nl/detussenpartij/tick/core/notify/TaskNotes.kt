@@ -40,11 +40,12 @@ object TaskNotes {
         val newest = before.maxOfOrNull { it.notice.at } ?: 0
         if (notice.silent && newest > notice.at) return false
         val now = if (notice.silent) notice else notice.copy(at = maxOf(System.currentTimeMillis(), newest + 1))
-        val note = build.apply(now).addExtras(Bundle().apply { putString(Notices.EXTRA_NOTICE, now.toJson()) }).build()
+        val note = build.apply(now).addExtras(Bundle().apply { putString(Notices.EXTRA_NOTICE, now.toJson()) })
         // Swiping a place alert away sets the place again. What comes in its place takes that along.
-        if (note.deleteIntent == null) note.deleteIntent = before.firstNotNullOfOrNull { it.swiped }
-        nm.notify(slot, Notices.ID, note)
-        before.filterNot { it.tag == slot && it.id == Notices.ID }.forEach { nm.cancel(it.tag, it.id) }
+        if (note.build().deleteIntent == null) note.setDeleteIntent(before.firstNotNullOfOrNull { it.swiped })
+        // The answer to a button (also one that failed) does not ring again.
+        Ringing.post(context, slot, Notices.ID, note, now.silent)
+        before.filterNot { it.tag == slot && it.id == Notices.ID }.forEach { Ringing.cancel(context, it.tag, it.id) }
         return true
     }
 
@@ -52,7 +53,7 @@ object TaskNotes {
     @Synchronized
     internal fun cancel(context: Context, notice: Notice) {
         val nm = manager(context) ?: return
-        standing(nm, setOfNotNull(notice.taskId)).filter { slot(it.notice) == slot(notice) && it.notice.at <= notice.at }.forEach { nm.cancel(it.tag, it.id) }
+        standing(nm, setOfNotNull(notice.taskId)).filter { slot(it.notice) == slot(notice) && it.notice.at <= notice.at }.forEach { Ringing.cancel(context, it.tag, it.id) }
     }
 
     /** Takes [active] away, unless something else came in its place meanwhile. */
@@ -66,7 +67,7 @@ object TaskNotes {
 
     private fun remove(context: Context, tag: String?, id: Int, postedAt: Long) {
         val nm = manager(context) ?: return
-        if (nm.activeNotifications.any { it.tag == tag && it.id == id && it.postTime == postedAt }) nm.cancel(tag, id)
+        if (nm.activeNotifications.any { it.tag == tag && it.id == id && it.postTime == postedAt }) Ringing.cancel(context, tag, id)
     }
 
     /**
@@ -80,7 +81,7 @@ object TaskNotes {
         val done = IsoTime.parse(occurrence)
         standing(nm, setOf(taskId)).filter { it.notice.taskId == taskId }.forEach { note ->
             val about = note.notice.occurrenceInstant
-            if (done == null || about == null || about <= done) nm.cancel(note.tag, note.id)
+            if (done == null || about == null || about <= done) Ringing.cancel(context, note.tag, note.id)
         }
     }
 
@@ -90,7 +91,7 @@ object TaskNotes {
     fun handedOver(context: Context, tag: String?, id: Int) {
         val nm = manager(context) ?: return
         val task = browserTask(tag) ?: return
-        standing(nm, setOf(task)).filter { it.notice.taskId == task && !(it.tag == tag && it.id == id) }.forEach { nm.cancel(it.tag, it.id) }
+        standing(nm, setOf(task)).filter { it.notice.taskId == task && !(it.tag == tag && it.id == id) }.forEach { Ringing.cancel(context, it.tag, it.id) }
     }
 
     /** The task the browser's notification [tag] reminds of, or null: something else, such as a message about sharing. */

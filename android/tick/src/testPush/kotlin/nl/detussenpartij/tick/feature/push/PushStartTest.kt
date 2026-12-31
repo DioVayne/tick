@@ -68,7 +68,7 @@ class PushStartTest {
         throw AssertionError("the service does not end")
     }
 
-    private fun shown(): List<Notification> = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+    private fun shown(): List<Notification> = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.filter { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
 
     @Before fun noFirebase() = FirebasePush.reset()
 

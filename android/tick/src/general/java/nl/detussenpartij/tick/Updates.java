@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.util.Log;
 
+import nl.detussenpartij.tick.core.notify.Ringing;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -123,14 +125,13 @@ final class Updates {
                 new Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String text = c.getString(R.string.nat_update_text);
-        nm.notify(NOTIFICATION_ID, new Notification.Builder(c, CHANNEL)
+        Ringing.post(c, null, NOTIFICATION_ID, new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(c.getString(R.string.nat_update_title, version))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
-                .setAutoCancel(true)
-                .build());
+                .setAutoCancel(true));
         return true;
     }
 }

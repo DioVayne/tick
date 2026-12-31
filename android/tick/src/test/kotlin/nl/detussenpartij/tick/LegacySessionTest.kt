@@ -14,6 +14,7 @@ import nl.detussenpartij.tick.core.account.LoginResult
 import nl.detussenpartij.tick.core.account.SessionMark
 import nl.detussenpartij.tick.core.net.HttpResponse
 import nl.detussenpartij.tick.core.net.text
+import nl.detussenpartij.tick.core.notify.Ringing
 import nl.detussenpartij.tick.core.sync.SyncHooks
 import org.json.JSONArray
 import org.json.JSONObject
@@ -102,7 +103,7 @@ class LegacySessionTest {
     private fun sam() {
         settle() // what the phone before this one still had to hear
         LegacyFakes.reset()
-        app.getSystemService(NotificationManager::class.java).cancelAll()
+        Ringing.cancelAll(app)
         prefs.edit().clear().commit()
         geofences = FakeGeofences()
         activities = FakeActivities()
@@ -147,7 +148,7 @@ class LegacySessionTest {
             // (`l9` is the id of Alex's own list Home: a drawing for Alex, who is there now, keeps the widget on it.)
             prefs.edit().putString("token", "tick_alex").putString("quickDraft", "of Alex").putString("voiceKept", "of Alex").putString("widget_7_view", "Home").putString("widget_7_list", "l9").putString("agenda", "of Alex").putString("phoneCals", "2").putBoolean("phoneCalsDirty", true)
                 .putString("geoSig", "of Alex").putString("geoIds", """["a#alex"]""").putString("locFired", """{"z":"of Alex"}""").putString("deviceStatus", "of Alex").commit()
-            app.getSystemService(NotificationManager::class.java).cancelAll()
+            Ringing.cancelAll(app)
             // Alex's own drawing, with a task: what the line on top was (`pendingLine`) is Alex's from here on. That of Sam says the list is empty.
             TaskWidgetProvider.updateAll(app)
         }.apply { join(20_000); check(!isAlive) { "$name: the login waits for the work of the login before it" } }

@@ -162,6 +162,7 @@ class GeneralPartsTest {
         assertEquals(LegacyInvariants.UPDATE_NOTIFICATION, Updates.NOTIFICATION_ID)
         assertEquals(LegacyInvariants.UPDATE_CHANNEL, Updates.CHANNEL)
         assertEquals("updates", notice.channelId)
+        assertNotNull("rings with others standing, also on Android 16", notice.group)
         assertEquals(app.getString(R.string.nat_update_title, "99.0.0"), shadowOf(notice).contentTitle.toString())
         assertNull("nothing was opened or downloaded by the check itself", shadowOf(app).nextStartedActivity)
         val tap = shadowOf(notice.contentIntent).savedIntent

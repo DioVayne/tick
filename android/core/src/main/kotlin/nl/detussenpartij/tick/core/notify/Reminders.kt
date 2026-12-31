@@ -325,6 +325,7 @@ class Reminders(
      * web app. And of a task with more than one, which only an older version leaves behind, all but the newest.
      */
     private suspend fun sweep(open: Map<String, Task>) {
+        board.tidy()
         val active = board.active(open.keys).filter { it.notice.check && it.notice.taskId != null }
         if (active.isEmpty()) return
         val synced = lastSync.first()

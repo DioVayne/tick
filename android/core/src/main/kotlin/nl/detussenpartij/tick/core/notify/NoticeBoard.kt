@@ -92,6 +92,9 @@ interface NoticeBoard {
     /** Takes every notification of the app away (logging out). */
     fun cancelAll()
 
+    /** Nothing of the app's own stays behind that stands for nothing any more ([Ringing.tidy]). */
+    fun tidy() = Unit
+
     /** The notifications that are on the screen now. [tasks]: the open tasks, to recognise a place alert of an older version. */
     fun active(tasks: Set<String> = emptySet()): List<ActiveNotice>
 }
@@ -164,7 +167,14 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
 
     override fun cancelAll() {
         try {
-            manager?.cancelAll()
+            Ringing.cancelAll(app)
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    override fun tidy() {
+        try {
+            Ringing.tidy(app)
         } catch (_: RuntimeException) {
         }
     }
@@ -183,13 +193,8 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
             .setAutoCancel(true)
             .setShowWhen(true)
             .setWhen(notice.remindInstant?.toEpochMilli() ?: System.currentTimeMillis())
-            // The same notification again (a button that failed, the answer to a button) does not ring twice.
-            .setOnlyAlertOnce(notice.silent)
             .setContentIntent(open(notice, whenPicker = notice.openWhen))
         if (notice.body.isNotEmpty()) builder.setContentText(notice.body).setStyle(Notification.BigTextStyle().bigText(notice.body))
-        // Quiet also when it is posted anew (the first one was taken away): a member of a group in which only the
-        // summary may ring, and there is no summary. What androidx's setSilent does.
-        if (notice.silent) builder.setGroup(SILENT_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         for (action in notice.actions.take(MAX_BUTTONS)) {
             val intent = if (action.kind == Notice.RESCHEDULE) open(notice, whenPicker = true) else button(notice, action.kind)
             builder.addAction(Notification.Action.Builder(null, action.title, intent).build())
@@ -221,6 +226,5 @@ class AndroidNoticeBoard(context: Context) : NoticeBoard {
     private companion object {
         /** Android shows at most three buttons. */
         const val MAX_BUTTONS = 3
-        const val SILENT_GROUP = "tick.silent"
     }
 }

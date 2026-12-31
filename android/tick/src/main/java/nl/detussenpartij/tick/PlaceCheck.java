@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import nl.detussenpartij.tick.core.design.Tell;
+import nl.detussenpartij.tick.core.notify.Ringing;
 
 /**
  * Testfeature "placecheck" (zie ARCHITECTURE.md, Testfeatures): een proefmelding: 15 seconden na de knop een melding
@@ -80,17 +81,16 @@ final class PlaceCheck {
             if (shown) {
                 PendingIntent open = PendingIntent.getActivity(c, NOTIFICATION_ID, Notify.openApp(c),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                Notification n = new Notification.Builder(c, Notify.CHANNEL)
+                Notification.Builder n = new Notification.Builder(c, Notify.CHANNEL)
                         .setSmallIcon(R.drawable.ic_notify)
                         .setContentTitle(c.getString(R.string.nat_placecheck_notification_title))
                         .setContentText(c.getString(R.string.nat_placecheck_notification_text))
                         .setStyle(new Notification.BigTextStyle().bigText(c.getString(R.string.nat_placecheck_notification_text)))
                         .setCategory(Notification.CATEGORY_REMINDER)
                         .setContentIntent(open)
-                        .setAutoCancel(true)
-                        .build();
+                        .setAutoCancel(true);
                 try {
-                    nm.notify(NOTIFICATION_ID, n);
+                    Ringing.post(c, null, NOTIFICATION_ID, n);
                 } catch (SecurityException e) {
                     shown = false; // geen toestemming voor meldingen
                 }

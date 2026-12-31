@@ -144,7 +144,7 @@ class PlaceAlertTurnTest {
         rig.server.put(daily("rolled"), serverTask("done", lat = 52.0), serverTask("gone", lat = 52.0), serverTask("unplaced", lat = 52.0), serverTask("stays", lat = 52.0))
         sync()
         for (id in listOf("rolled", "done", "gone", "unplaced", "stays")) arrive(id)
-        assertEquals(5, nm.size())
+        assertEquals(5, app.getSystemService(NotificationManager::class.java).shown().size)
 
         val t = rig.server.tasks
         t["rolled"] = JsonObject(daily("rolled") + ("repeat" to buildJsonObject {
@@ -157,7 +157,7 @@ class PlaceAlertTurnTest {
         t["unplaced"] = serverTask("unplaced")
         rig.now += 60_000
         sync()
-        assertEquals(1, nm.size())
+        assertEquals(1, app.getSystemService(NotificationManager::class.java).shown().size)
         assertNotNull(alert("stays"))
     }
 }
