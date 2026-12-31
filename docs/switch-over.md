@@ -105,6 +105,8 @@ There is no database, and nothing about the theme or the language in the app.
 ./gradlew -PtickSwitch=on -PtickPreset=play testDebugUnitTest bundleRelease       # Google Play
 ```
 
+**The key.** Android only takes an update that is signed with the key of the app that is there. The current app from GitHub has the release key (`OFFICIAL_APP` in `src/assetlinks.ts`, `23:DE:…`), which only GitHub's secrets have. A release build on the owner's server has another one, so it does not install over it, and it is no spare either. For the trial, and for the spare on the day itself (the same workflow with 2.0.0, before the tag), the branch `feature/overstap-proef` has the workflow `android-trial.yml`: it builds the switch-over and the return build with the release key, checks package, numbers and fingerprint, and leaves them encrypted with the run, never as a release. It stays on that branch.
+
 ## 3. Reminders: no one twice, none missed
 
 **What would go wrong.** The web app inside the current app has a push subscription in Chrome. The server does not know that it belonged to the app, and nothing in `src/` removes it: it only goes when the browser says it is over (404 or 410), when the user switches notifications off, or as the oldest of too many. After the update everybody with notifications on would get every timed reminder twice, from the app and from Chrome, for as long as that subscription lives (no end), and shared tasks, overdue tasks and triggers twice as soon as Firebase works.
@@ -147,6 +149,7 @@ After the return the web app is in Chrome with its own login, as before the upda
 # 1. The code of the current app in a folder of its own (its last tag, or main before the switch)
 git worktree add /srv/dev/wt/return android-v1.15.27 && cd /srv/dev/wt/return
 cp <this repository>/android/{local,tick,play}.properties android/    # never commit these
+# (only right for an app signed with that key; for the app from GitHub: the workflow, see "The key" above)
 # 2. Only the number
 sed -i "s/versionCode 55/versionCode N/; s/versionName '1.15.27'/versionName 'X'/" android/app/build.gradle
 cd android
