@@ -756,6 +756,12 @@ nat.phonecal_since_login
 nat.phonecal_missing_one
 nat.phonecal_missing_many
 nat.phonecal_twice
+nat.phonecal_twice_likely
+nat.phonecal_twice_name
+nat.phonecal_twice_ask
+nat.phonecal_only_here_one
+nat.phonecal_only_here_many
+nat.phonecal_maybe
 nat.phonecal_take_failed
 nat.phonecal_gone
 nat.phonecal_use

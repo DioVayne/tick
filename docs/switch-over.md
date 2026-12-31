@@ -12,7 +12,7 @@ Paths are under `android/app/src/main/java/nl/detussenpartij/tick/` unless they 
 
 | Key (line) | What it is | In the native app |
 |---|---|---|
-| `base` (26), `token` (52), `userId` (61) | the login | The same (`PrefsAccountStore`): the phone stays linked. The key is not of the kind `app`, see [open points](#5-open-points) |
+| `base` (26), `token` (52), `userId` (61) | the login | The same (`PrefsAccountStore`): the phone stays linked. What kind of key it is, `keyKind`, only counts for the key it was stored with (`keyKindOf`): after a return there may be another one. The key is not of the kind `app`, see [open points](#5-open-points) |
 | `cache` (176), `lastSync` (272) | the open tasks and when they were fetched | Takeover: the first list, before the first sync |
 | `outbox` (316) | changes that wait: `done`, `reopen`, `create` | Takeover: into the new outbox, in order, with their own ids and times |
 | `pending` (300) | ticks of the widget: task and moment | The same key for the row that stays struck through; takeover: a tick that was sent but not fetched yet is done in the first list too |
@@ -93,7 +93,8 @@ There is no database, and nothing about the theme or the language in the app.
 - **Ended half-way:** before the transaction is done nothing of it is there and the next start does it all; after it, only the rest is done again. The old data is only read, until the takeover is certain.
 - **Reminders of before** the takeover are written down as shown before the first task is in the database, so none of them rings a second time. One the phone did not know yet (made after the last refresh of the current app) does not ring either when the server had sent it before the takeover.
 - **Broken data** is left out per task and per change; the rest goes on. A tick whose text cannot be read is still sent as a tick.
-- **Somebody else** used the current app in between: nothing of the person before stays.
+- **Somebody else** used the current app in between (a return, another login there, and forward again): nothing of the person before stays. The current app only takes away what it knows itself, so the takeover does what every other end of a login does (`TickCore.cleaned`: `WebHost.wipe`, `Reminders.wiped`, `SyncHooks.accountWiped`, and the push keys), with `Wiped.taken`: of the file `tick` only the keys the current app does not have go (`Prefs.wipeOwnData`), and places, widgets, calendars and login stay, because those are the new person's already. It comes before the transaction, so an app that is ended half-way does it again.
+- **Nobody** is logged in any more after such a return: the tasks and everything else go as after a login the server ended. Only changes that were not sent stay, for the same person; somebody else who logs in is asked about them first.
 - **It is not a flag but a mark** of whose data and which queue it was. After a return to the current app (section 4) and a second update, it takes over again, and only what is new.
 - **The walk** ("Set up this phone") comes once after the update, only with the steps this phone still misses. On Android 14 and later that is at least "Alarms & reminders". Nothing missing: no walk.
 
@@ -105,6 +106,8 @@ There is no database, and nothing about the theme or the language in the app.
 ./gradlew -PtickSwitch=on -PtickPreset=play testDebugUnitTest bundleRelease       # Google Play
 ```
 
+**The key.** Android only takes an update that is signed with the key of the app that is there. The current app from GitHub has the release key (`OFFICIAL_APP` in `src/assetlinks.ts`, `23:DE:…`), which only GitHub's secrets have. A release build on the owner's server has another one, so it does not install over it, and it is no spare either. For the trial, and for the spare on the day itself (the same workflow with 2.0.0, before the tag), the branch `feature/overstap-proef` has the workflow `android-trial.yml`: it builds the switch-over and the return build with the release key, checks package, numbers and fingerprint, and leaves them encrypted with the run, never as a release. It stays on that branch.
+
 ## 3. Reminders: no one twice, none missed
 
 **What would go wrong.** The web app inside the current app has a push subscription in Chrome. The server does not know that it belonged to the app, and nothing in `src/` removes it: it only goes when the browser says it is over (404 or 410), when the user switches notifications off, or as the oldest of too many. After the update everybody with notifications on would get every timed reminder twice, from the app and from Chrome, for as long as that subscription lives (no end), and shared tasks, overdue tasks and triggers twice as soon as Firebase works.
@@ -113,16 +116,32 @@ There is no database, and nothing about the theme or the language in the app.
 
 | Notification | Shown? |
 |---|---|
+| Nobody is logged in, or the login of the old app has ended since the takeover | No |
+| From another site than the Tick of the login, or without a name the browser gives | No |
 | A reminder at a time, after the takeover, and reminders are on in the app | Not again: the app rings it itself, also without a connection |
 | A reminder at a time from before the takeover, or of a task this phone does not know | Yes |
 | Anything else (shared, overdue, trigger) while this phone has no Firebase address | Yes, as now |
 | Anything else once it has one | Not again: the server sends it there too |
+
+**Whose it is.** What Chrome hands over does not say for whom it is, and its subscription stays when somebody logs out. So the takeover writes down which login the old app had (`nextBrowser` in the file `tick`: address and user id, `AccountStore.browserOwner`), and only while that login lasts anything is shown:
+
+| What happens | The mark |
+|---|---|
+| Takeover, also again after a return to the old app | Set to who is logged in there |
+| The server says whose an old login without a user id is | Gets the user id |
+| "Log in again to open this page": a new key for the same person | Stays |
+| Logging out, also without a connection; a key the server ended; somebody else logs in; nobody can say whether it is the same person | Gone for good, also when the same person logs in again later |
+
+It goes in the same step in which the login ends, before anything else (`Sessions.end`). Because the app may ask the server first (up to 8 seconds), it looks again right before showing, in one step that a logout waits for. A logout takes away what stands there, also Chrome's.
+
+**A trigger of Home Assistant** (`hatrigger-<id>`) goes through `Reminders.byTrigger`, as its push does: when Chrome's is shown, the time of that task that has passed counts as shown and does not ring as well. When it is not shown, the late reminder comes. With a Firebase address Chrome's is left out because the push says it; the time of the task waits a few seconds for that push, and rings when it does not come.
 
 - One task has one notification here too (`TaskNotes.handedOver`): what Chrome hands over keeps Chrome's name, because Chrome looks for it, and the app's own of that task goes; the next one of the app takes Chrome's away. What the current app left standing goes the same way, and when the task is ticked or deleted.
 - Chrome looks for the service only in an app that can open the address of that Tick, so the switch manifest has that filter. Without it Chrome shows everything itself.
 - Chrome takes every answer for granted: one that is missing (the icon as a picture) makes Chrome itself stop. `SwitchTest` has the calls.
 - Only the browser the current app used is answered, by its signature.
 - Chrome is told truthfully whether notifications are allowed. It keeps its subscription, so after a return everything is as before.
+- **Not built: ending Chrome's subscription after a logout.** Answering "not allowed" would do it (Chrome blocks the site and unsubscribes, and the server drops the row at the next push). But Chrome only asks the app again once per run of Chrome (`InstalledWebappRegistrar`): after a return to the old app notifications stay blocked, with the hint that the phone does not allow them, until the phone or Chrome is restarted. Tried on 31-12-2026. So the subscription stays, and what comes in by it is not shown.
 - **Still twice:** somebody who allowed notifications for Tick in Chrome itself, as a website, next to the app. That is so today as well. Switching them off in Chrome ends it.
 
 **A server change is not needed.** To clean up later, compatible with old apps: (1) `push_subscriptions` gets a column `key_id` (new migration); (2) `POST /api/push/subscribe` takes an optional `app` number, which the last 1.15.x puts in its start address and the web app sends along, and which `POST /api/pair/redeem` stored with the key; (3) when a key registers a Firebase address (`POST /api/push/fcm`), the subscriptions with that `key_id` go. It would only help people who had that last 1.15.x, and it would take the way back their notifications, so not before nobody goes back.
@@ -147,6 +166,7 @@ After the return the web app is in Chrome with its own login, as before the upda
 # 1. The code of the current app in a folder of its own (its last tag, or main before the switch)
 git worktree add /srv/dev/wt/return android-v1.15.27 && cd /srv/dev/wt/return
 cp <this repository>/android/{local,tick,play}.properties android/    # never commit these
+# (only right for an app signed with that key; for the app from GitHub: the workflow, see "The key" above)
 # 2. Only the number
 sed -i "s/versionCode 55/versionCode N/; s/versionName '1.15.27'/versionName 'X'/" android/app/build.gradle
 cd android

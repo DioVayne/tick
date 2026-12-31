@@ -13,12 +13,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import android.util.Base64
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import nl.detussenpartij.tick.core.data.TickCore
 import nl.detussenpartij.tick.core.notify.Notices
 import nl.detussenpartij.tick.core.notify.Ringing
+import nl.detussenpartij.tick.core.sync.SyncHooks
 import nl.detussenpartij.tick.ui.LinkActivity
 import nl.detussenpartij.tick.ui.NextActivity
 import nl.detussenpartij.tick.ui.OpenRequests
 import nl.detussenpartij.tick.ui.TickLinks
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,6 +40,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAppTask
+import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -208,16 +215,95 @@ class SwitchTest {
         assertEquals("general_updates_channel_id", TickDelegationService.channelId("General Updates"))
     }
 
-    @Test fun `a notification of the browser that the app does not say itself is shown as it was`() {
+    private val before = TickCore.setup
+
+    /** What place alerts do in the app when an account leaves the phone (`LegacyLocation`). */
+    private val wipe: SyncHooks.Wiped.(Context) -> Unit = { Prefs.wipeAccountData(it, mayReturn) }
+
+    init {
+        SyncHooks.accountWiped += wipe
+    }
+
+    @After fun over() {
+        SyncHooks.accountWiped -= wipe
+        newProcess()
+    }
+
+    private fun newProcess() {
+        TickCore.peek()?.scope?.cancel()
+        ReflectionHelpers.setStaticField(TickCore::class.java, "instance", null)
+        TickCore.setup = before
+    }
+
+    private fun prefs() = app.getSharedPreferences(LegacyInvariants.PREFS, Context.MODE_PRIVATE)
+
+    /** The app before this one had [user] of a Tick that cannot be reached, and this one starts for the first time. */
+    private fun taken(user: String? = "u1"): TickCore {
+        newProcess()
+        TickCore.setup = TickCore.Setup(takesOver = true)
+        app.deleteDatabase("tick.db")
+        val e = prefs().edit().clear()
+        if (user != null) e.putString("base", TICK).putString("token", "tick_test").putString("userId", user).putString("cache", "[]")
+        e.commit()
         Ringing.cancelAll(app) // it remembers what a test before this one did
         store(token(app.packageName, print))
-        val note = Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Alex shared Holiday").build()
-        val args = Bundle().apply {
-            putString(TickDelegationService.TAG, "p#https://tick.example.com/#1slist-5")
-            putInt(TickDelegationService.ID, -1)
-            putParcelable(TickDelegationService.NOTE, note)
-            putString(TickDelegationService.CHANNEL_NAME, "General")
-        }
+        return TickCore.get(app)
+    }
+
+    private fun handed(tag: String?) = Bundle().apply {
+        putString(TickDelegationService.TAG, tag)
+        putInt(TickDelegationService.ID, -1)
+        putParcelable(TickDelegationService.NOTE, Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Alex shared Holiday").build())
+        putString(TickDelegationService.CHANNEL_NAME, "General")
+    }
+
+    private fun handOver(tag: String?) =
+        assertTrue("the browser hears that it went well", (call(TickDelegationService.NOTIFY, handed(tag), bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
+
+    private fun until(what: () -> Boolean): Boolean {
+        val until = System.nanoTime() + 10_000_000_000
+        while (!what() && System.nanoTime() < until) Thread.sleep(20)
+        return what()
+    }
+
+    /** Everything that was handed over is decided about: the work of the core is done. */
+    private fun decided(core: TickCore) = assertTrue(until { core.scope.coroutineContext.job.children.none { it.isActive } })
+
+    @Test fun `nobody logged in - the browser's notifications are not shown`() {
+        val core = taken(user = null)
+        handOver("p#$TICK/#1share-5")
+        decided(core)
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    @Test fun `logging out takes the browser's notifications away, and the next ones are not shown, also for who logs in then`() {
+        val core = taken()
+        handOver("p#$TICK/#1share-5")
+        assertTrue(until { nm.shown().isNotEmpty() })
+        decided(core)
+        runBlocking { assertTrue(core.repository.logout(agreed = 0)) }
+        assertEquals("what stood there is gone", 0, nm.activeNotifications.size)
+        handOver("p#$TICK/#1share-6")
+        decided(core)
+        assertEquals(0, nm.activeNotifications.size)
+        newProcess()
+        TickCore.setup = TickCore.Setup(takesOver = true)
+        prefs().edit().putString("token", "tick_alex").putString("userId", "u2").commit()
+        handOver("p#$TICK/#1share-7")
+        decided(TickCore.get(app))
+        assertEquals("Alex does not see what is Sam's", 0, nm.activeNotifications.size)
+    }
+
+    @Test fun `one of another site, and one without a name, is not shown`() {
+        val core = taken()
+        for (tag in listOf("p#https://tick.example.com/#1share-5", null, "share-5")) handOver(tag)
+        decided(core)
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    @Test fun `a notification of the browser that the app does not say itself is shown as it was`() {
+        taken()
+        val args = handed("p#$TICK/#1slist-5")
         assertTrue((call(TickDelegationService.NOTIFY, args, bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
         val until = System.nanoTime() + 10_000_000_000
         while (nm.shown().isEmpty() && System.nanoTime() < until) Thread.sleep(20)
@@ -232,16 +318,21 @@ class SwitchTest {
         // One of a task takes the place of the app's own, and rings also on top of the browser's one before it.
         val id = "0a000000-0000-4000-8000-000000000001"
         assertTrue(Notify.location(app, id, "52.0|4.9|200.0|enter", null, "Water the plants", "Arrived at Home"))
-        args.putString(TickDelegationService.TAG, "p#https://tick.example.com/#1hatrigger-$id")
+        args.putString(TickDelegationService.TAG, "p#$TICK/#1hatrigger-$id")
         args.putParcelable(TickDelegationService.NOTE, Notification.Builder(app, "x").setSmallIcon(R.drawable.ic_notify).setContentTitle("Water the plants").setOnlyAlertOnce(true).setGroup("the browser's").build())
         call(TickDelegationService.NOTIFY, args, bundle)
         fun tags() = nm.shown().map { it.tag }
         val then = System.nanoTime() + 10_000_000_000
-        while (tags() != listOf("p#https://tick.example.com/#1hatrigger-$id") && System.nanoTime() < then) Thread.sleep(20)
-        assertEquals(listOf("p#https://tick.example.com/#1hatrigger-$id"), tags())
+        while (tags() != listOf("p#$TICK/#1hatrigger-$id") && System.nanoTime() < then) Thread.sleep(20)
+        assertEquals(listOf("p#$TICK/#1hatrigger-$id"), tags())
         assertEquals(0, nm.shown().single().notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
         assertEquals("a group without a summary is not safe on Android 16", nm.summary()!!.notification.group, nm.shown().single().notification.group)
         Ringing.cancelAll(app)
         assertEquals("a call without anything in it", false, (call(TickDelegationService.NOTIFY, null, bundle) as Bundle).getBoolean(TickDelegationService.SUCCESS))
+    }
+
+    private companion object {
+        /** Nothing listens there: every request ends at once. */
+        const val TICK = "http://localhost:9"
     }
 }

@@ -26,6 +26,7 @@ import nl.detussenpartij.tick.via
 import nl.detussenpartij.tick.core.calendar.CalendarLink
 import nl.detussenpartij.tick.core.calendar.StaleCalendar
 import nl.detussenpartij.tick.core.calendar.Take
+import nl.detussenpartij.tick.core.calendar.Via
 import nl.detussenpartij.tick.core.design.ButtonKind
 import nl.detussenpartij.tick.core.design.DialogButton
 import nl.detussenpartij.tick.core.design.FactRow
@@ -52,25 +53,51 @@ private fun Context.missing(link: CalendarLink): String? = when (link.missing) {
     else -> getString(R.string.nat_phonecal_missing_many, link.missing.toString())
 }
 
+/** That it is there twice, as sure as that is. */
+private fun Context.twice(link: CalendarLink): String = getString(
+    when (link.proof) {
+        CalendarLink.Proof.CERTAIN -> R.string.nat_phonecal_twice
+        CalendarLink.Proof.LIKELY -> R.string.nat_phonecal_twice_likely
+        CalendarLink.Proof.NAME -> R.string.nat_phonecal_twice_name
+    },
+    via(link.via, link.sameDevice),
+)
+
+/** There twice, and these are not in the other one: what goes when this phone's one goes. */
+private fun Context.onlyHere(link: CalendarLink): String? = when (link.missing) {
+    0 -> null
+    1 -> getString(R.string.nat_phonecal_only_here_one)
+    else -> getString(R.string.nat_phonecal_only_here_many, link.missing.toString())
+}
+
 /**
  * One calendar of the phone.
  *
- * - not in Tick through anything else: a switch, as always;
+ * - not in Tick through anything else: a switch, as always; with a word beside it when it may be ([maybe]);
  * - in Tick already: a check mark, and through what; a tap explains ([LinkWindow]);
  * - in Tick through something that went silent: a warning with the button to take it over;
- * - from this phone and through something else: its switch, with the warning that it is there twice;
+ * - from this phone and through something else: a warning that it is there twice, with the button to take this phone's
+ *   one away; when the other one went silent its switch, and a tap tells how this phone takes over;
  * - ticked, but in Tick only through something else: its switch, and what is so;
  * - fallen away: the question whether this phone takes it over.
  */
 @Composable
-internal fun CalendarRow(row: PhoneCalRow, link: CalendarLink?, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onTake: (CalendarLink) -> Unit, onForget: () -> Unit) {
+internal fun CalendarRow(row: PhoneCalRow, link: CalendarLink?, maybe: Via?, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onTake: (CalendarLink) -> Unit, onForget: () -> Unit, onLeave: () -> Unit) {
     val context = LocalContext.current
-    if (link == null) return SwitchRow(row.name, row.checked, row.account, onChange = onToggle)
+    // Just taken away here, and not compared again yet: not twice any more.
+    if (link == null || (link.kind == CalendarLink.Kind.TWICE && !row.checked)) {
+        val word = maybe?.takeIf { !row.checked }?.let { stringResource(R.string.nat_phonecal_maybe, context.via(it, sameDevice = true)) }
+        return SwitchRow(row.name, row.checked, listOfNotNull(row.account, word).joinToString("\n").ifEmpty { null }, onChange = onToggle)
+    }
     val via = context.via(link.via, link.sameDevice)
+    if (link.mayLeave) return WarningRow(
+        TickIcons.Info, row.name, listOfNotNull(row.account, context.twice(link), context.onlyHere(link)).joinToString("\n"),
+        RowButton(stringResource(R.string.nat_phonecal_remove), onClick = onLeave),
+    )
     if (link.kind == CalendarLink.Kind.TWICE || (link.kind == CalendarLink.Kind.IN && link.unsent)) {
         return SplitRow(
             row.name, row.account, row.checked, onOpen = onOpen,
-            warning = listOfNotNull(stringResource(R.string.nat_phonecal_twice, via).takeIf { !link.unsent }
+            warning = listOfNotNull(context.twice(link).takeIf { !link.unsent }
                 ?: if (link.taking) stringResource(R.string.nat_phonecal_take_not_sent) else stringResource(R.string.nat_phonecal_in, via), context.wrong(link)).joinToString("\n"), onChange = onToggle,
         )
     }
@@ -145,12 +172,13 @@ internal fun LinkWindow(link: CalendarLink, toPage: Boolean, onClose: () -> Unit
     }
     val text = listOfNotNull(
         if (link.unsent && link.taking) stringResource(R.string.nat_phonecal_take_not_sent)
+        else if (twice && link.proof != CalendarLink.Proof.CERTAIN) context.twice(link)
         else if (twice) stringResource(R.string.nat_phonecal_twice_text, via)
         else stringResource(R.string.nat_phonecal_in_text, via, link.lastAt?.let { LegacyPhone.whenText(context, it) } ?: "?"),
-        context.wrong(link) ?: context.missing(link),
+        context.wrong(link) ?: if (twice) context.onlyHere(link) else context.missing(link),
         link.takeFrom?.takeIf { !twice && link.sameDevice }?.let { stringResource(R.string.nat_phonecal_from, LegacyPhone.whenText(context, it)) },
     ).joinToString("\n\n")
-    TickDialog(onClose, stringResource(if (twice) R.string.nat_phonecal_twice_title else R.string.nat_phonecal_in_title, name), text) {
+    TickDialog(onClose, stringResource(if (twice && link.proof != CalendarLink.Proof.CERTAIN) R.string.nat_phonecal_twice_ask else if (twice) R.string.nat_phonecal_twice_title else R.string.nat_phonecal_in_title, name), text) {
         if (link.take != null) DialogButton(stringResource(R.string.nat_phonecal_take), kind = if (link.take == Take.TAP) ButtonKind.Primary else ButtonKind.Ghost, onClick = onTake)
         if (twice || link.taking) DialogButton(stringResource(R.string.nat_phonecal_remove), kind = ButtonKind.Ghost) { onToggle(false) }
         else DialogButton(stringResource(R.string.nat_phonecal_also), kind = ButtonKind.Ghost) { onToggle(true) }

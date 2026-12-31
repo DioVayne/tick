@@ -396,4 +396,73 @@ class LoginAgainTest {
         assertEquals(null, rig.accounts.load())
         assertEquals(0, rig.state().unsent)
     }
+
+    // ---------- whose the notifications of the browser are (docs/switch-over.md) ----------
+
+    private val sams = "https://tick.test|u1"
+
+    @Test fun `the same person with a new key keeps the notifications of the browser`() = runBlocking {
+        for ((way, login) in ways) {
+            val rig = Rig().used()
+            rig.accounts.browser = sams
+            rig.doors("u1")
+            assertTrue(way, login(rig.repo, "https://tick.test") is LoginResult.Ok)
+            assertEquals(way, sams, rig.accounts.browserOwner())
+        }
+    }
+
+    @Test fun `a login of the old app without a user id - the browser's notifications go on once the server says whose it is`() = runBlocking {
+        val rig = Rig(Rig.ACCOUNT.copy(userId = ""))
+        rig.accounts.browser = "https://tick.test|"
+        rig.server.intercept = { if (it.line() == "GET /config.js") settings("u1") else null }
+        rig.repo.refresh()
+        assertEquals("u1", rig.accounts.load()!!.userId)
+        assertEquals(sams, rig.accounts.browserOwner())
+        for ((way, login) in ways) {
+            val phone = Rig(Rig.ACCOUNT.copy(userId = ""))
+            phone.accounts.browser = "https://tick.test|"
+            phone.doors("u1")
+            val doors = phone.server.intercept
+            phone.server.intercept = { if (it.line() == "GET /config.js" && it.headers["Authorization"] == "Bearer tick_test") settings("u1") else doors?.invoke(it) }
+            assertTrue(way, login(phone.repo, "https://tick.test") is LoginResult.Ok)
+            assertEquals(way, sams, phone.accounts.browserOwner())
+        }
+    }
+
+    @Test fun `somebody else logs in, or nobody can say whether it is the same person - they are over`() = runBlocking {
+        for ((way, login) in ways) {
+            val rig = Rig().used()
+            rig.accounts.browser = sams
+            rig.doors("u2")
+            login(rig.repo, "https://tick.test")
+            assertEquals("$way: only asked", sams, rig.accounts.browserOwner())
+            assertTrue(way, rig.repo.loginAnyway(2) is LoginResult.Ok)
+            assertEquals(way, null, rig.accounts.browserOwner())
+
+            val unknown = Rig(Rig.ACCOUNT.copy(userId = ""))
+            unknown.accounts.browser = "https://tick.test|"
+            unknown.server.token = "tick_gone"
+            unknown.doors("u2")
+            assertTrue(way, login(unknown.repo, "https://tick.test") is LoginResult.Ok)
+            assertEquals(way, null, unknown.accounts.browserOwner())
+        }
+    }
+
+    @Test fun `once logged out they are over for good, however that went and whoever logs in after it`() = runBlocking {
+        val outs = linkedMapOf<String, suspend (Rig) -> Unit>(
+            "logged out" to { it.repo.logout(agreed = 9) },
+            "without a connection" to { it.server.offline = true; it.repo.logout(agreed = 9); it.server.offline = false },
+            "ended by the server" to { it.server.intercept = { refusal(401, "err.unauthorized") }; it.repo.refresh() },
+        )
+        for ((how, out) in outs) {
+            val rig = Rig().used()
+            rig.accounts.browser = sams
+            out(rig)
+            assertEquals(how, null, rig.accounts.load())
+            assertEquals(how, null, rig.accounts.browserOwner())
+            rig.doors("u1")
+            assertTrue(how, rig.repo.loginWithPassword("https://tick.test", "sam@example.com", "secret") is LoginResult.Ok)
+            assertEquals("$how, and the same person again", null, rig.accounts.browserOwner())
+        }
+    }
 }

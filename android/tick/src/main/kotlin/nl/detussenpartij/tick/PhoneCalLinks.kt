@@ -5,7 +5,12 @@ import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,6 +48,21 @@ internal object PhoneCalLinks {
 
     /** What did not work is tried again by itself at most this often. */
     private const val AGAIN_MS = 14 * 60_000L
+
+    private val ownRounds = MutableStateFlow(0)
+    private val rounds = MutableStateFlow(0)
+
+    /** Goes up when the server said that other calendars are of this login than before: time to compare again. */
+    val ownChanges: StateFlow<Int> = ownRounds.asStateFlow()
+
+    /** Goes up when something else is remembered or [ownChanges] does: what [known] says may be different. */
+    val changes: StateFlow<Int> = rounds.asStateFlow()
+
+    /** See [ownChanges]; from [Prefs]. */
+    fun ownChanged() {
+        ownRounds.update { it + 1 }
+        rounds.update { it + 1 }
+    }
 
     /** One change of what is remembered at a time. */
     private val lock = Mutex()
@@ -108,12 +128,18 @@ internal object PhoneCalLinks {
         val phone = if (onlyKnown && memory(c).links.isEmpty()) null else phone(c, zone)
         val plan = lock.withLock {
             val before = memory(c)
-            LinkPlan.of(before, facts(c, repo, now, phone)).also { if (it.memory != before) Prefs.setPhoneCalsLinks(c, it.memory.text()) }
+            LinkPlan.of(before, facts(c, repo, now, phone)).also {
+                if (it.memory != before) {
+                    Prefs.setPhoneCalsLinks(c, it.memory.text())
+                    rounds.update { n -> n + 1 }
+                }
+            }
         }
         // Unlinked on the page Linked calendars, by somebody who wanted this phone to take over: it does, now.
+        // To the end, also when the screen looks anew meanwhile: sending alone makes it do that ([ownChanges]).
         val cal = plan.takeNow
-        if (cal == null || !use(c, cal)) plan
-        else {
+        if (cal == null) plan else withContext(NonCancellable) {
+            if (!use(c, cal)) return@withContext plan
             PhoneCal.sync(c)
             repo.calendars.refresh()
             lock.withLock { LinkPlan.of(memory(c), facts(c, repo, now, phone)) }
@@ -145,6 +171,17 @@ internal object PhoneCalLinks {
 
     /** "Leave it" for a calendar that fell away: it is an ordinary calendar again. */
     suspend fun forget(context: Context, cal: String) = change(context) { it.copy(links = it.links - cal, waiting = null) }
+
+    /**
+     * "No longer from this phone": unticks [cal], in one step with forgetting that this phone would take it over, so
+     * nothing ticks it again by itself. The other one stays. Sending it is up to the caller ([LegacyPhone.sendPhoneCals]).
+     */
+    suspend fun leave(context: Context, cal: String) = ours(context) { c ->
+        lock.withLock {
+            val memory = memory(c)
+            Prefs.setPhoneCalsAndLinks(c, PhoneCalPlan.join(ticked(c) - cal), memory.copy(taking = memory.taking?.takeIf { it.cal != cal }, waiting = memory.waiting?.takeIf { it.cal != cal }).text())
+        }
+    }
 
     /** Somebody goes to unlink [link] on the page Linked calendars, for this phone to take [cal] over. */
     suspend fun waitFor(context: Context, cal: String, link: CalendarLink, now: Long) = change(context) { it.copy(waiting = LinkMemory.Waiting(cal, link.feed, now)) }

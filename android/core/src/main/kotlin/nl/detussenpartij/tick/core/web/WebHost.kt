@@ -441,15 +441,19 @@ object WebHost {
     /** Set while the page host may hold something of the account (a cookie, the pages' storage). */
     const val USED = "used"
 
+    /** Set from the moment a [wipe] is asked for until it is done. */
+    const val OWED = "owed"
+
     // The page hosts that exist now (one at most, in practice).
     private val live = AtomicInteger(0)
 
     /**
      * Reads [PREFS] for whoever needs it on the main thread later: Android keeps a file it read once. For the start of
-     * the app, on a background thread.
+     * the app, on a background thread. A [wipe] that was asked for and did not get its turn is done now.
      */
     fun ahead(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(USED)
+        // The app was ended before the main thread came to an earlier [wipe].
+        if (context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(OWED, false)) wipe(context)
     }
 
     /** A page host is being made: from now on there may be something of the account in it, so the next [wipe] has work. */
@@ -478,10 +482,14 @@ object WebHost {
     fun wipe(context: Context, clear: Runnable? = null) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(USED, false)) return
-        if (live.get() == 0) prefs.edit().remove(USED).apply()
-        val run = clear ?: Runnable { clearAll(app) }
-        if (Looper.myLooper() == Looper.getMainLooper()) run.run() else Handler(Looper.getMainLooper()).post(run)
+        if (!prefs.getBoolean(USED, false) && !prefs.getBoolean(OWED, false)) return
+        val main = Looper.myLooper() == Looper.getMainLooper()
+        prefs.edit().putBoolean(OWED, true).apply { if (live.get() == 0) remove(USED) }.run { if (main) apply() else commit() }
+        val run = Runnable {
+            (clear ?: Runnable { clearAll(app) }).run()
+            prefs.edit().remove(OWED).apply()
+        }
+        if (main) run.run() else Handler(Looper.getMainLooper()).post(run)
     }
 
     /**

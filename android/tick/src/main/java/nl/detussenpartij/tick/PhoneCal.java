@@ -152,9 +152,10 @@ final class PhoneCal {
                 // Tegelijk een nieuw vinkje gezet, of opnieuw ingelogd (de server kent ze onder de oude sleutel)? Dan niet
                 // overschrijven; de volgende ronde stuurt dat.
                 if (key.equals(Prefs.token(c)) && Prefs.phoneCals(c).equals(PhoneCalPlan.join(selected))) Prefs.setPhoneCals(c, PhoneCalPlan.join(keep), false);
-                if (key.equals(Prefs.token(c))) Prefs.setPhoneCalsOwn(c, PhoneCalPlan.own(res.body));
                 Prefs.setPhoneCalsOffSent(c, false);
                 Prefs.setPhoneCalsSent(c, System.currentTimeMillis());
+                // Na het moment: LinkPlan ziet daaraan dat een lijst van de server ouder is dan dit antwoord.
+                if (key.equals(Prefs.token(c))) Prefs.setPhoneCalsOwn(c, PhoneCalPlan.own(res.body));
                 return key.equals(Prefs.token(c)) ? known : null;
             } catch (ReadException e) {
                 // Niets gestuurd: Tick houdt wat hij had, en de vinkjes blijven staan.

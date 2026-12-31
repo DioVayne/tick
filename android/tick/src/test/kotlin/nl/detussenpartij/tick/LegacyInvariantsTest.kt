@@ -173,4 +173,14 @@ class LegacyInvariantsTest {
         assertFalse(Geo.active(app))
         assertEquals("off", DeviceStatus.location(app))
     }
+
+    /** After a return the app before this one takes away what it knows of when somebody else logs in there; the rest is for the takeover. */
+    @Test fun `what only this app keeps of an account is exactly what the old app does not know`() {
+        val old = java.io.File("../app/src/main/java/nl/detussenpartij/tick/Prefs.java").readText()
+        val ours = (LegacyInvariants.WIPED + LegacyInvariants.WIDGET_WIPED + LegacyInvariants.PHONE_WIPED + LegacyInvariants.OLD_WIPED).toSet() - "nextLeft"
+        assertEquals(LegacyInvariants.OWN_WIPED.toSet(), ours.filterNot { "\"$it\"" in old }.toSet())
+        prefs.edit().apply { for (key in ours + "quickDraft") putString(key, "x") }.commit()
+        Prefs.wipeOwnData(app)
+        assertEquals("what is the next person's already", ours + "quickDraft" - LegacyInvariants.OWN_WIPED.toSet(), prefs.all.keys)
+    }
 }
