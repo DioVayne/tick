@@ -782,6 +782,8 @@ nat.phonecal_taken
 nat.phonecal_take_not_sent
 nat.phonecal_take_later
 nat.phonecal_take_awake
+nat.phonecal_leave_last
+nat.phonecal_leave_not_asked
 nat.phonecal_take_refused
 nat.phonecal_notice_apart_one
 nat.phonecal_notice_apart_many

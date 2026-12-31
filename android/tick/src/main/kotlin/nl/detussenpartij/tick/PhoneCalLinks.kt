@@ -175,12 +175,30 @@ internal object PhoneCalLinks {
     /**
      * "No longer from this phone": unticks [cal], in one step with forgetting that this phone would take it over, so
      * nothing ticks it again by itself. The other one stays. Sending it is up to the caller ([LegacyPhone.sendPhoneCals]).
+     *
+     * Only when the server says at this very moment that the other one, [feed], is there: what the page shows may be a
+     * few minutes old, and when the other app was just removed this phone's one is the last.
      */
-    suspend fun leave(context: Context, cal: String) = ours(context) { c ->
+    suspend fun leave(context: Context, repo: TickRepository, cal: String, feed: String): Left = ours(context) { c ->
+        if (repo.calendars.refresh() != CalendarLoad.OK) return@ours Left.NOT_ASKED
+        if (repo.calendars.linked.first().list.orEmpty().none { it.id == feed }) return@ours Left.LAST
         lock.withLock {
             val memory = memory(c)
             Prefs.setPhoneCalsAndLinks(c, PhoneCalPlan.join(ticked(c) - cal), memory.copy(taking = memory.taking?.takeIf { it.cal != cal }, waiting = memory.waiting?.takeIf { it.cal != cal }).text())
         }
+        Left.DONE
+    }
+
+    /** How "No longer from this phone" went. */
+    enum class Left {
+        /** This phone's one is unticked, and the other one is there. */
+        DONE,
+
+        /** The other one is gone already, so this one stays. */
+        LAST,
+
+        /** The server could not be asked; nothing changed. */
+        NOT_ASKED,
     }
 
     /** Somebody goes to unlink [link] on the page Linked calendars, for this phone to take [cal] over. */

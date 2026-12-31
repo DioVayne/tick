@@ -161,7 +161,13 @@ internal fun PhoneCalSettings() {
 
     // There twice: this phone's one goes, the other one stays.
     fun leave(id: String) = send {
-        PhoneCalLinks.leave(context, id)
+        val link = plan?.rows?.get(id) ?: return@send
+        val left = PhoneCalLinks.leave(context, repo, id, link.feed)
+        if (left != PhoneCalLinks.Left.DONE) {
+            val name = context.nameOf(link.name)
+            Tell.show(context.applicationContext, context.getString(if (left == PhoneCalLinks.Left.LAST) R.string.nat_phonecal_leave_last else R.string.nat_phonecal_leave_not_asked, name), ok = left == PhoneCalLinks.Left.LAST)
+            return@send
+        }
         state = LegacyPhone.phoneCalState(context)
         LegacyPhone.sendPhoneCals(context)
         calendars.refresh()

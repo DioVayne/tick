@@ -1115,6 +1115,10 @@
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_take_awake">%1$s komt nog binnen via %2$s. Er is niets veranderd.</string>
     <!-- {calendar} -->
+    <string name="nat_phonecal_leave_last">%1$s staat nu nog maar één keer in Tick, van deze telefoon. Er is niets veranderd.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_leave_not_asked">Tick is nu niet te bereiken. %1$s blijft zoals het is.</string>
+    <!-- {calendar} -->
     <string name="nat_phonecal_take_refused">Deze telefoon stuurt %1$s nu, maar de andere kon niet weg. Hij staat dubbel tot je die ontkoppelt.</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_notice_apart_one">1 afspraak van %1$s staat niet in Tick.</string>

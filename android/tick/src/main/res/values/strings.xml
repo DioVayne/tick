@@ -1115,6 +1115,10 @@
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_take_awake">%1$s is still coming in through %2$s. Nothing changed.</string>
     <!-- {calendar} -->
+    <string name="nat_phonecal_leave_last">%1$s is in Tick only once now, from this phone. Nothing changed.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_leave_not_asked">Tick could not be reached. %1$s stays as it is.</string>
+    <!-- {calendar} -->
     <string name="nat_phonecal_take_refused">This phone sends %1$s now, but the other one could not be removed. It is in Tick twice until you unlink it.</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_notice_apart_one">1 appointment of %1$s is not in Tick.</string>
