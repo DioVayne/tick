@@ -7,6 +7,7 @@ import { pairApi, redeem } from './pair';
 import { moveApi, moveInApi, moveOut } from './move';
 import { authorize, type Auth, boundKey, clearCookie, COOKIE, dummyVerify, endSession, hasPassword, passwordOk, sessionCookie, sessionStillCurrent } from './auth';
 import { assetLinks } from './assetlinks';
+import { appMapAssets, appMapPage } from './appmap';
 import { contactEmail, deleteAccountPage, loginAssets, loginPage, privacyPage, termsPage } from './login';
 import { confirmPassword } from './confirm';
 import { badRequest, errorBody, HttpError } from './errors';
@@ -14,7 +15,7 @@ import { normLocale, translate } from '../public/i18n.js';
 import { cleanLocation, cleanPlace, locColumns, locFromRow, moreSpots, type Place } from './location';
 import { repeatColumns, repeatFromRow, todayDefaultIso } from './repeat';
 import { nextOccurrence } from '../public/repeat.js';
-import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, type InstallPrefs, type Prefs, userSettingRows, zoneOf } from './prefs';
+import { installPrefsFrom, loadInstallPrefs, loadUserPrefs, requestLocale, headerLocale, type InstallPrefs, type Prefs, userSettingRows, zoneOf } from './prefs';
 import { findLoginUser, getUser, touchLastSeen, type User } from './users';
 import { inZone, localToUtcIso, type Zone } from './time';
 import { alreadyTicked, clientTime, dropOlder, groupsIn, type Op, parseOp, stampSql, stampTime, unchangedSql } from './fieldtime';
@@ -253,6 +254,7 @@ app.get('/api/hello', async (c) => c.json({
   signup: openSignup(c.env),
   forgot: mailEnabled(c.env),
   demo: demoAllowed(c.env) && (await demoSettings(c.env.DB)).on,
+  openMap: true, // Q-130: deze Tick heeft de kaart zonder inlog (/app-map)
 }));
 app.get('/.well-known/assetlinks.json', (c) => c.json(assetLinks(c.env.ANDROID_PACKAGE, c.env.ANDROID_CERT_SHA256)));
 app.get('/login', async (c) => {
@@ -272,11 +274,13 @@ for (const [path, lang] of [['/terms', 'en'], ['/voorwaarden', 'nl']] as const) 
     return c.html(termsPage(lang, new URL(c.req.url).host, contactEmail(c.env.ADMIN_CONTACT), op));
   });
 }
+// Q-130, zonder inlog: de kaart van de native app (src/appmap.ts). Het adres telt niet mee en een cookie wordt niet gelezen.
+app.get('/app-map', (c) => c.html(appMapPage(headerLocale(c.req.raw, c.get('install').defaultLocale)), 200, { 'cache-control': 'no-cache', vary: 'Accept-Language' }));
 app.route('/', linkPages);
 app.route('/', forgotPages);
 app.route('/', signupPages);
 app.route('/', demoPages);
-for (const path of loginAssets) app.get(path, asset);
+for (const path of [...loginAssets, ...appMapAssets]) app.get(path, asset);
 
 app.post('/login', async (c) => {
   // Per IP; de binding telt per Cloudflare-locatie, wat voor brute force ruim genoeg is.
