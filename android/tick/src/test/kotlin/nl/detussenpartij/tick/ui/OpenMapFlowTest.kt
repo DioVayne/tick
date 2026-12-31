@@ -251,6 +251,21 @@ class OpenMapFlowTest {
         }
     }
 
+    /** What an older Tick really does with an address it does not know, for somebody without a session: on to `/login`. */
+    @Test fun `a Tick that sends the app on to its login page has the map no more, and is asked once`() {
+        val old = tick()
+        asked = 0
+        chooser(old) {
+            hello = """{"app":"tick"}"""
+            val view = checkNotNull(web)
+            assertTrue("it is not followed", checkNotNull(shadowOf(view).webViewClient).shouldOverrideUrlLoading(view, main("$base/login")))
+            settle()
+            assertEquals(1, asked)
+            assertTrue(all().toString(), has(s(R.string.nat_place_map_login)))
+            assertNull(web)
+        }
+    }
+
     @Test fun `a page that does not work is said, whatever went wrong, and the Tick is only asked when it is not there`() {
         val wrong = listOf<Pair<Int, AppStage.() -> Unit>>(
             // The Tick says it has the page, and it is not there.
