@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.detussenpartij.tick.core.data.featureOn
 import nl.detussenpartij.tick.core.data.LocalFeatures
@@ -129,8 +128,8 @@ internal fun placesLine(): SettingsLine {
     val context = LocalContext.current
     val places = LocalRepository.current.places
     val count by places.count.collectAsStateWithLifecycle(null)
-    // Nobody opened the list on this phone yet: ask, once.
-    LaunchedEffect(places) { if (places.count.first() == null) places.load() }
+    // What the phone has shows at once; asked anew each time this screen opens, because a place can come or go elsewhere.
+    LaunchedEffect(places) { places.load() }
     val allowed = PlacesFlow.missing(context, placesState(rememberPageRights())) == null
     val on = placesOn()
     val n = count ?: return SettingsLine.Unknown
