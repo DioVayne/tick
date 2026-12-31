@@ -93,7 +93,7 @@ class SessionGuardTest {
             known("only that something changed, not what", "ComposerState.count", "PhoneCalLinks.ownRounds", "PhoneCalLinks.rounds")
             known("the password being typed, before there is a login; goes when the login ends or is called off", "LoginScreen.secret")
             known("holds the uploads per repository; each batch is pinned to its login", "AttachHub.hubs")
-            known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
+            known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "PlacesFeature.watching")
             known("by the mark they are of, see Errand.Mine and TriggerWishes", "Errand.running", "Errand.shown", "HaTriggerLine.wishes", "PhoneCalSettings.counts", "TidySettings.now")
             known("pinned to its login, and only taken over by a popup that kept its key for the same person", "QuickAddActivity.lastAdding")
             known("only the names of notifications and when they came or went, to know when the summary of the group can go; never shown", "Ringing.fresh", "Ringing.gone")

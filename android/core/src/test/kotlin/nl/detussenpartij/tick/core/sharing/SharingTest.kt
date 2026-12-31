@@ -536,7 +536,9 @@ class SharingTest {
         rig.transport.clear()
         assertTrue(rig.repo.sharing.invite("a", "to" to "Alex") is Invited.Failed)
         assertTrue("the refusal says so", known())
-        assertEquals(listOf("POST /api/shares", "GET /api/config", "GET /config.js"), rig.transport.lines())
+        assertEquals("POST /api/shares", rig.transport.lines().first())
+        // With the settings the app asks for the map without a login, as long as the Tick has none (OpenMap); all at once, in any order.
+        assertEquals(listOf("GET /api/config", "GET /api/hello", "GET /config.js"), rig.transport.lines().drop(1).sorted())
         rig.transport.clear()
         rig.repo.sharing.invite("a", "to" to "Alex")
         assertEquals("known by now: nothing extra", listOf("POST /api/shares"), rig.transport.lines())

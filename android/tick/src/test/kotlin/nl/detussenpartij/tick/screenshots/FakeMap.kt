@@ -61,7 +61,7 @@ internal class FakeMap(var phase: PlaceMapPhase = PlaceMapPhase.SHOWN) : PlaceMa
 
     override suspend fun pin(): MapPin = pin
 
-    /** The map is there while [work] runs; with [repo] only while that has one for its login, as the app does (`WebPagesFeature`). */
+    /** The map is there while [work] runs; with [repo] only while that has one for its login, as the app does (`PlacesFeature`). */
     fun use(repo: TickRepository? = null, work: () -> Unit) {
         val before = PlaceMap.screen
         val draw: @Composable (PlaceMapControl, Modifier) -> Unit = { control, modifier ->

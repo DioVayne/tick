@@ -233,6 +233,83 @@ class PublicWebClient(
     }
 }
 
+/** What the page host of the map without a login tells the map around it. Always called on the main thread. */
+interface OpenMapEvents {
+    /** The page is on the screen; its map may still be on its way. */
+    fun shown()
+
+    /** This Tick does not have the page: it said so, or sent the app somewhere else (an older Tick: to its login). */
+    fun missing()
+
+    /** The page could not be loaded. [offline]: there was no answer at all. */
+    fun failed(offline: Boolean)
+
+    /** The process that draws the page died. */
+    fun crashed()
+}
+
+/**
+ * The rules of the page host of the map without a login, as a [WebViewClient]: [WebAddress.mapTarget] decides, when the
+ * page asks to go somewhere and again when a load really starts. The strictest of the three: one address loads and
+ * nothing else, in the page itself and in a frame. The Tick's own login page is not a way back to anything here, it is
+ * refused like the rest.
+ */
+class MapWebClient(
+    private val base: String,
+    private val events: OpenMapEvents,
+    private val openExternal: (String) -> Unit,
+) : WebViewClient() {
+
+    /** As in [TickWebClient]. */
+    private var opened = false
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url?.toString().orEmpty()
+        val target = WebAddress.mapTarget(base, url)
+        if (request.isForMainFrame) when {
+            target == MapTarget.OWN -> return false
+            // The page did not come: the Tick sent the app on to another one.
+            !opened -> events.missing()
+            // Only what somebody tapped: no script of the page and no redirect opens the browser.
+            target == MapTarget.EXTERNAL && request.hasGesture() && !request.isRedirect -> openExternal(url)
+        }
+        return true
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        if (WebAddress.mapTarget(base, url.orEmpty()) == MapTarget.OWN) {
+            opened = true
+        } else {
+            view.stopLoading()
+            events.missing()
+        }
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String?) {
+        if (WebAddress.mapTarget(base, url.orEmpty()) == MapTarget.OWN) events.shown()
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError?) {
+        if (request.isForMainFrame) events.failed(offline = true)
+    }
+
+    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+        if (!request.isForMainFrame) return
+        if (errorResponse.statusCode >= 500) events.failed(offline = false) else events.missing()
+    }
+
+    @SuppressLint("WebViewClientOnReceivedSslError")
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        if (ownCertificate(base, error, opened)) events.failed(offline = false)
+    }
+
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+        events.crashed()
+        return true
+    }
+}
+
 /** The page host's settings and what it keeps on the phone. */
 object WebHost {
     /**
