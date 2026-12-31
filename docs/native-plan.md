@@ -312,6 +312,7 @@ The owner decided on 2026-12-28: until the switch-over only real faults are repa
 - Seen while making the pictures: "Save as favorite" also shows for a place that is a favourite already; in a shared list your own ticked-off task has your name where open ones say "You"; the list "All" is empty for some seconds right after logging in.
 
 **After the switch-over: rare and without loss**
+- **The circle on the map without a login has no name for a screen reader on an old WebView** (2026-12-31, seen in the accessibility tree of Android 12 with WebView 91; on Android 16 TalkBack does not stop at it). In `public/appmap.js`, once the circle is on the map: `circle.getElement().ownerSVGElement.setAttribute('aria-hidden', 'true')`.
 - A person who declines an invitation can be asked once more when the app was ended just after the server took it (needs a server change).
 - A request the phone gave up on can still reach the server just after something was withdrawn: the task shows it after the next sync.
 - A name is refused once in the first hour after a Tick was opened for everybody.
