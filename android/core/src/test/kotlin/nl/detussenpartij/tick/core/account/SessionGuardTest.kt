@@ -90,7 +90,7 @@ class SessionGuardTest {
         val KNOWN: Map<String, String> = buildMap {
             fun known(why: String, vararg names: String) = names.forEach { put(it, why) }
             known("kept with the mark it is of, see ComposerDrafts", "ComposerState.kept", "ComposerState.held")
-            known("only that something changed, not what", "ComposerState.count")
+            known("only that something changed, not what", "ComposerState.count", "PhoneCalLinks.ownRounds", "PhoneCalLinks.rounds")
             known("the password being typed, before there is a login; goes when the login ends or is called off", "LoginScreen.secret")
             known("holds the uploads per repository; each batch is pinned to its login", "AttachHub.hubs")
             known("follows the store, which is emptied with the login; what it starts is pinned", "LegacyLocation.watching", "LegacyWidget.watching", "WebPagesFeature.watching")
