@@ -1216,9 +1216,9 @@
     <string name="nat_web_relogin_note">What you changed on this phone is sent first.</string>
     <string name="nat_web_relogin_button">Log in again</string>
     <string name="nat_web_file_again">The page was opened again while you were choosing. Choose the file once more.</string>
-    <string name="nat_again_card">Log in once more. Then your background photo and the settings of your account work in this app too.</string>
-    <string name="nat_again_card_map">The map for choosing a place comes back as well.</string>
-    <string name="nat_again_card_rest">Everything else works already, and nothing on this phone is lost.</string>
+    <string name="nat_again_card">Sign in once more for your background photo and the settings of your account.</string>
+    <string name="nat_again_card_map">It also brings back the map for choosing a place.</string>
+    <string name="nat_again_card_rest">Everything else works, and nothing on this phone is lost.</string>
     <string name="nat_again_later">Later</string>
     <string name="add_share">Do it together with…</string>
     <string name="add_share_set">Together with</string>

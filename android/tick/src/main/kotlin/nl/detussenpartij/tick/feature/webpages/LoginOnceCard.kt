@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +90,8 @@ internal fun LoginOnceContent(map: Boolean, onLogin: () -> Unit, onLater: () -> 
         accept = stringResource(R.string.login_submit),
         decline = stringResource(R.string.nat_again_later),
         busy = false,
+        // Three sentences: on a phone the buttons go under them.
+        minText = 360.dp,
         onAccept = onLogin,
         onDecline = onLater,
     )

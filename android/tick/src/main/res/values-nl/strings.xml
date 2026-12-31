@@ -1216,9 +1216,9 @@
     <string name="nat_web_relogin_note">Wat je op deze telefoon gewijzigd hebt, wordt eerst verstuurd.</string>
     <string name="nat_web_relogin_button">Opnieuw inloggen</string>
     <string name="nat_web_file_again">De pagina is opnieuw geopend terwijl je koos. Kies het bestand nog een keer.</string>
-    <string name="nat_again_card">Log nog één keer in. Dan werken je achtergrondfoto en de instellingen van je account ook in deze app.</string>
+    <string name="nat_again_card">Log nog één keer in voor je achtergrondfoto en de instellingen van je account.</string>
     <string name="nat_again_card_map">Ook de kaart om een plek te kiezen is er dan weer.</string>
-    <string name="nat_again_card_rest">Al het andere werkt al, en op deze telefoon gaat niets verloren.</string>
+    <string name="nat_again_card_rest">Al het andere werkt, en op deze telefoon gaat niets verloren.</string>
     <string name="nat_again_later">Later</string>
     <string name="add_share">Samen doen met…</string>
     <string name="add_share_set">Samen met</string>
