@@ -32,6 +32,9 @@ class OnPhone(val id: String, val name: String, val entries: List<Entry>?, val c
  * - **At least [MIN_DAYS] days** can be compared. How far a calendar in Tick goes depends on when it last came in, and
  *   both sides are cut off at a number of appointments: only what lies before all of those ends counts.
  * - **One to one.** When two calendars on the phone are equal to one in Tick, it is the one with the same name or none.
+ *
+ * That is for leaving a calendar out. For one that this phone **sends already** it is the other way around: nothing is
+ * left out by saying that it may be there twice, and the person decides. So there [likely] asks for much less.
  */
 object SameCalendar {
     /** With the same name: so many titles that stand there once. */
@@ -48,6 +51,12 @@ object SameCalendar {
 
     /** So many appointments of one calendar go to the server (`MAX_EVENTS`). */
     const val MAX_ENTRIES = 500
+
+    /** [likely]: so many appointments in both, when the other one is not of an app on this phone. */
+    const val LIKELY_ELSEWHERE = 3
+
+    /** Both have this many appointments and hardly any in common: only the name is the same ([Likely.apart]). */
+    const val ENOUGH = 5
 
     private const val DAY = 86_400_000L
     private const val MAX_TITLE = 200
@@ -111,12 +120,71 @@ object SameCalendar {
     }
 
     /** Which calendar in Tick each of [phone] is, of the calendars [others]; one that is not certain is left out. */
-    fun match(phone: List<OnPhone>, others: List<LinkedCalendar>, linked: LinkedCalendars, now: Long): Map<String, LinkedCalendar> {
+    fun match(phone: List<OnPhone>, others: List<LinkedCalendar>, linked: LinkedCalendars, now: Long): Map<String, LinkedCalendar> =
+        // In Tick more than once already: the one that came in last.
+        matches(phone, others, linked, now).mapValues { (_, all) -> all.maxBy { it.newest } }
+
+    /** As [match], with every one of [others] that a calendar is. */
+    fun matches(phone: List<OnPhone>, others: List<LinkedCalendar>, linked: LinkedCalendars, now: Long): Map<String, List<LinkedCalendar>> {
         val pairs = others.flatMap { other ->
             val equal = phone.filter { same(it, other, linked, now) }
             (if (equal.size == 1) equal else equal.filter { sameName(it, other) }.takeIf { it.size == 1 }.orEmpty()).map { it.id to other }
         }
-        // In Tick more than once already: the one that came in last.
-        return pairs.groupBy({ it.first }, { it.second }).mapValues { (_, all) -> all.maxBy { it.newest } }
+        return pairs.groupBy({ it.first }, { it.second })
+    }
+
+    /**
+     * A calendar this phone sends is most likely [other] too.
+     *
+     * @property missing so many of its appointments are not in [other], as far as that can be seen.
+     * @property apart the name is the same and hardly anything else is.
+     */
+    class Likely(val other: LinkedCalendar, val missing: Int, val apart: Boolean)
+
+    /**
+     * Which of [others] each calendar that this phone sends is most likely as well, the best first. [own] has them as the
+     * server keeps them, so nothing of the phone is read for this. One of these is enough:
+     *
+     * - the same name, from another app on this phone ([device]), one to one: also with nothing in it;
+     * - the same name (or it was certain once: [known]), and most of the appointments are in both. When a name is there more
+     *   than once ([namesakes], or among [own] or [others]) this is the only way, and one that fits two calendars equally
+     *   well is of neither.
+     */
+    fun likely(own: Map<String, LinkedCalendar>, others: List<LinkedCalendar>, linked: LinkedCalendars, now: Long, device: String, namesakes: Set<String>, known: Map<String, String>): Map<String, List<Likely>> {
+        class Claim(val cal: String, val byName: Boolean, val shared: Int, val likely: Likely)
+
+        val claims = own.flatMap { (cal, mine) ->
+            val here = OnPhone(cal, mine.name, linked.events[mine.id].orEmpty().map(::entry))
+            others.mapNotNull { other ->
+                val named = sameName(here, other)
+                if (!named && known[cal] != other.id) return@mapNotNull null
+                val span = span(here, other, linked, now)
+                val a = span?.of(here.entries.orEmpty()).orEmpty()
+                val b = span?.of(linked.events[other.id].orEmpty().map(::entry)).orEmpty()
+                val shared = a.entries.sumOf { (entry, n) -> minOf(n, b[entry] ?: 0) }
+                val (mineAll, theirsAll) = a.values.sum() to b.values.sum()
+                val once = cal !in namesakes && own.values.count { it.name == mine.name } == 1 &&
+                    others.count { it.name == other.name && it.device == other.device && it.host == other.host } == 1
+                val byName = named && other.device == device && once
+                val mostly = shared * 2 > maxOf(mineAll, theirsAll) && shared >= if (other.device == device) 1 else LIKELY_ELSEWHERE
+                if (!byName && !mostly) return@mapNotNull null
+                val apart = mineAll >= ENOUGH && theirsAll >= ENOUGH && shared * 5 < minOf(mineAll, theirsAll)
+                Claim(cal, byName, shared, Likely(other, mineAll - shared, apart))
+            }
+        }
+        return claims.groupBy { it.likely.other.id }.values.flatMap { all ->
+            val best = all.filter { it.byName }.ifEmpty { all.maxOf { it.shared }.let { most -> all.filter { it.shared == most } } }
+            best.takeIf { it.size == 1 }.orEmpty()
+        }.sortedWith(compareByDescending<Claim> { it.likely.other.device == device }.thenBy { it.likely.apart }.thenByDescending { it.likely.other.newest })
+            .groupBy({ it.cal }, { it.likely })
+    }
+
+    /**
+     * For a calendar of [phone] that is not sent and not recognised: the one of [others] with the same name from another
+     * app on this phone ([device]), one to one. No proof of anything, so only a word next to an ordinary switch.
+     */
+    fun sameNameHere(cal: OnPhone, phone: List<OnPhone>, others: List<LinkedCalendar>, device: String): LinkedCalendar? {
+        val named = others.filter { it.device == device && sameName(cal, it) }
+        return named.singleOrNull()?.takeIf { other -> phone.count { sameName(it, other) } == 1 }
     }
 }

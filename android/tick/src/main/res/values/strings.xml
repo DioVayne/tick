@@ -1044,9 +1044,9 @@
     <string name="nat_phonecal_status_off">Turn on a calendar to use it in Tick.</string>
     <string name="nat_phonecal_status_waiting">Not sent yet; that happens at the next refresh.</string>
     <!-- {n}, {when} -->
-    <string name="nat_phonecal_status_on_one">%1$s calendar in Tick · last sent %2$s</string>
+    <string name="nat_phonecal_status_on_one">%1$s from this phone, last sent %2$s</string>
     <!-- {n}, {when} -->
-    <string name="nat_phonecal_status_on_many">%1$s calendars in Tick · last sent %2$s</string>
+    <string name="nat_phonecal_status_on_many">%1$s from this phone, last sent %2$s</string>
     <string name="nat_phonecal_error_permission">Tick may not read your calendar anymore. Tap above to allow it again.</string>
     <!-- {reason} -->
     <string name="nat_phonecal_error_send">Sending did not work: %1$s. Tick tries again at the next refresh.</string>
@@ -1055,7 +1055,7 @@
     <!-- {device} -->
     <string name="nat_phonecal_via_app">another Tick app on %1$s</string>
     <!-- {host} -->
-    <string name="nat_phonecal_via_host">%1$s (linked by address)</string>
+    <string name="nat_phonecal_via_host">%1$s (calendar address)</string>
     <!-- {via} -->
     <string name="nat_phonecal_in">Already in Tick through %1$s</string>
     <string name="nat_phonecal_in_status_one">1 calendar is already in Tick</string>
@@ -1071,6 +1071,17 @@
     <string name="nat_phonecal_missing_many">%1$s appointments on this phone are not in Tick</string>
     <!-- {via} -->
     <string name="nat_phonecal_twice">In Tick twice, also through %1$s</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_likely">Probably in Tick twice, also through %1$s</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_twice_name">Tick has another calendar with this name, through %1$s. The appointments are different.</string>
+    <!-- {calendar} -->
+    <string name="nat_phonecal_twice_ask">Is %1$s in Tick twice?</string>
+    <string name="nat_phonecal_only_here_one">1 appointment comes only from this phone</string>
+    <!-- {n} -->
+    <string name="nat_phonecal_only_here_many">%1$s appointments come only from this phone</string>
+    <!-- {via} -->
+    <string name="nat_phonecal_maybe">May already be in Tick through %1$s</string>
     <string name="nat_phonecal_take_failed">Removing the other one did not work</string>
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_gone">%1$s came in through %2$s and is no longer in Tick.</string>
@@ -1083,13 +1094,13 @@
     <!-- {via}, {when} -->
     <string name="nat_phonecal_in_text">Its appointments come in through %1$s, last on %2$s. This phone does not send them again, or everything would show twice.</string>
     <!-- {when} -->
-    <string name="nat_phonecal_from">If nothing comes from there any more, this phone can take over from %1$s. Sooner? Then unlink it under Linked calendars and choose here to use this phone.</string>
+    <string name="nat_phonecal_from">If nothing comes from there any more, this phone can take over from %1$s. Sooner? Then unlink it under All calendars in Tick and choose here to use this phone.</string>
     <string name="nat_phonecal_also">Use this phone as well</string>
     <!-- {calendar} -->
     <string name="nat_phonecal_twice_title">%1$s is in Tick twice</string>
     <!-- {via} -->
     <string name="nat_phonecal_twice_text">Its appointments come from this phone and through %1$s.</string>
-    <string name="nat_phonecal_remove">Remove from this phone</string>
+    <string name="nat_phonecal_remove">No longer from this phone</string>
     <!-- {calendar}, {via} -->
     <string name="nat_phonecal_page_text">On the next page, unlink %1$s (%2$s). Then come back here: this phone takes over at once. That way nothing is there twice and nothing gets lost.</string>
     <!-- {calendar}, {n}, {via} -->
@@ -1783,7 +1794,7 @@
     <string name="nat_places_refused_text">Location notifications only come when your phone allows this.</string>
     <string name="nat_places_off">Off. You get no notification at your places.</string>
     <string name="nat_counter">Counter at Today</string>
-    <string name="nat_linked_cal">Linked calendars</string>
+    <string name="nat_linked_cal">All calendars in Tick</string>
     <string name="nat_linked_cal_note">Colors, busy or free, add new ones</string>
     <string name="nat_now_off">Off</string>
     <string name="nat_now_notify_off">Off on this phone</string>
@@ -1821,10 +1832,10 @@
     <string name="nat_head_app">The app</string>
     <!-- {time} -->
     <string name="nat_now_overdue">Overdue tasks at %1$s</string>
-    <string name="nat_now_cal_none">None linked</string>
-    <string name="nat_now_cal_one">1 linked</string>
+    <string name="nat_now_cal_none">No calendars yet</string>
+    <string name="nat_now_cal_one">1 calendar</string>
     <!-- {n} -->
-    <string name="nat_now_cal_many">%1$s linked</string>
+    <string name="nat_now_cal_many">%1$s calendars</string>
     <string name="nat_now_week_mon">Week starts on Monday</string>
     <string name="nat_now_week_sun">Week starts on Sunday</string>
     <string name="nat_no_notice">Is a notification not coming?</string>
@@ -1954,8 +1965,8 @@
     <string name="nat_find_quickadd">new task add share shortcut window add another one after this several tasks stay</string>
     <string name="nat_find_voice">microphone voice dictate speech talk record</string>
     <string name="nat_find_widget">home screen homescreen use tasks</string>
-    <string name="nat_find_phonecal">google samsung outlook appointments busy link calendar</string>
-    <string name="nat_find_web_calendar">calendar calendars color colour blocking info busy free partner name ical ics google outlook icloud appointments url colors and or link a with its address</string>
+    <string name="nat_find_phonecal">google samsung outlook appointments busy link linked linking calendar twice double</string>
+    <string name="nat_find_web_calendar">calendar calendars color colour blocking info busy free partner name ical ics google outlook icloud appointments url colors and or link a with its address linked linking</string>
     <string name="nat_find_week">monday sunday first day</string>
     <string name="nat_find_day_reset">new day night midnight expired</string>
     <string name="nat_find_timezone">clock country travel abroad hours</string>

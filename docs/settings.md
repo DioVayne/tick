@@ -73,7 +73,7 @@ The Android app has a version of its own, under **Settings › Help › About Ti
 - **GitHub version:** **Settings › Help › Check for updates** compares your app with the newest release on GitHub. Is there a newer one, then **Download** gets it; install it over the old app and your tasks stay. See [Android](android.md#getting-it).
 
 ## In the Android app
-The app has a page per subject. The line under each name says how it stands now, for example *Overdue tasks at 09:00* or *2 linked*.
+The app has a page per subject. The line under each name says how it stands now, for example *Overdue tasks at 09:00* or *2 calendars*. A calendar that is in Tick twice counts once.
 
 | Page | What is in it |
 |---|---|
@@ -81,7 +81,7 @@ The app has a page per subject. The line under each name says how it stands now,
 | **Display** | Theme, text size, color theme, space between tasks, background photo, language |
 | **Notifications** | Overdue tasks, reminder without a time, *Counter at Today*, a test notification, *Is a notification not coming?*, *Use notifications* |
 | **Places** | *Use location notifications*, your places, on time on the road, driving mode, the log of location notifications |
-| **Calendars** | Calendars on this phone, and *Linked calendars*: colors, blocking or informational, linking one with its address |
+| **Calendars** | Calendars on this phone, and *All calendars in Tick*: colors, blocking or informational, linking one with its address |
 | **Tasks** | When you tick off, *Tidy up* (tap the words for the days and the lists), *Keep Quick add open* |
 | **AI features** (when your Tick has them) | A switch for each AI feature, and how much of today's AI budget is used |
 | **Widget** | *Use the widget*, *Add the widget*, and the settings of each widget |
@@ -90,7 +90,7 @@ The app has a page per subject. The line under each name says how it stands now,
 | **Advanced** | Home Assistant, keys and webhook, turning features on or off, managing this Tick (administrator) |
 | **Help** | Help, What's new, the version of the app, app updates (GitHub version) |
 
-What this Tick or this version of the app does not have is not there either. At the bottom of a page, next to the **ⓘ**, stands whether something counts on this phone only or on all your devices. Pages that come from your Tick, such as *Name, email and password*, *Import and backup* and *Linked calendars*, open inside the app and need a connection. If one asks you to log in again, do that once in the app. *Manage this Tick* opens in your browser.
+What this Tick or this version of the app does not have is not there either. At the bottom of a page, next to the **ⓘ**, stands whether something counts on this phone only or on all your devices. Pages that come from your Tick, such as *Name, email and password*, *Import and backup* and *All calendars in Tick*, open inside the app and need a connection. If one asks you to log in again, do that once in the app. *Manage this Tick* opens in your browser.
 
 **Find a setting**, at the top, searches all pages at once. Type a word, for example *dark* or *battery*; an everyday word, a small typing mistake or the name a setting had before works too. Tap a result and the app opens that page, at that setting. Something you switched off yourself is found as well.
 

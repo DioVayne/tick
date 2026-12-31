@@ -92,8 +92,10 @@ internal fun PhoneCalSettings() {
         onPauseOrDispose { asking.cancel() }
     }
 
-    // Another answer of the server, or other ticks: compared again, off the main thread.
-    LaunchedEffect(linked, state) {
+    // Another answer of the server (also about which calendars are this phone's), or other ticks: compared again, off the
+    // main thread.
+    val own by PhoneCalLinks.ownChanges.collectAsStateWithLifecycle()
+    LaunchedEffect(linked, state, own) {
         val before = state ?: return@LaunchedEffect
         if (linked == null) return@LaunchedEffect
         plan = PhoneCalLinks.check(context, repo, clock())
@@ -153,8 +155,16 @@ internal fun PhoneCalSettings() {
     fun forget(id: String) {
         lasting.launch {
             PhoneCalLinks.forget(context, id)
-            plan = PhoneCalLinks.known(context, repo, clock())
+            plan = PhoneCalLinks.check(context, repo, clock())
         }
+    }
+
+    // There twice: this phone's one goes, the other one stays.
+    fun leave(id: String) = send {
+        PhoneCalLinks.leave(context, id)
+        state = LegacyPhone.phoneCalState(context)
+        LegacyPhone.sendPhoneCals(context)
+        calendars.refresh()
     }
 
     // The page to unlink on; a Tick without pages for the app has none.
@@ -174,6 +184,7 @@ internal fun PhoneCalSettings() {
             }
         },
         onForget = ::forget,
+        onLeave = ::leave,
         onPage = page,
     )
 
@@ -258,6 +269,7 @@ internal fun PhoneCalSettingsContent(
     onOpen: (id: String) -> Unit = {},
     onTake: (id: String, link: CalendarLink) -> Unit = { _, _ -> },
     onForget: (id: String) -> Unit = {},
+    onLeave: (id: String) -> Unit = {},
     onPage: (() -> Unit)? = null,
 ) {
     when {
@@ -265,7 +277,7 @@ internal fun PhoneCalSettingsContent(
         state.unread -> Unit // the line under it says so
         state.rows.isEmpty() -> FactRow(stringResource(R.string.nat_phonecal_none))
         else -> for (row in state.rows) key(row.id) {
-            CalendarRow(row, plan?.rows?.get(row.id), { onToggle(row.id, it) }, { onOpen(row.id) }, { onTake(row.id, it) }, { onForget(row.id) })
+            CalendarRow(row, plan?.rows?.get(row.id), plan?.maybe?.get(row.id), { onToggle(row.id, it) }, { onOpen(row.id) }, { onTake(row.id, it) }, { onForget(row.id) }, { onLeave(row.id) })
         }
     }
     // What went silent and is none of the calendars above: only said, never removed by itself.
