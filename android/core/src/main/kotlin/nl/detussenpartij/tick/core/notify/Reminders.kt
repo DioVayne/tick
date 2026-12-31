@@ -267,9 +267,12 @@ class Reminders(
      * The data of an account went from the phone: every notification of the app goes, whatever the switch of the
      * reminders says, and nothing rings any more. What was shown is forgotten too, unless the same person may come
      * back ([mayReturn]): then a reminder that was shown does not come again.
+     *
+     * [taken] (`SyncHooks.Wiped`): somebody else is there already. Only what this app showed goes; the others are of the
+     * app before this one and of the browser.
      */
-    fun wiped(mayReturn: Boolean) {
-        board.cancelAll()
+    fun wiped(mayReturn: Boolean, taken: Boolean = false) {
+        if (taken) board.active().filterNot { it.browser }.forEach(board::remove) else board.cancelAll()
         alarm.set(null)
         if (!mayReturn) ledger.replace(emptyMap())
     }

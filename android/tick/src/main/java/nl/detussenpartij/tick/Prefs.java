@@ -78,19 +78,31 @@ final class Prefs {
                 // Widget en snel toevoegen: wat net is afgevinkt, het concept en (van een
                 // oudere versie) de agenda zijn van het account. Het
                 // uiterlijk van de widgets en "hierna nog een" horen bij het toestel en blijven.
-                .remove("pending").remove("pendingRemind").remove("pendingShown").remove("pendingLine").remove("agenda")
+                .remove("pending").remove("pendingRemind").remove("pendingLine").remove("agenda")
                 .remove("lastSync")
                 // Agenda's van deze telefoon (PhoneCal): de vinkjes zijn van het account.
-                .remove("phoneCalsSent").remove("phoneCalsError").remove("phoneCalsOffSent")
-                .remove("phoneCalsOwn").remove("phoneCalsLinks").remove("phoneCalsLogin");
+                .remove("phoneCalsSent").remove("phoneCalsError");
         // Wat de app van voor de overstap van het account bewaarde (docs/switch-over.md); er is er geen, dan doet dit niets.
         for (String key : LegacyInvariants.OLD_WIPED) e.remove(key);
-        if (!mayReturn) {
-            e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty").remove("voiceKept");
-            File[] spoken = voiceDir(c).listFiles();
-            if (spoken != null) for (File f : spoken) f.delete();
-        }
+        if (!mayReturn) e.remove("quickDraft").remove("phoneCals").remove("phoneCalsDirty");
+        wipe(c, e, mayReturn);
+    }
+
+    /**
+     * Van wipeAccountData alleen wat de app van voor de overstap niet kent, en dus niet wist als daar iemand anders
+     * inlogt. Voor de overname na zo'n terugkeer: al het andere in dit bestand is dan al van de nieuwe persoon.
+     */
+    static synchronized void wipeOwnData(Context c) {
+        wipe(c, sp(c).edit(), false);
+    }
+
+    /** Voegt bij e wat alleen deze app kent, en wist het. */
+    private static void wipe(Context c, SharedPreferences.Editor e, boolean mayReturn) {
+        for (String key : LegacyInvariants.OWN_WIPED) if (!mayReturn || !key.equals("voiceKept")) e.remove(key);
         e.commit();
+        if (mayReturn) return;
+        File[] spoken = voiceDir(c).listFiles();
+        if (spoken != null) for (File f : spoken) f.delete();
     }
 
     /*

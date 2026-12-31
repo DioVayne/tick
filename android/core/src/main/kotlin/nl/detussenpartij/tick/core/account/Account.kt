@@ -3,6 +3,7 @@ package nl.detussenpartij.tick.core.account
 import android.content.Context
 import android.content.SharedPreferences
 import java.net.URI
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -145,7 +146,9 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         val base = base()
         val token = prefs.getString(TOKEN, "").orEmpty().trim()
         if (base.isEmpty() || token.isEmpty()) return null
-        return Account(base, token, prefs.getString(USER_ID, "").orEmpty(), prefs.getString(KEY_KIND, "").orEmpty())
+        // The app before this one stores another key without knowing the kind (a return to it): then it is not of this key.
+        val kind = prefs.getString(KEY_KIND, "").orEmpty().takeIf { prefs.getString(KIND_OF, null).let { of -> of == null || of == print(token) } }
+        return Account(base, token, prefs.getString(USER_ID, "").orEmpty(), kind.orEmpty())
     }
 
     // One way of writing the address, whatever an older version or the build stored: it says whose the data is.
@@ -156,7 +159,7 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
         val browser = Owner.browser(browserOwner(), account)
         prefs.edit().putString(BASE, account.base).putString(TOKEN, account.token.trim()).putString(USER_ID, account.userId)
             .apply { if (browser == null) remove(BROWSER) else putString(BROWSER, browser) }
-            .apply { if (account.kind.isEmpty()) remove(KEY_KIND) else putString(KEY_KIND, account.kind) }
+            .apply { if (account.kind.isEmpty()) remove(KEY_KIND).remove(KIND_OF) else putString(KEY_KIND, account.kind).putString(KIND_OF, print(account.token.trim())) }
             .commit()
     }
 
@@ -165,8 +168,10 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
     }
 
     override fun clearLogin() {
-        prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).remove(BROWSER).commit()
+        prefs.edit().remove(TOKEN).remove(USER_ID).remove(KEY_KIND).remove(KIND_OF).remove(BROWSER).commit()
     }
+
+    private fun print(token: String) = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
     override fun browserOwner(): String? = prefs.all[BROWSER] as? String
 
@@ -182,6 +187,9 @@ class PrefsAccountStore(context: Context, private val defaultBase: String = "") 
 
         /** The kind of the key ([Account.kind]); absent for a key without one. */
         const val KEY_KIND = "keyKind"
+
+        /** Which key that kind is of: a few bytes of its hash. Absent: stored by an earlier version. */
+        const val KIND_OF = "keyKindOf"
 
         /** [AccountStore.browserOwner]. */
         const val BROWSER = "nextBrowser"

@@ -12,7 +12,7 @@ Paths are under `android/app/src/main/java/nl/detussenpartij/tick/` unless they 
 
 | Key (line) | What it is | In the native app |
 |---|---|---|
-| `base` (26), `token` (52), `userId` (61) | the login | The same (`PrefsAccountStore`): the phone stays linked. The key is not of the kind `app`, see [open points](#5-open-points) |
+| `base` (26), `token` (52), `userId` (61) | the login | The same (`PrefsAccountStore`): the phone stays linked. What kind of key it is, `keyKind`, only counts for the key it was stored with (`keyKindOf`): after a return there may be another one. The key is not of the kind `app`, see [open points](#5-open-points) |
 | `cache` (176), `lastSync` (272) | the open tasks and when they were fetched | Takeover: the first list, before the first sync |
 | `outbox` (316) | changes that wait: `done`, `reopen`, `create` | Takeover: into the new outbox, in order, with their own ids and times |
 | `pending` (300) | ticks of the widget: task and moment | The same key for the row that stays struck through; takeover: a tick that was sent but not fetched yet is done in the first list too |
@@ -93,7 +93,8 @@ There is no database, and nothing about the theme or the language in the app.
 - **Ended half-way:** before the transaction is done nothing of it is there and the next start does it all; after it, only the rest is done again. The old data is only read, until the takeover is certain.
 - **Reminders of before** the takeover are written down as shown before the first task is in the database, so none of them rings a second time. One the phone did not know yet (made after the last refresh of the current app) does not ring either when the server had sent it before the takeover.
 - **Broken data** is left out per task and per change; the rest goes on. A tick whose text cannot be read is still sent as a tick.
-- **Somebody else** used the current app in between: nothing of the person before stays.
+- **Somebody else** used the current app in between (a return, another login there, and forward again): nothing of the person before stays. The current app only takes away what it knows itself, so the takeover does what every other end of a login does (`TickCore.cleaned`: `WebHost.wipe`, `Reminders.wiped`, `SyncHooks.accountWiped`, and the push keys), with `Wiped.taken`: of the file `tick` only the keys the current app does not have go (`Prefs.wipeOwnData`), and places, widgets, calendars and login stay, because those are the new person's already. It comes before the transaction, so an app that is ended half-way does it again.
+- **Nobody** is logged in any more after such a return: the tasks and everything else go as after a login the server ended. Only changes that were not sent stay, for the same person; somebody else who logs in is asked about them first.
 - **It is not a flag but a mark** of whose data and which queue it was. After a return to the current app (section 4) and a second update, it takes over again, and only what is new.
 - **The walk** ("Set up this phone") comes once after the update, only with the steps this phone still misses. On Android 14 and later that is at least "Alarms & reminders". Nothing missing: no walk.
 

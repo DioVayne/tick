@@ -49,13 +49,17 @@ object SyncHooks {
      * @property mayReturn the server ended the login, nobody chose to: the same person may log in again and then finds
      *   what was not sent yet. What the person typed or chose here (a draft, which calendars go along) stays for that;
      *   it goes when somebody else logs in, which is said with another round of the hooks.
+     * @property taken found at the takeover from the app before this one (`core/takeover`): somebody else logged in there
+     *   after a return to it. Only what this app itself kept is of the person before. What both apps use (the file `tick`,
+     *   the places at Android, the widgets) that app emptied itself, and it is the new person's already: it stays.
      */
-    class Wiped(val mayReturn: Boolean)
+    class Wiped(val mayReturn: Boolean, val taken: Boolean = false)
 
     /**
      * The data of an account has just been removed from the phone: logout, a key the server no longer takes, or
      * another login. What a feature keeps about that account (and what it registered with the system for it) must go
-     * too; [Wiped] says how it went. Called on a background thread.
+     * too; [Wiped] says how it went. Called on a background thread; it may be the one that is opening the database, so
+     * a hook does not wait for a task or another answer of the store, nor for a thread that does.
      */
     val accountWiped = CopyOnWriteArrayList<Wiped.(Context) -> Unit>()
 
@@ -83,8 +87,8 @@ object SyncHooks {
 
     fun runAppFront(context: Context) = now(appFront) { it(context) }
 
-    fun runAccountWiped(context: Context, mayReturn: Boolean = false) {
-        val how = Wiped(mayReturn)
+    fun runAccountWiped(context: Context, mayReturn: Boolean = false, taken: Boolean = false) {
+        val how = Wiped(mayReturn, taken)
         now(accountWiped) { it(how, context) }
     }
 

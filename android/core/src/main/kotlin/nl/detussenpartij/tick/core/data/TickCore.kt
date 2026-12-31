@@ -77,7 +77,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
     private val sessions = Sessions(accounts)
 
     /** Only in the build that comes in the place of the app before it (docs/switch-over.md): what that one kept. */
-    private val takeOver = if (setup.takesOver) TakeOver(app, account = { accounts.load() }) else null
+    private val takeOver = if (setup.takesOver) TakeOver(app, account = { accounts.load() }, clean = { pushKeys.clear(); cleaned(it.mayReturn, it.taken) }) else null
 
     // The takeover is part of opening the database: whatever reads a task first in this process waits for it.
     private val store = RoomStore { TickDatabase.open(app).also { db -> takeOver?.into(RoomStore { db }) } }
@@ -99,12 +99,7 @@ class TickCore private constructor(context: Context, setup: Setup) {
         login = login,
         scope = scope,
         onAccount = { loggedIn -> if (loggedIn) SyncJobs.schedulePeriodic(app) else SyncJobs.cancel(app) },
-        // The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
-        onWiped = { mayReturn ->
-            WebHost.wipe(app)
-            this@TickCore.reminders.wiped(mayReturn)
-            SyncHooks.runAccountWiped(app, mayReturn)
-        },
+        onWiped = { mayReturn -> cleaned(mayReturn, taken = false) },
         onRenewed = {
             // A page session belongs to the key it was made with.
             WebHost.wipe(app)
@@ -124,6 +119,16 @@ class TickCore private constructor(context: Context, setup: Setup) {
         },
         pushKeys = pushKeys,
     )
+
+    /**
+     * What is kept of an account outside the database goes: the one place, for a logout, another login and the takeover.
+     * The page host of `core/web` first (its cookie and storage belong to the account), then what features added.
+     */
+    private fun cleaned(mayReturn: Boolean, taken: Boolean) {
+        WebHost.wipe(app)
+        reminders.wiped(mayReturn, taken)
+        SyncHooks.runAccountWiped(app, mayReturn, taken)
+    }
 
     /** "What's new" seen, on the account too: the dot is gone on every device once the news was read on one. */
     private val news = AccountNews(repository.settings, sessions, scope)

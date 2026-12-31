@@ -421,4 +421,73 @@ class TakeOverTest {
         start(at = now + 120_000).first.titles()
         assertEquals("https://tick.test|u1", whose)
     }
+
+    // ---------- somebody else after a return ----------
+
+    private val alex = Account("https://tick.test", "tick_alex", "u2")
+    private val cleaned = ArrayList<String>()
+
+    /** As [start], and what is cleaned up outside the database is written down; [then] is done in it. */
+    private fun startCleaning(account: Account?, then: () -> Unit = {}): RoomStore {
+        val takeOver = TakeOver(app, { account }, clean = { cleaned += "mayReturn ${it.mayReturn}, taken ${it.taken}, ${PrefsReminderLedger(app).all().size} shown"; then() }) { now + 60_000 }
+        return RoomStore { TickDatabase.open(app).also { db -> takeOver.into(RoomStore { db }) } }.also { open += it }
+    }
+
+    @Test fun `somebody else after a return - what this app kept goes first, by the way every login ends, and again when the app was ended in between`() {
+        old()
+        start().first.titles()
+        put("outbox" to "[${create(fresh, "Of Alex too", now)}]", "cache" to "[${task(uuid(50), "title" to str("Of Alex"), "remind_at" to str(IsoTime.format(now - 60_000)))}]", "lastSync" to now + 1, "keyKind" to "app")
+        startCleaning(alex) { error("ended here") }.see { tx ->
+            assertEquals("still whose it was: the next start does it again", "https://tick.test|u1", tx.meta(Meta.OWNER))
+        }
+        val store = startCleaning(alex)
+        assertEquals(listOf("Of Alex", "Of Alex too"), store.titles())
+        assertEquals("before anything of Alex is written down", List(2) { "mayReturn false, taken true, 0 shown" }, cleaned)
+        assertEquals("what was due for Alex does not ring again", 1, PrefsReminderLedger(app).all().size)
+        assertFalse(prefs.contains("keyKind"))
+        assertEquals("https://tick.test|u2", whose)
+        startCleaning(alex).titles()
+        assertEquals("once", 2, cleaned.size)
+    }
+
+    @Test fun `the same person after a return keeps everything, also with a login that does not say whose it is`() {
+        for (again in listOf(sam, sam.copy(token = "tick_new"), sam.copy(token = "tick_new", userId = ""))) {
+            old()
+            val name = "same-${again.hashCode()}.db"
+            start(name).first.work { tx -> tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = a, at = now, body = """{"title":"Rye bread"}""")) }
+            put("cache" to JsonArray(home()).toString(), "outbox" to "[${done(b, now)}]", "lastSync" to now + 1)
+            val takeOver = TakeOver(app, { again }, clean = { cleaned += "cleaned" }) { now + 60_000 }
+            val store = RoomStore { TickDatabase.open(app, name).also { db -> takeOver.into(RoomStore { db }) } }.also { open += it }
+            assertEquals(listOf("Bins", "Rye bread"), store.titles())
+            assertEquals(2, store.see { it.ops() }.size)
+            prefs.edit().clear().commit()
+        }
+        assertEquals(emptyList<String>(), cleaned)
+    }
+
+    @Test fun `logged out in the old app after a return - nothing is left to see, and only what was not sent waits for the same person`() {
+        old()
+        start().first.work { tx -> tx.addOp(OutboxOp(type = OpType.UPDATE, taskId = a, at = now, body = """{"title":"Rye bread"}""")) }
+        // As the old app does it: `Prefs.setToken(c, "")` and `wipeAccountData`.
+        put("cache" to "[]", "token" to "", "userId" to "")
+        prefs.edit().remove("outbox").commit()
+        val store = startCleaning(null)
+        assertEquals(emptyList<String>(), store.see { tx -> tx.allTasks().map { it.title } })
+        assertNull(store.see { it.meta(Meta.LAST_SYNC) })
+        assertEquals("https://tick.test|u1", store.see { it.meta(Meta.OWNER) })
+        assertEquals(1, store.see { it.ops() }.size)
+        assertEquals(1, cleaned.size)
+        assertTrue(cleaned.single(), cleaned.single().startsWith("mayReturn true, taken false"))
+        assertNull(whose)
+        startCleaning(null).titles()
+        assertEquals("once", 1, cleaned.size)
+    }
+
+    @Test fun `a login that ended in this app is not taken for one the old app ended`() {
+        old()
+        start().first.titles()
+        prefs.edit().remove("token").commit()
+        startCleaning(null).titles()
+        assertEquals(emptyList<String>(), cleaned)
+    }
 }

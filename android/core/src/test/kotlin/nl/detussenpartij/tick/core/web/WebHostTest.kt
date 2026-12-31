@@ -209,4 +209,19 @@ class WebHostTest {
         assertTrue(plain, "r.theme='light'" in plain && "localStorage.removeItem('tick.palette')" in plain)
         for (palette in TickPalettes.all) for (colors in listOf(palette.light, palette.dark)) assertEquals(palette.id, TickPalettes.of(colors).id)
     }
+
+    @Test fun `a wipe the main thread never came to is done at the next start`() {
+        open()
+        close()
+        val cookies = CookieManager.getInstance()
+        cookies.setCookie(base, "tick_session=abc")
+        kotlin.concurrent.thread { WebHost.wipe(context) }.join()
+        assertTrue("asked for, and the app was ended here", prefs.getBoolean(WebHost.OWED, false))
+        shadowOf(android.os.Looper.getMainLooper()).let { it.pause(); android.os.Handler(android.os.Looper.getMainLooper()).removeCallbacksAndMessages(null) }
+        assertTrue(cookies.hasCookies())
+        WebHost.ahead(context)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(cookies.hasCookies())
+        assertEquals(emptySet<String>(), prefs.all.keys)
+    }
 }

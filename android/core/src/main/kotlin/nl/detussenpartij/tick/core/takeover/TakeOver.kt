@@ -43,6 +43,11 @@ import java.time.Instant
 internal class TakeOver(
     context: Context,
     private val account: () -> Account?,
+    /**
+     * What is kept of an account outside the database goes, as at every other end of a login ([SyncHooks.accountWiped]).
+     * Runs on the thread that is opening the database: nothing in it may wait for a task.
+     */
+    private val clean: (SyncHooks.Wiped) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val app = context.applicationContext
@@ -78,6 +83,7 @@ internal class TakeOver(
         val outbox = OldApp.text(prefs, OldApp.OUTBOX)
         val cache = OldApp.text(prefs, OldApp.CACHE)
         val who = account()
+        if (who == null) leftBehind(store)
         if (who == null || (outbox == null && cache == null)) {
             // Logged out in the old app, or it never fetched anything, or this app is the first one on this phone: at
             // most its jobs and its channel are left (and a goodbye, see Farewells).
@@ -97,13 +103,38 @@ internal class TakeOver(
         }
         val now = clock()
         val tasks = OldApp.tasks(cache)
+        // This app was here before, with somebody else. Before the database: that says whose it is, so an app that is ended
+        // in between does it again. And before anything of the new person is written down.
+        val other = Owner.whose(store.now { tx -> tx.meta(Meta.OWNER) }, who) == Owner.Whose.OTHER
+        if (other) {
+            clean(SyncHooks.Wiped(mayReturn = false, taken = true))
+            // Of the key of the person before; the app before this one does not know it.
+            prefs.edit().remove(PrefsAccountStore.KEY_KIND).remove(PrefsAccountStore.KIND_OF).commit()
+        }
         seen(tasks, now)
         val taken = store.now { tx ->
             // Ended after this step the last time: only the rest is to be done.
-            OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark in marks } ?: fill(tx, who, tasks, outbox, left, mark, now)
+            OldApp.Left.of(tx.meta(Meta.TAKEN))?.takeIf { it.mark in marks } ?: run {
+                if (other) store.clear()
+                fill(tx, who, tasks, outbox, left, mark, now)
+            }
         }
         rest(taken, who)
         return true
+    }
+
+    /**
+     * This app was here before, and in the old one that person logged out, or the server ended the login there. That app
+     * leaves an empty key (`Prefs.setToken`), this one leaves none. What this app has goes as after a login the server
+     * ended: nothing is shown or kept but the changes that were not sent (a return does not send all of them, and nobody
+     * was asked about them). The same person finds those again; anybody else is asked first.
+     */
+    private fun leftBehind(store: RoomStore) {
+        if ((prefs.all[PrefsAccountStore.TOKEN] as? String)?.isBlank() != true) return
+        if (store.now { tx -> tx.meta(Meta.LAST_SYNC) == null && tx.allTasks().isEmpty() }) return
+        clean(SyncHooks.Wiped(mayReturn = true))
+        prefs.edit().remove(PrefsAccountStore.BROWSER).commit()
+        store.now { store.clearButUnsent() }
     }
 
     /**
@@ -115,13 +146,6 @@ internal class TakeOver(
     )
 
     private fun fill(tx: StoreTx, who: Account, tasks: List<Task>, outbox: String?, left: OldApp.Left?, mark: String, now: Long): OldApp.Left {
-        if (Owner.whose(tx.meta(Meta.OWNER), who) == Owner.Whose.OTHER) {
-            // This app was here before, with somebody else: nothing of that person stays.
-            tx.allTasks().forEach { tx.removeTask(it.id) }
-            tx.ops().forEach { tx.removeOp(it.seq) }
-            tx.replaceLists(emptyList())
-            for (key in ALL_META) tx.setMeta(key, null)
-        }
         val items = OldApp.items(outbox, now)
         // This app was here before: a change it left in the old queue and that is no longer there was sent (or dropped)
         // by the old app. The others keep their place, so a change to a new task still goes after the task itself.
@@ -183,11 +207,5 @@ internal class TakeOver(
 
     private companion object {
         const val TAG = "TickTakeOver"
-
-        /** Everything an account keeps in the key/value table. */
-        val ALL_META = listOf(
-            Meta.DEVICE, Meta.LAST_SYNC, Meta.FIRST_SYNC, Meta.CONFIG, Meta.CONFIG_AT, Meta.WEB_CONFIG, Meta.ZONE, Meta.LIST_TAKEN, Meta.FIRST_USE,
-            Meta.STEPS, Meta.RESYNC, Meta.PUSH, Meta.DRAFT, Meta.LATER, Meta.LATER_REFUSED, Meta.TAKEN,
-        )
     }
 }
