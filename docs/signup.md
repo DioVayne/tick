@@ -4,8 +4,10 @@ Some Ticks are open to everyone, like the Tick behind the Android app in Google 
 
 ## Creating an account
 1. Open Tick. The welcome screen shows the Tick logo, **Sign in** and **Create account**.
-2. Tap **Create account** and fill in your name, email address and a password (at least 8 characters). By creating an account you agree to the [terms of service](terms.md); the screen links to them and to the privacy page.
+2. Tap **Create account** and fill in your name, email address and a password (at least 8 characters), twice: if the two differ, Tick says so under the second field and sends nothing. By creating an account you agree to the [terms of service](terms.md); the screen links to them and to the privacy page.
 3. You are in Tick straight away. Your Inbox has one task, **Welcome to Tick 👋**, with short subtasks that explain the main features (a date in your text, notifications, repeating, lists, sharing, places, Tidy up, undo). Tick them off as you try them, or delete the task when you know your way around. It is in the language of your phone or browser at that moment.
+
+**Seeing your password:** every password field in Tick has an eye button on the right. Tap it to show what you typed, tap again to hide it. Tick hides it again when you send the form, so your browser or password manager can still save it. The same goes for choosing a new password through **Forgot password?**, an invitation link, or **⚙ Settings → Account**: you type the new password twice.
 
 Already have an account with that email address? Tick says so, with links to sign in and to **Forgot password?**.
 

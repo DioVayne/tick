@@ -13,6 +13,7 @@ const open = (path: string, headers: Record<string, string> = {}) => call(path, 
 /** Alles in public/ dat zonder inlog te laden is. Komt hier iets bij, dan is dat een bewuste keuze. */
 const OPEN = [
   '/accountlink.js', '/demo.js', '/forgot.js', '/icon.svg', '/login.css', '/login.js', '/next.js', '/signup.js', '/theme.js',
+  '/pwreveal.js', // Q-132: het oogje bij het wachtwoord, ook op de inlogpagina's
   '/appmap.css', '/appmap.js', '/leaflet.css', '/leaflet.js',
 ].sort();
 const PUBLIC = Object.keys(import.meta.glob('../public/**/*')).map((p) => p.replace('../public', ''));

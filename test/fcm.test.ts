@@ -249,8 +249,10 @@ describe('FCM: token melden en afmelden', () => {
     await post('a');
     await post('b');
     expect((await rows()).map((r) => [r.token, r.key_id])).toEqual([[token('a'), 'env-api'], [token('b'), 'env-api']]);
-    for (let i = 0; i < MAX_FCM_TOKENS; i++) await addToken(ADMIN_ID, `vol-${String(i).padStart(2, '0')}`, 'nl', `2027-01-01T00:00:${String(i).padStart(2, '0')}.000Z`);
-    await post('c'); // schrijft niets nieuws weg dat ouder is dan de tien van 2027, en ruimt de oudste op
+    // Tien tokens van over een jaar (ten opzichte van de echte klok, geen vast jaar: dat werd vanzelf verleden tijd).
+    const later = Date.now() + 365 * 86_400_000;
+    for (let i = 0; i < MAX_FCM_TOKENS; i++) await addToken(ADMIN_ID, `vol-${String(i).padStart(2, '0')}`, 'nl', new Date(later + i * 1000).toISOString());
+    await post('c'); // schrijft niets nieuws weg dat ouder is dan de tien van later, en ruimt de oudste op
     const left = await rows();
     expect(left).toHaveLength(MAX_FCM_TOKENS);
     expect(left.map((r) => r.token)).not.toContain(token('a'));

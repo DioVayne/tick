@@ -8,6 +8,7 @@
 
 /** Nieuwste eerst; hooguit MAX_ITEMS zinnen per versie (test/whatsnew.test.ts controleert dat). @type {{ date: string, items: NewsItem[] }[]} */
 export const NEWS = [
+  { date: '2027-01-01', items: ['news.20270101.password'] },
   { date: '2026-12-28', items: ['news.20261228.android', 'news.20261228.tidy_desc', 'news.20261228.undo_again', { key: 'news.20261228.share_email', when: (c) => !!c.openSignup }] },
   { date: '2026-12-27', items: ['news.20261227.android', 'news.20261227.logout', { key: 'news.20261227.clock', when: (c) => !!c.calendarFeeds }, 'news.20261227.old_browser'] },
   { date: '2026-12-26', items: ['news.20261226.android', 'news.20261226.safe', 'news.20261226.keeps', 'news.20261226.sharing'] },

@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+import { conceal, reveal } from './pwreveal.js';
 import { el } from './render.js';
 
 /**
@@ -48,7 +50,7 @@ export function askPassword({ title, text, label, confirm, cancel, run, message 
   return new Promise((resolve) => {
     let settled = false;
     let busy = false;
-    const input = /** @type {HTMLInputElement} */ (el('input', { type: 'password', autocomplete: 'current-password', required: true }));
+    const input = /** @type {HTMLInputElement} */ (el('input', { type: 'password', id: 'dialog-pw', autocomplete: 'current-password', required: true }));
     const error = el('p', { class: 'dialog-error', role: 'alert' });
     const finish = (value) => {
       if (settled) return;
@@ -65,6 +67,7 @@ export function askPassword({ title, text, label, confirm, cancel, run, message 
     const submit = async (e) => {
       e.preventDefault();
       if (busy) return;
+      conceal(dialog); // versturen zet het wachtwoord weer verborgen
       if (!input.value) { input.focus(); return; }
       error.textContent = '';
       setBusy(true);
@@ -81,7 +84,9 @@ export function askPassword({ title, text, label, confirm, cancel, run, message 
     const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog', 'aria-labelledby': 'dialog-title' },
       el('h2', { id: 'dialog-title' }, title),
       el('p', {}, text),
-      el('form', { onsubmit: submit }, el('label', { class: 'set-field' }, label, input), error,
+      // Q-132: label met `for`, niet om het veld heen: dan telt de naam van het oogje niet mee in die van het veld.
+      el('form', { onsubmit: submit }, el('div', { class: 'set-field' }, el('label', { for: 'dialog-pw' }, label),
+        reveal(input, t('login.show_password'), t('login.hide_password'))), error,
         el('div', { class: 'dialog-buttons' }, ok, no))));
     dialog.addEventListener('click', (e) => { if (e.target === dialog && !busy) finish(null); });
     dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
