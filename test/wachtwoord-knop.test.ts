@@ -129,40 +129,109 @@ describe('A. het oogje laat focus en cursor staan', () => {
 });
 
 describe('C. de melding "niet hetzelfde" komt in beeld', () => {
-  it('meteen, en nog één keer als het toetsenbord daarna opengaat; daarna luistert hij niet meer', async () => {
+  /** Een sameCheck met twee verschillende wachtwoorden, met nep-klok; geeft de check, de velden en visualViewport. */
+  async function mismatch() {
+    vi.useFakeTimers();
     const vv = new El('visualViewport');
     g.visualViewport = vv;
     const { sameCheck } = await import('../public/pwreveal.js');
     const a = field('pw', 'password'); const b = field('pw2', 'password'); const msg = new El('p');
     const same = sameCheck(a as any, b as any, msg as any, 'Niet gelijk');
     a.value = 'geheim-12'; b.value = 'geheim-13';
+    return { same, a, b, msg, vv };
+  }
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('meteen, en bij elke stap van het toetsenbord opnieuw (Q-134: het komt in 3 tot 13 resizes)', async () => {
+    const { same, b, msg, vv } = await mismatch();
     expect(same()).toBe(false);
     expect(doc.activeElement).toBe(b);
+    expect(msg.textContent).toBe('Niet gelijk');
     expect(msg.scrolled).toBe(1);
     expect(vv.on.resize).toHaveLength(1);
-    await vv.fire('resize'); // het toetsenbord gaat open
-    expect(msg.scrolled).toBe(2);
+    for (let i = 1; i <= 8; i++) { // om de ~80 ms een stap, samen 0,6 s
+      vi.advanceTimersByTime(80);
+      await vv.fire('resize');
+      expect(msg.scrolled).toBe(1 + i);
+    }
+    expect(vv.on.resize).toHaveLength(1);
+    vi.advanceTimersByTime(999); // nog geen seconde stil: hij luistert nog
+    expect(vv.on.resize).toHaveLength(1);
+    vi.advanceTimersByTime(1); // een seconde stil: klaar
     expect(vv.on.resize).toHaveLength(0);
     await vv.fire('resize');
-    expect(msg.scrolled).toBe(2);
-    // Twee keer na elkaar: nooit twee luisteraars tegelijk.
-    same(); same();
-    expect(vv.on.resize).toHaveLength(1);
+    expect(msg.scrolled).toBe(9);
   });
 
-  it('geen resize binnen een seconde (een computer): de luisteraar gaat weg, de pagina springt later niet', async () => {
-    vi.useFakeTimers();
-    try {
-      const vv = new El('visualViewport');
-      g.visualViewport = vv;
-      const { sameCheck } = await import('../public/pwreveal.js');
-      const a = field('pw', 'password'); const b = field('pw2', 'password'); const msg = new El('p');
-      a.value = 'a'; b.value = 'b';
-      sameCheck(a as any, b as any, msg as any, 'x')();
-      vi.advanceTimersByTime(1000);
-      expect(vv.on.resize).toHaveLength(0);
-      expect(msg.scrolled).toBe(1);
-    } finally { vi.useRealTimers(); }
+  it('de eerste resize mag tot 3 s duren (Android start het toetsenbord nog); daarna niets meer', async () => {
+    const { same, msg, vv } = await mismatch();
+    same();
+    vi.advanceTimersByTime(1600);
+    expect(vv.on.resize).toHaveLength(1);
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(2);
+    vi.advanceTimersByTime(1000);
+    expect(vv.on.resize).toHaveLength(0);
+
+    same();
+    vi.advanceTimersByTime(2999);
+    expect(vv.on.resize).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(vv.on.resize).toHaveLength(0);
+    expect(msg.scrolled).toBe(3);
+  });
+
+  it('geen resize (een computer): na 3 s gaat de luisteraar weg, de pagina springt later niet', async () => {
+    const { same, msg, vv } = await mismatch();
+    same();
+    vi.advanceTimersByTime(3000);
+    expect(vv.on.resize).toHaveLength(0);
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(1);
+  });
+
+  it('melding weg (er wordt getypt): bij de volgende resize stopt hij zonder te scrollen', async () => {
+    const { same, a, msg, vv } = await mismatch();
+    same();
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(2);
+    await a.fire('input');
+    expect(msg.textContent).toBe('');
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(2);
+    expect(vv.on.resize).toHaveLength(0);
+  });
+
+  it('focus naar een ander veld: bij de volgende resize stopt hij zonder te scrollen', async () => {
+    const { same, a, msg, vv } = await mismatch();
+    same();
+    await vv.fire('resize');
+    a.focus();
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(2);
+    expect(vv.on.resize).toHaveLength(0);
+  });
+
+  it('een tweede keer versturen terwijl de eerste nog luistert: één luisteraar, één klok, die opnieuw 3 s wacht', async () => {
+    const { same, msg, vv } = await mismatch();
+    same();
+    await vv.fire('resize');
+    vi.advanceTimersByTime(500);
+    same();
+    expect(msg.scrolled).toBe(3);
+    expect(vv.on.resize).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(1);
+    await vv.fire('resize');
+    expect(msg.scrolled).toBe(4); // één scroll per resize, niet twee
+    vi.advanceTimersByTime(1000);
+    expect(vv.on.resize).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+    same(); same();
+    expect(vv.on.resize).toHaveLength(1);
+    vi.advanceTimersByTime(2999);
+    expect(vv.on.resize).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(vv.on.resize).toHaveLength(0);
   });
 
   it('zonder visualViewport (oude browser): alleen scrollIntoView', async () => {
