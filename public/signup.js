@@ -28,7 +28,7 @@ form.addEventListener('submit', async (e) => {
   // Via de link uit een uitnodigingsmail: de code gaat mee, zodat de uitnodiging de link volgt.
   if (document.body.dataset.join) body.join = document.body.dataset.join;
   // Uit tijdens het versturen: twee keer klikken maakt niet twee keer een account aan.
-  const button = form.querySelector('button');
+  const button = form.querySelector('button:not(.pw-eye)');
   button.disabled = true;
   const r = await fetch('/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .catch(() => null);
@@ -45,4 +45,5 @@ form.addEventListener('submit', async (e) => {
 });
 
 // Na succes blijft de knop uit (we gaan weg); komt de pagina terug uit de back-forward cache, dan weer bruikbaar.
-window.addEventListener('pageshow', () => { form.querySelector('button').disabled = false; });
+// Q-133: niet het oogje (ook een <button>, eerder in de pagina) maar de verstuurknop.
+window.addEventListener('pageshow', () => { form.querySelector('button:not(.pw-eye)').disabled = false; });

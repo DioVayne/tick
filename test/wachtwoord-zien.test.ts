@@ -85,6 +85,7 @@ class Node {
   addEventListener(name: string, fn: () => void) { (this.on[name] ??= []).push(fn); }
   fire(name: string) { for (const fn of this.on[name] ?? []) fn(); }
   focus() { this.focused++; }
+  scrollIntoView() { /* Q-133: zie test/wachtwoord-knop.test.ts */ }
   all(): Node[] { return [this, ...this.kids.flatMap((k) => k.all())]; }
   querySelectorAll(sel: string) { return this.all().filter((n) => sel === '.pw-eye' && n.className === 'pw-eye'); }
 }

@@ -1067,21 +1067,25 @@ function passwordForm() {
   // Q-132: verschillen de twee nieuwe wachtwoorden, dan een melding vlak onder het tweede veld (niet alleen een toast).
   const mismatch = el('p', { class: 'pw-err', role: 'alert' });
   const same = sameCheck(next, again, mismatch, t('set.pw_mismatch'));
+  const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'set-btn tint' }, t('set.save')));
   const form = /** @type {HTMLFormElement} */ (el('form', { class: 'set-form', hidden: true },
     pwField(t('set.pw_current'), cur), pwField(t('set.pw_new'), next), pwField(t('set.pw_again'), again, mismatch),
-    el('div', {}, el('button', { type: 'submit', class: 'set-btn tint' }, t('set.save'))),
+    el('div', {}, save),
     CONFIG.isAdmin ? el('p', { class: 'set-note' }, t('set.pw_rescue'), ' ', el('code', {}, RESCUE)) : null));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     conceal(form); // versturen zet de wachtwoorden weer verborgen
     if (next.value.length < MIN_PASSWORD) { toast(t('err.password_short', { min: MIN_PASSWORD })); return; }
     if (!same()) return;
+    // Q-133: uit tijdens het verzoek. Twee keer snel Opslaan gaf 200 en dan 401 (de eerste wijziging beëindigde de
+    // sessie van de tweede), en dan zei de laatste melding "niet ingelogd" terwijl het gelukt was.
+    save.disabled = true;
     try {
       await request('POST', '/api/account/password', { current: cur.value, next: next.value });
       form.reset();
       form.hidden = true;
       toast(t('set.pw_changed'), 'ok');
-    } catch (err) { toast(offlineText(err)); }
+    } catch (err) { toast(offlineText(err)); } finally { save.disabled = false; }
   });
   return form;
 }
