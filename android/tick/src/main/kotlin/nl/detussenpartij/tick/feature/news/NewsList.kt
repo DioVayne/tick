@@ -14,9 +14,9 @@ internal object NewsList {
     const val SHOWN = 4
 
     val versions: List<NewsVersion> = listOf(
+        NewsVersion("2027-01-01", listOf(NewsItem(R.string.news_20270101_password))),
         NewsVersion("2026-12-28", listOf(NewsItem(R.string.news_20261228_android), NewsItem(R.string.news_20261228_tidy_desc), NewsItem(R.string.news_20261228_undo_again), NewsItem(R.string.news_20261228_share_email, "openSignup"))),
         NewsVersion("2026-12-27", listOf(NewsItem(R.string.news_20261227_android), NewsItem(R.string.news_20261227_logout), NewsItem(R.string.news_20261227_clock, "calendarFeeds"), NewsItem(R.string.news_20261227_old_browser))),
         NewsVersion("2026-12-26", listOf(NewsItem(R.string.news_20261226_android), NewsItem(R.string.news_20261226_safe), NewsItem(R.string.news_20261226_keeps), NewsItem(R.string.news_20261226_sharing))),
-        NewsVersion("2026-12-25", listOf(NewsItem(R.string.news_20261225_newest))),
     )
 }
