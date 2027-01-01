@@ -1695,4 +1695,4 @@ html[data-drive] body.task-open .dback { min-height: 52px; }
   100% { opacity: 0; transform: translateY(-34px) scale(.96); }
 }
 @keyframes feest-still { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
-.demo-keep .pw-err { margin: -4px 0 8px; }
+.demo-keep .pw-err, .dialog .pw-err { margin: -4px 0 8px; color: var(--danger); font-size: .8125rem; }

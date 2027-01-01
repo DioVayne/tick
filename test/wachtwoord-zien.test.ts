@@ -33,6 +33,10 @@ describe('de pagina\'s', () => {
       }
       expect(signupPage(lang, true, join)).toContain('autocomplete="username"'); // de hint voor de wachtwoordbeheerder blijft
       expect(linkPage(lang, 'reset', false)).not.toContain('data-pw-');
+      // Reset: de zin dat je in alle browsers uitgelogd bent; niet bij uitnodigen of aanmelden.
+      const logout = translate(lang, 'link.reset_logout');
+      expect(linkPage(lang, 'reset', true)).toContain(`<p class="hint">${logout}</p>`);
+      for (const html of [linkPage(lang, 'invite', true), signupPage(lang, true), linkPage(lang, 'reset', false)]) expect(html).not.toContain(logout);
     }
     for (const name of ['signup', 'accountlink']) {
       expect(src(name)).toMatch(/if \(!same\(\)\) return;/);

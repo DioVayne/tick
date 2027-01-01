@@ -75,7 +75,8 @@ ${kind === 'invite' ? `<label for="name">${t('link.name')}</label><input type="t
 <label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required>
 ` : ''}<label for="pw">${t('login.password')}</label><input type="password" id="pw" autocomplete="new-password" required>
 ${repeatField(lang)}
-<button>${t(kind === 'invite' ? 'link.invite_submit' : 'link.reset_submit')}</button><p id="err" role="alert"></p></form>
+<button>${t(kind === 'invite' ? 'link.invite_submit' : 'link.reset_submit')}</button><p id="err" role="alert"></p>${kind === 'reset' ? `
+<p class="hint">${t('link.reset_logout')}</p>` : ''}</form>
 <script type="module" src="/accountlink.js"></script>`;
   // data-short en data-offline: meldingen voor het script in de browser, in de taal van de pagina.
   return `<!doctype html>
