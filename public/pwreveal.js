@@ -50,7 +50,23 @@ export function reveal(input, show, hide) {
     button.title = visible ? hide : show;
     button.replaceChildren(eye(visible));
   };
-  button.addEventListener('click', () => set(input.type === 'password'));
+  // Q-133: een tik op het oogje laat de focus (en het toetsenbord) in het veld: zonder preventDefault neemt de knop de
+  // focus, gaat het toetsenbord dicht en schuift de pagina (het oogje verdwijnt onder je vinger). Met toetsen (spatie,
+  // Enter op het oogje) komt er geen mousedown: dat werkt zoals altijd.
+  button.addEventListener('mousedown', (e) => e.preventDefault());
+  button.addEventListener('click', () => {
+    // Het type wisselen zet de cursor vooraan; had het veld de focus, dan zetten we hem terug waar hij stond. Pas na
+    // een setTimeout: meteen terugzetten werkt niet in WebView 91. Zonder focus blijft het veld zonder focus.
+    const focused = document.activeElement === input;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    set(input.type === 'password');
+    if (!focused || start === null || end === null) return;
+    setTimeout(() => {
+      if (document.activeElement !== input) return;
+      try { input.setSelectionRange(start, end); } catch { /* een type zonder cursor: niets terug te zetten */ }
+    }, 0);
+  });
   setters.set(button, set);
   set(false);
   if (input.parentNode) input.parentNode.replaceChild(wrap, input);
@@ -82,12 +98,27 @@ export function sameCheck(first, second, msg, text) {
   };
   first.addEventListener('input', clear);
   second.addEventListener('input', clear);
+  // Q-133: de melding in beeld, ook boven het toetsenbord. Gaat het toetsenbord pas open na de focus, dan wordt het
+  // zichtbare deel kleiner (visualViewport resize): dan nog één keer. Een seconde geen resize (een computer): niets.
+  let pending = null;
+  const show = () => {
+    msg.scrollIntoView({ block: 'nearest' });
+    const vv = globalThis.visualViewport;
+    if (!vv) return;
+    if (pending) pending();
+    const again = () => { stop(); msg.scrollIntoView({ block: 'nearest' }); };
+    const timer = setTimeout(() => stop(), 1000);
+    const stop = () => { vv.removeEventListener('resize', again); clearTimeout(timer); pending = null; };
+    vv.addEventListener('resize', again);
+    pending = stop;
+  };
   return () => {
     if (first.value === second.value) { clear(); return true; }
     msg.textContent = text;
     second.setAttribute('aria-invalid', 'true');
     second.setAttribute('aria-describedby', msg.id);
     second.focus();
+    show();
     return false;
   };
 }
