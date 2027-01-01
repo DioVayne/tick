@@ -98,17 +98,25 @@ export function sameCheck(first, second, msg, text) {
   };
   first.addEventListener('input', clear);
   second.addEventListener('input', clear);
-  // Q-133: de melding in beeld, ook boven het toetsenbord. Gaat het toetsenbord pas open na de focus, dan wordt het
-  // zichtbare deel kleiner (visualViewport resize): dan nog één keer. Een seconde geen resize (een computer): niets.
+  // Q-133/Q-134: de melding in beeld, ook boven het toetsenbord. Gaat het toetsenbord pas open na de focus, dan wordt
+  // het zichtbare deel in stappen kleiner (3 tot 13 visualViewport resizes in zo'n 0,8 s): bij elke stap opnieuw in
+  // beeld. Een seconde geen resize meer: klaar. De eerste resize mag 3 s duren (Android moet het toetsenbord soms nog
+  // starten); komt er niets (een computer), dan springt de pagina later ook niet. Melding weg of focus elders: klaar.
   let pending = null;
   const show = () => {
     msg.scrollIntoView({ block: 'nearest' });
     const vv = globalThis.visualViewport;
     if (!vv) return;
     if (pending) pending();
-    const again = () => { stop(); msg.scrollIntoView({ block: 'nearest' }); };
-    const timer = setTimeout(() => stop(), 1000);
+    let timer;
     const stop = () => { vv.removeEventListener('resize', again); clearTimeout(timer); pending = null; };
+    const again = () => {
+      if (!msg.textContent || document.activeElement !== second) { stop(); return; }
+      msg.scrollIntoView({ block: 'nearest' });
+      clearTimeout(timer);
+      timer = setTimeout(stop, 1000);
+    };
+    timer = setTimeout(stop, 3000);
     vv.addEventListener('resize', again);
     pending = stop;
   };
