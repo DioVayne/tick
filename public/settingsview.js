@@ -8,6 +8,7 @@ import { appVersion, connectApp, isInApp, logoutPhone, openPhoneCalendars, openP
 import { finish, isNative, workerReg } from './native.js';
 import { phoneCalOffer } from './applink.js';
 import { ask, askPassword } from './dialog.js';
+import { conceal, reveal as revealPw, sameCheck } from './pwreveal.js'; // reveal: hier al de naam voor een sectie openen
 import { icon } from './icons.js';
 import { dateLocale, errorText, t } from './i18n.js';
 import { logoutFlow, phoneLogout } from './logout.js';
@@ -1047,20 +1048,34 @@ async function pairPhone() {
 
 const field = (label, input) => el('label', { class: 'set-field' }, label, input);
 
+/**
+ * Q-132: een wachtwoordveld met oogje. Het label hangt met `for` aan het veld en staat er niet omheen: anders telt de
+ * naam van de knop ("Wachtwoord tonen") mee in de naam van het veld. `extra` (de plek voor een melding) komt eronder.
+ */
+let pwIds = 0;
+function pwField(label, input, extra = null) {
+  if (!input.id) input.id = `set-pw-${++pwIds}`;
+  return el('div', { class: 'set-field' }, el('label', { for: input.id }, label), revealPw(input, t('login.show_password'), t('login.hide_password')), extra);
+}
+
 function passwordForm() {
   const input = (auto) => /** @type {HTMLInputElement} */ (el('input', { type: 'password', autocomplete: auto, required: true }));
   const cur = input('current-password');
   const next = input('new-password');
   const again = input('new-password');
   next.minLength = MIN_PASSWORD;
+  // Q-132: verschillen de twee nieuwe wachtwoorden, dan een melding vlak onder het tweede veld (niet alleen een toast).
+  const mismatch = el('p', { class: 'pw-err', role: 'alert' });
+  const same = sameCheck(next, again, mismatch, t('set.pw_mismatch'));
   const form = /** @type {HTMLFormElement} */ (el('form', { class: 'set-form', hidden: true },
-    field(t('set.pw_current'), cur), field(t('set.pw_new'), next), field(t('set.pw_again'), again),
+    pwField(t('set.pw_current'), cur), pwField(t('set.pw_new'), next), pwField(t('set.pw_again'), again, mismatch),
     el('div', {}, el('button', { type: 'submit', class: 'set-btn tint' }, t('set.save'))),
     CONFIG.isAdmin ? el('p', { class: 'set-note' }, t('set.pw_rescue'), ' ', el('code', {}, RESCUE)) : null));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    conceal(form); // versturen zet de wachtwoorden weer verborgen
     if (next.value.length < MIN_PASSWORD) { toast(t('err.password_short', { min: MIN_PASSWORD })); return; }
-    if (next.value !== again.value) { toast(t('set.pw_mismatch')); return; }
+    if (!same()) return;
     try {
       await request('POST', '/api/account/password', { current: cur.value, next: next.value });
       form.reset();
@@ -1144,9 +1159,9 @@ async function deleteAccount() {
   const password = await modal({
     title: t('set.delete_account'),
     body: [el('p', {}, t('set.delete_account_text')), el('p', {}, t('del.shared')), el('p', {}, t('del.retention')),
-      reportsOn() ? el('p', {}, t('del.open_reports')) : null, field(t('set.delete_account_password'), pw)].filter(Boolean),
+      reportsOn() ? el('p', {}, t('del.open_reports')) : null, pwField(t('set.delete_account_password'), pw)].filter(Boolean),
     // Zonder wachtwoord blijft de dialoog open, met de focus in het veld.
-    buttons: [{ label: t('set.delete_account_button'), value: () => pw.value || (pw.focus(), undefined), kind: 'danger' },
+    buttons: [{ label: t('set.delete_account_button'), value: () => { conceal(pw.parentNode); return pw.value || (pw.focus(), undefined); }, kind: 'danger' },
       { label: t('set.cancel'), value: null, kind: 'ghost' }],
   });
   if (!password) return;
@@ -1169,22 +1184,23 @@ function profileForm(off) {
   const email = /** @type {HTMLInputElement} */ (el('input', { type: 'email', maxlength: '254', autocomplete: 'email', disabled: off || !a }));
   // Een ander e-mailadres vraagt je huidige wachtwoord (de server controleert het); het veld staat er alleen dan.
   const pw = /** @type {HTMLInputElement} */ (el('input', { type: 'password', autocomplete: 'current-password', disabled: off || !a }));
-  const pwField = field(t('set.email_password'), pw);
+  const pwBox = pwField(t('set.email_password'), pw);
   name.value = a?.name ?? CONFIG.userName ?? '';
   email.value = a?.email ?? '';
   const emailChanged = () => !!email.value.trim() && email.value.trim().toLowerCase() !== (S.account?.email ?? '').toLowerCase();
   const showPw = () => {
-    pwField.hidden = !emailChanged();
-    pw.required = !pwField.hidden;
-    if (pwField.hidden) pw.value = '';
+    pwBox.hidden = !emailChanged();
+    pw.required = !pwBox.hidden;
+    if (pwBox.hidden) pw.value = '';
   };
   showPw();
   email.addEventListener('input', showPw);
   const form = /** @type {HTMLFormElement} */ (el('form', { class: 'set-form' },
-    field(t('set.name'), name), field(t('set.email'), email), pwField,
+    field(t('set.name'), name), field(t('set.email'), email), pwBox,
     el('div', {}, el('button', { type: 'submit', class: 'set-btn primary', disabled: off || !a }, t('set.save')))));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    conceal(form);
     const changed = emailChanged();
     if (changed && !pw.value) { toast(t('set.email_password_needed')); pw.focus(); return; }
     // Een leeg e-mailadres sturen we niet mee: de server weigert dat, en de beheerder mag er (nog) geen hebben.

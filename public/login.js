@@ -1,4 +1,5 @@
 import { afterLogin, forgetCachedConfig, inAndroidApp, keepWindow, rememberPairNonce } from './next.js';
+import { conceal, reveal } from './pwreveal.js';
 
 // De app opende Tick zonder sessie (/login?next=…pairnonce=…): het koppelgeheim bewaren, ook als je eerst een account maakt.
 try { keepWindow(); } catch { /* geen opslag */ }
@@ -6,8 +7,13 @@ rememberPairNonce(location.search);
 
 const form = document.getElementById('f');
 
+// Q-132: een oogje bij elk wachtwoordveld; de teksten staan op <body> (in de taal van de pagina).
+const data = document.body.dataset;
+for (const input of document.querySelectorAll('input[type="password"]')) reveal(input, data.pwShow, data.pwHide);
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  conceal(form); // versturen zet het wachtwoord weer verborgen
   const err = document.getElementById('err');
   err.textContent = '';
   // Uit tijdens het versturen: twee keer klikken logt niet twee keer in.

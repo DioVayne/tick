@@ -22,6 +22,8 @@ class FakeEl {
   remove() { this.removed = true; }
   all(): FakeEl[] { return [this, ...this.kids.flatMap((k) => (k instanceof FakeEl ? k.all() : []))]; }
 }
+// Het oogje (Q-132, test/wachtwoord-zien.test.ts) laat het veld hier zoals het is.
+vi.mock('../public/pwreveal.js', () => ({ reveal: (input: unknown) => input, conceal: () => {} }));
 vi.mock('../public/render.js', () => ({ el: (tag: string, props = {}, ...kids: Kid[]) => new FakeEl(tag, props, kids.flat()) }));
 
 const g = globalThis as unknown as Record<string, unknown>;

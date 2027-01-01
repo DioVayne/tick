@@ -1,13 +1,21 @@
 // Pagina /signup (openbare Tick): maakt het account en gaat bij succes naar de app.
 import { afterLogin, forgetCachedConfig, inAndroidApp } from './next.js';
+import { conceal, reveal, sameCheck } from './pwreveal.js';
 
 const MIN_PASSWORD = 8;
 const err = document.getElementById('err');
 const taken = document.getElementById('taken');
 const form = document.getElementById('f');
 
+// Q-132: een oogje bij elk wachtwoordveld; de teksten staan op <body> (in de taal van de pagina).
+const data = document.body.dataset;
+for (const input of document.querySelectorAll('input[type="password"]')) reveal(input, data.pwShow, data.pwHide);
+// Een nieuw wachtwoord twee keer: verschillen ze, dan een melding bij het tweede veld en gaat er niets weg.
+const same = sameCheck(document.getElementById('pw'), document.getElementById('pw2'), document.getElementById('pw2-err'), data.pwMismatch);
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  conceal(form); // versturen zet de wachtwoorden weer verborgen
   err.textContent = '';
   if (taken) taken.hidden = true;
   const password = document.getElementById('pw').value;
@@ -15,6 +23,7 @@ form.addEventListener('submit', async (e) => {
     err.textContent = document.body.dataset.short;
     return;
   }
+  if (!same()) return;
   const body = { name: document.getElementById('name').value.trim(), email: document.getElementById('email').value.trim(), password };
   // Via de link uit een uitnodigingsmail: de code gaat mee, zodat de uitnodiging de link volgt.
   if (document.body.dataset.join) body.join = document.body.dataset.join;

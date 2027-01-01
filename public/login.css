@@ -23,3 +23,9 @@ p.link{min-height:0;text-align:center;color:inherit}p.link a{color:var(--accent)
 /* Logo op het welkomstscherm en de aanmeldpagina (openbare Tick). */
 img.logo{justify-self:center;border-radius:14px}
 p.hint a{color:var(--accent)}
+/* Q-132: oogje in het wachtwoordveld (public/pwreveal.js): een knop van 44×44 rechts in het veld. */
+.pw-wrap{position:relative;display:grid}.pw-wrap input{padding-right:48px;min-height:44px;box-sizing:border-box;width:100%}
+.pw-wrap .pw-eye{position:absolute;right:0;top:50%;transform:translateY(-50%);width:44px;height:44px;padding:0;display:grid;place-items:center;background:transparent;color:var(--text);border-radius:8px}
+.pw-wrap .pw-eye:hover{background:var(--line)}.pw-wrap .pw-eye:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Melding vlak onder het herhaalde wachtwoord; leeg neemt hij geen ruimte in. */
+p.pw-err{min-height:0;margin-top:-6px}p.pw-err:empty{display:none}

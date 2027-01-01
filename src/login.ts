@@ -15,7 +15,7 @@ export function loginPage(locale: string | undefined, emptyEmailHint = false, de
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t('login.title')}</title><meta name="theme-color" content="#ffffff">
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
-</head><body data-offline="${escapeHtml(t('app.you_are_offline'))}">
+</head><body data-offline="${escapeHtml(t('app.you_are_offline'))}"${pwData(lang)}>
 <form id="f">${signup ? '<img class="logo" src="/icon.svg" alt="" width="64" height="64">' : ''}<h1>Tick</h1>${signup ? `<p class="intro">${t('login.welcome')}</p>` : ''}${deleted ? `<p class="ok" role="status">${t('login.deleted')}</p>` : ''}
 <label for="email">${t('login.email')}</label><input type="email" id="email" name="email" autocomplete="username" autofocus>
 <label for="pw">${t('login.password')}</label><input type="password" id="pw" name="password" autocomplete="current-password" required>
@@ -35,11 +35,12 @@ export function signupPage(locale: string | undefined, forgot: boolean, join?: {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t('signup.title')}</title><meta name="theme-color" content="#ffffff">
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
-</head><body data-short="${escapeHtml(translate(lang, 'err.password_short', { min: MIN_PASSWORD }))}" data-offline="${escapeHtml(t('app.you_are_offline'))}"${join ? ` data-join="${escapeHtml(join.code)}"` : ''}>
+</head><body data-short="${escapeHtml(translate(lang, 'err.password_short', { min: MIN_PASSWORD }))}" data-offline="${escapeHtml(t('app.you_are_offline'))}"${pwData(lang, true)}${join ? ` data-join="${escapeHtml(join.code)}"` : ''}>
 <form id="f"><img class="logo" src="/icon.svg" alt="" width="64" height="64"><h1>${t('signup.title')}</h1>${join ? `<p class="intro">${escapeHtml(translate(lang, 'join.intro', { name: join.name, title: join.title }))}</p>` : ''}
 <label for="name">${t('link.name')}</label><input type="text" id="name" autocomplete="name" maxlength="60" required autofocus>
 <label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required${join ? ` value="${escapeHtml(join.email)}"` : ''}>
 <label for="pw">${t('login.password')}</label><input type="password" id="pw" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>
+${repeatField(lang)}
 <button>${t('signup.submit')}</button><p id="err" role="alert"></p>
 ${forgot ? `<p class="link" id="taken" hidden><a href="/forgot">${t('login.forgot')}</a></p>` : ''}
 <p class="hint">${t('signup.privacy').replace('{terms}', `<a href="${termsPath(lang)}">${t('terms.link')}</a>`).replace('{link}', `<a href="/privacy">${t('priv.title')}</a>`)}</p>
@@ -73,6 +74,7 @@ export function linkPage(locale: string | undefined, kind: 'invite' | 'reset', v
 ${kind === 'invite' ? `<label for="name">${t('link.name')}</label><input type="text" id="name" autocomplete="name" maxlength="60" required autofocus>
 <label for="email">${t('login.email')}</label><input type="email" id="email" autocomplete="username" maxlength="254" required>
 ` : ''}<label for="pw">${t('login.password')}</label><input type="password" id="pw" autocomplete="new-password" required>
+${repeatField(lang)}
 <button>${t(kind === 'invite' ? 'link.invite_submit' : 'link.reset_submit')}</button><p id="err" role="alert"></p></form>
 <script type="module" src="/accountlink.js"></script>`;
   // data-short en data-offline: meldingen voor het script in de browser, in de taal van de pagina.
@@ -82,7 +84,7 @@ ${kind === 'invite' ? `<label for="name">${t('link.name')}</label><input type="t
 <meta name="robots" content="noindex">
 <title>${title}</title><meta name="theme-color" content="#ffffff">
 <script src="/theme.js"></script><link rel="stylesheet" href="/login.css">
-</head><body data-kind="${kind}" data-short="${translate(lang, 'err.password_short', { min: MIN_PASSWORD })}" data-offline="${escapeHtml(t('app.you_are_offline'))}">
+</head><body data-kind="${kind}" data-short="${translate(lang, 'err.password_short', { min: MIN_PASSWORD })}" data-offline="${escapeHtml(t('app.you_are_offline'))}"${valid ? pwData(lang, true) : ''}>
 ${content}</body></html>`;
 }
 
@@ -94,6 +96,21 @@ export function contactEmail(adminContact: string | undefined): string | null {
   const m = /^mailto:([^\s@?]+@([^\s@?]+))$/i.exec((adminContact ?? '').trim());
   if (!m || m[2].toLowerCase() === 'example.com') return null;
   return m[1];
+}
+
+/**
+ * Q-132: teksten voor het oogje bij een wachtwoordveld (public/pwreveal.js), als data-attributen op <body>; met `again`
+ * ook de melding als het herhaalde wachtwoord niet gelijk is.
+ */
+function pwData(lang: string, again = false): string {
+  const t = (key: string) => escapeHtml(translate(lang, key));
+  return ` data-pw-show="${t('login.show_password')}" data-pw-hide="${t('login.hide_password')}"${again ? ` data-pw-mismatch="${t('login.password_mismatch')}"` : ''}`;
+}
+
+/** Q-132: het tweede veld voor een nieuw wachtwoord, met de plek voor de melding als ze niet gelijk zijn. */
+function repeatField(lang: string): string {
+  return `<label for="pw2">${translate(lang, 'login.password_again')}</label><input type="password" id="pw2" autocomplete="new-password" required>
+<p class="pw-err" id="pw2-err" role="alert"></p>`;
 }
 
 const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -318,4 +335,4 @@ export function verifyPage(locale: string | undefined, done: boolean): string {
 }
 
 /** Bestanden die de loginpagina zonder inlog nodig heeft. */
-export const loginAssets = ['/login.css', '/login.js', '/accountlink.js', '/forgot.js', '/signup.js', '/icon.svg', '/next.js', '/theme.js', '/demo.js'];
+export const loginAssets = ['/login.css', '/login.js', '/accountlink.js', '/forgot.js', '/signup.js', '/icon.svg', '/next.js', '/theme.js', '/demo.js', '/pwreveal.js'];
